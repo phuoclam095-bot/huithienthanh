@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Chấm Công Part-time QR CCCD</title>
+    <title>Công Tử Bạc Liêu Hotel - Chấm Công QR CCCD</title>
     
     <!-- Google Fonts: Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -79,7 +79,7 @@
                     </div>
                     <div>
                         <h1 id="header-store-name" class="text-base sm:text-lg font-bold text-slate-900 leading-tight">
-                            Công Tử Bạc Liêu - Hotel
+                            Công Tử Bạc Liêu Hotel
                         </h1>
                         <p class="text-xs text-slate-500 font-medium flex items-center gap-1.5">
                             <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -180,6 +180,15 @@
                                 <div class="absolute bottom-3 px-3 py-1 rounded-full bg-slate-900/80 text-white text-[11px] font-medium backdrop-blur-sm text-center max-w-[92%]">
                                     Giữ thẻ cách 15–20cm, bật Zoom 2x & nghiêng nhẹ tránh lóa (chạm vào màn hình để lấy nét)
                                 </div>
+                            </div>
+
+                            <!-- Lớp phủ tạm dừng 3 giây sau khi quét thành công (tránh quét liên tục) -->
+                            <div id="camera-scan-paused" class="hidden absolute inset-0 z-10 bg-emerald-950/85 backdrop-blur-sm flex flex-col items-center justify-center text-center p-6 animate-slide-up">
+                                <div class="w-14 h-14 rounded-full bg-emerald-500 text-white flex items-center justify-center mb-3 shadow-lg shadow-emerald-500/30">
+                                    <i data-lucide="check" class="w-8 h-8"></i>
+                                </div>
+                                <p id="paused-title" class="text-base font-extrabold text-white">Đã nhận diện CCCD!</p>
+                                <p id="paused-subtitle" class="text-xs text-emerald-200 mt-1">Vui lòng hạ thẻ xuống. Máy sẽ sẵn sàng quét tiếp sau 3 giây...</p>
                             </div>
 
                             <!-- Trạng thái chờ khi chưa bật camera -->
@@ -628,9 +637,9 @@
         };
 
         const DEFAULT_SETTINGS = {
-            storeName: 'The Coffee House - Chi nhánh 1',
+            storeName: 'Công Tử Bạc Liêu Hotel',
             defaultRate: 25000,
-            cooldownSeconds: 10
+            cooldownSeconds: 60
         };
 
         // 3 chuỗi QR chuẩn CCCD gắn chip Việt Nam dùng cho tính năng Giả lập
@@ -661,7 +670,9 @@
             lastFrameTime: 0,
             isDetecting: false,
             frameCount: 0,
-            lastNonCccdRaw: ''
+            lastNonCccdRaw: '',
+            scanPausedUntil: 0, // Tạm khóa bộ quét vài giây sau khi nhận diện thành công
+            lastCooldownWarnAt: 0 // Chống spam tiếng bíp/toast khi giữ thẻ trước camera
         };
 
         let confirmCallback = null;
@@ -673,7 +684,14 @@
                 const savedEmployees = localStorage.getItem(STORAGE_KEYS.EMPLOYEES);
                 const savedRecords = localStorage.getItem(STORAGE_KEYS.RECORDS);
 
-                if (savedSettings) state.settings = { ...DEFAULT_SETTINGS, ...JSON.parse(savedSettings) };
+                if (savedSettings) {
+                    state.settings = { ...DEFAULT_SETTINGS, ...JSON.parse(savedSettings) };
+                    // Tự động chuyển tên mặc định cũ sang Công Tử Bạc Liêu Hotel
+                    if (state.settings.storeName === 'The Coffee House - Chi nhánh 1') {
+                        state.settings.storeName = DEFAULT_SETTINGS.storeName;
+                        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(state.settings));
+                    }
+                }
                 if (savedEmployees) state.employees = JSON.parse(savedEmployees);
                 if (savedRecords) state.records = JSON.parse(savedRecords);
 
@@ -884,13 +902,17 @@
 
         function processAttendance(person) {
             const now = Date.now();
-            const cooldownMs = (state.settings.cooldownSeconds || 10) * 1000;
+            const cooldownMs = (state.settings.cooldownSeconds || 60) * 1000;
             const lastTime = state.lastScanMap[person.cccd] || 0;
 
             if (now - lastTime < cooldownMs) {
-                const remain = Math.ceil((cooldownMs - (now - lastTime)) / 1000);
-                playBeep('error');
-                showToast(`Vừa quét cho ${person.name}. Vui lòng đợi ${remain} giây để tránh quét trùng!`, 'warning');
+                // Chống spam cảnh báo & tiếng bíp nếu người dùng vẫn đang giữ thẻ trước camera
+                if (now - state.lastCooldownWarnAt > 2500) {
+                    state.lastCooldownWarnAt = now;
+                    const remain = Math.ceil((cooldownMs - (now - lastTime)) / 1000);
+                    playBeep('error');
+                    showToast(`Đã chấm công cho ${person.name}. Vui lòng đợi ${remain} giây trước khi quét lại!`, 'warning');
+                }
                 return;
             }
             state.lastScanMap[person.cccd] = now;
@@ -936,6 +958,7 @@
                     isNewEmployee
                 });
                 showToast(`Vào ca thành công: ${emp.name}`, 'success');
+                pauseScannerBriefly(3000, `Vào ca: ${emp.name}`, 'Vui lòng hạ thẻ xuống. Sẵn sàng quét người tiếp theo sau 3 giây...');
             } else {
                 // TAN CA (CHECK-OUT)
                 activeRecord.checkOut = nowIso;
@@ -951,9 +974,28 @@
                     wage
                 });
                 showToast(`Tan ca thành công: ${emp.name} (${formatDuration(durationMs)})`, 'success');
+                pauseScannerBriefly(3000, `Tan ca: ${emp.name}`, `Tổng ca: ${formatDuration(durationMs)}. Vui lòng hạ thẻ xuống...`);
             }
 
             renderAll();
+        }
+
+        // Tạm dừng quét một khoảng ngắn sau khi nhận diện thành công để tránh quét lặp liên tục
+        function pauseScannerBriefly(durationMs, title, subtitle) {
+            state.scanPausedUntil = Date.now() + durationMs;
+            const overlay = document.getElementById('camera-scan-paused');
+            if (!overlay || !state.cameraRunning) return;
+
+            document.getElementById('paused-title').textContent = title;
+            document.getElementById('paused-subtitle').textContent = subtitle;
+            overlay.classList.remove('hidden');
+            lucide.createIcons();
+
+            setTimeout(() => {
+                if (Date.now() >= state.scanPausedUntil) {
+                    overlay.classList.add('hidden');
+                }
+            }, durationMs + 50);
         }
 
         function renderScanResultCard({ type, employee, record, isNewEmployee, durationMs, wage }) {
@@ -1265,6 +1307,7 @@
 
             if (!silent) {
                 document.getElementById('camera-overlay').classList.add('hidden');
+                document.getElementById('camera-scan-paused').classList.add('hidden');
                 document.getElementById('camera-placeholder').classList.remove('hidden');
                 document.getElementById('camera-error').classList.add('hidden');
                 document.getElementById('btn-switch-camera').classList.add('hidden');
@@ -1394,6 +1437,9 @@
         async function scanFrameLoop(timestamp) {
             if (!state.cameraRunning) return;
             state.scanLoopId = requestAnimationFrame(scanFrameLoop);
+
+            // Tạm nghỉ nếu vừa quét thành công xong
+            if (Date.now() < state.scanPausedUntil) return;
 
             if (state.isDetecting || timestamp - state.lastFrameTime < 120) return;
             state.lastFrameTime = timestamp;
