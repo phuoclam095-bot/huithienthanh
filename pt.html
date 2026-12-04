@@ -37,7 +37,10 @@
     <!-- Lucide Icons via CDN -->
     <script src="https://unpkg.com/lucide@latest"></script>
 
-    <!-- jsQR Library via CDN (Động cơ giải mã QR độ chính xác cao) -->
+    <!-- ZXing-C++ WebAssembly (Động cơ giải mã QR mật độ cao chuẩn native cho CCCD) -->
+    <script src="https://cdn.jsdelivr.net/npm/zxing-wasm@3.0.2/dist/iife/reader/index.js"></script>
+
+    <!-- jsQR Library via CDN (Động cơ dự phòng) -->
     <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 
     <style>
@@ -145,6 +148,10 @@
                                     <i data-lucide="flashlight" class="w-4 h-4"></i>
                                     <span class="hidden sm:inline">Flash</span>
                                 </button>
+                                <button id="btn-deep-scan" onclick="deepScanCurrentFrame()" class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-amber-500 hover:bg-amber-600 text-white transition-colors shadow-sm" title="Chụp khung hình nét nhất và giải mã sâu bằng ZXing-C++">
+                                    <i data-lucide="aperture" class="w-4 h-4"></i>
+                                    <span>Chụp & Quét sâu</span>
+                                </button>
                                 <!-- Nút Chụp / Tải ảnh CCCD -->
                                 <label for="qr-image-input" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-colors" title="Chụp ảnh sắc nét hoặc tải ảnh CCCD từ máy">
                                     <i data-lucide="image-plus" class="w-4 h-4"></i>
@@ -156,7 +163,7 @@
 
                         <!-- Vùng hiển thị Camera -->
                         <div class="relative bg-slate-950 rounded-2xl overflow-hidden min-h-[280px] sm:min-h-[360px] flex items-center justify-center">
-                            <video id="qr-video" playsinline muted autoplay class="hidden w-full h-full max-h-[420px] object-cover transition-transform duration-150"></video>
+                            <video id="qr-video" onclick="triggerAutofocus()" playsinline muted autoplay class="hidden w-full h-full max-h-[420px] object-cover transition-transform duration-150 cursor-pointer" title="Chạm để lấy nét lại"></video>
                             <canvas id="qr-canvas" class="hidden"></canvas>
 
                             <!-- Khung ngắm & Tia laser khi camera đang chạy -->
@@ -170,8 +177,8 @@
                                     <!-- Tia laser -->
                                     <div class="absolute inset-x-2 h-0.5 bg-emerald-400 shadow-[0_0_12px_2px_rgba(52,211,153,0.85)] animate-laser"></div>
                                 </div>
-                                <div class="absolute bottom-3 px-3 py-1 rounded-full bg-slate-900/75 text-white text-[11px] font-medium backdrop-blur-sm">
-                                    Đưa mã QR góc phải thẻ CCCD vào giữa khung (cách 10–15cm)
+                                <div class="absolute bottom-3 px-3 py-1 rounded-full bg-slate-900/80 text-white text-[11px] font-medium backdrop-blur-sm text-center max-w-[92%]">
+                                    Giữ thẻ cách 15–20cm, bật Zoom 2x & nghiêng nhẹ tránh lóa (chạm vào màn hình để lấy nét)
                                 </div>
                             </div>
 
@@ -195,10 +202,17 @@
                         </div>
 
                         <!-- Thanh trượt Zoom (chỉ hiện khi camera đang bật) -->
-                        <div id="camera-zoom-bar" class="hidden mt-3 flex items-center gap-3 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2">
-                            <i data-lucide="zoom-in" class="w-4 h-4 text-slate-500 shrink-0"></i>
-                            <span class="text-xs font-semibold text-slate-600 whitespace-nowrap">Zoom:</span>
-                            <input type="range" id="zoom-slider" min="1" max="4" step="0.1" value="1" oninput="handleZoomChange(this.value)" class="flex-1 accent-brand-600 cursor-pointer">
+                        <div id="camera-zoom-bar" class="hidden mt-3 flex flex-wrap items-center gap-2.5 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2">
+                            <div class="flex items-center gap-1.5">
+                                <i data-lucide="zoom-in" class="w-4 h-4 text-slate-500 shrink-0"></i>
+                                <span class="text-xs font-semibold text-slate-600 whitespace-nowrap">Zoom:</span>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <button type="button" onclick="setZoomPreset(1)" class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-white border border-slate-200 hover:border-brand-500 text-slate-700">1x</button>
+                                <button type="button" onclick="setZoomPreset(2)" class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-brand-50 border border-brand-300 hover:bg-brand-100 text-brand-700">2x</button>
+                                <button type="button" onclick="setZoomPreset(3)" class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-white border border-slate-200 hover:border-brand-500 text-slate-700">3x</button>
+                            </div>
+                            <input type="range" id="zoom-slider" min="1" max="4" step="0.1" value="1" oninput="handleZoomChange(this.value)" class="flex-1 min-w-[100px] accent-brand-600 cursor-pointer">
                             <span id="zoom-value" class="text-xs font-mono font-bold text-brand-700 w-10 text-right">1.0x</span>
                         </div>
 
@@ -642,9 +656,11 @@
             torchOn: false,
             hasTorch: false,
             barcodeDetector: null,
+            zxingReady: false,
             scanLoopId: null,
             lastFrameTime: 0,
             isDetecting: false,
+            frameCount: 0,
             lastNonCccdRaw: ''
         };
 
@@ -714,291 +730,56 @@
         }
 
         // =====================================================================
-        // 2. ÂM THANH WEB AUDIO API (KHÔNG CẦN FILE NGOÀI)
+        // 5. BỘ QUÉT CAMERA TRIPLE-ENGINE (ZXING-C++ WASM + BARCODEDETECTOR + JSQR)
         // =====================================================================
-        function playBeep(type = 'success') {
-            try {
-                const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                if (!AudioCtx) return;
-                const ctx = new AudioCtx();
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.connect(gain);
-                gain.connect(ctx.destination);
+        const ZXING_OPTIONS = {
+            formats: ['QRCode'],
+            tryHarder: true,
+            tryRotate: true,
+            tryInvert: true,
+            tryDownscale: true,
+            maxNumberOfSymbols: 1
+        };
 
-                if (type === 'success') {
-                    // Tiếng bíp đôi thanh thoát khi chấm công thành công
-                    osc.type = 'sine';
-                    osc.frequency.setValueAtTime(880, ctx.currentTime);
-                    osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.08);
-                    gain.gain.setValueAtTime(0.15, ctx.currentTime);
-                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
-                    osc.start(ctx.currentTime);
-                    osc.stop(ctx.currentTime + 0.22);
-                } else {
-                    // Tiếng bíp trầm cảnh báo (quét trùng hoặc mã lỗi)
-                    osc.type = 'sawtooth';
-                    osc.frequency.setValueAtTime(240, ctx.currentTime);
-                    gain.gain.setValueAtTime(0.12, ctx.currentTime);
-                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
-                    osc.start(ctx.currentTime);
-                    osc.stop(ctx.currentTime + 0.25);
+        // Giải mã UTF-8 an toàn cho tiếng Việt có dấu trên CCCD (tránh lỗi font Latin-1)
+        function extractTextFromZXingResult(res) {
+            if (!res) return '';
+            if (res.bytes && res.bytes.length > 0) {
+                try {
+                    const utf8 = new TextDecoder('utf-8', { fatal: true }).decode(res.bytes);
+                    if (utf8 && utf8.trim()) return utf8.trim();
+                } catch (e) { /* Fallback sang res.text */ }
+            }
+            return (res.text || '').trim();
+        }
+
+        function extractTextFromJsQR(code) {
+            if (!code) return '';
+            if (code.binaryData && code.binaryData.length > 0) {
+                try {
+                    const utf8 = new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(code.binaryData));
+                    if (utf8 && utf8.trim()) return utf8.trim();
+                } catch (e) { /* Fallback sang code.data */ }
+            }
+            return (code.data || '').trim();
+        }
+
+        async function initZXingEngine() {
+            if (state.zxingReady) return true;
+            if (typeof window.ZXingWASM !== 'undefined' && typeof window.ZXingWASM.readBarcodes === 'function') {
+                try {
+                    if (typeof window.ZXingWASM.prepareZXingModule === 'function') {
+                        await window.ZXingWASM.prepareZXingModule({ fireImmediately: true });
+                    }
+                    state.zxingReady = true;
+                    return true;
+                } catch (e) {
+                    console.warn('Không thể tải ZXing-WASM, sẽ dùng engine dự phòng:', e);
                 }
-            } catch (e) {
-                // Bỏ qua nếu trình duyệt chặn autoplay audio
             }
+            return false;
         }
 
-        // =====================================================================
-        // 3. TIỆN ÍCH ĐỊNH DẠNG (FORMATTERS)
-        // =====================================================================
-        function maskCCCD(cccd) {
-            if (!cccd || cccd.length < 8) return cccd || '';
-            return cccd.slice(0, 4) + '****' + cccd.slice(-4);
-        }
-
-        function formatCurrency(amount) {
-            return new Intl.NumberFormat('vi-VN').format(Math.round(amount || 0)) + 'đ';
-        }
-
-        function formatTime(isoStr) {
-            if (!isoStr) return '--:--';
-            const d = new Date(isoStr);
-            return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        }
-
-        function formatDate(isoStr) {
-            if (!isoStr) return '';
-            const d = new Date(isoStr);
-            return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-        }
-
-        function formatDuration(ms) {
-            if (!ms || ms < 0) return '0p';
-            const totalMinutes = Math.floor(ms / 60000);
-            const hours = Math.floor(totalMinutes / 60);
-            const minutes = totalMinutes % 60;
-            if (hours === 0) return `${minutes} phút`;
-            return `${hours}g ${minutes}p`;
-        }
-
-        function toLocalDateTimeInput(isoStr) {
-            if (!isoStr) return '';
-            const d = new Date(isoStr);
-            const offset = d.getTimezoneOffset() * 60000;
-            return new Date(d.getTime() - offset).toISOString().slice(0, 16);
-        }
-
-        // Giải mã chuỗi QR CCCD gắn chip Việt Nam
-        // Định dạng: SoCCCD|SoCMND(có thể trống)|HoVaTen|NgaySinh(ddMMyyyy)|GioiTinh|DiaChi|NgayCap(ddMMyyyy)
-        function parseCCCDQR(rawText) {
-            if (!rawText || typeof rawText !== 'string') return null;
-            // Làm sạch ký tự xuống dòng, khoảng trắng thừa
-            const cleaned = rawText.replace(/[\r\n]+/g, ' ').trim();
-            const parts = cleaned.split('|').map(p => p.trim());
-            if (parts.length < 4) return null;
-
-            const cccd = parts[0].replace(/\s+/g, '');
-            const name = parts[2] || '';
-            const rawDob = parts[3] || '';
-            const gender = parts[4] || 'Khác';
-            const address = parts[5] || '';
-
-            // Kiểm tra số CCCD (9-12 chữ số) và Họ tên
-            if (!/^\d{9,12}$/.test(cccd) || !name) return null;
-
-            // Định dạng ngày sinh ddMMyyyy -> dd/MM/yyyy
-            let dob = rawDob;
-            if (/^\d{8}$/.test(rawDob)) {
-                dob = `${rawDob.slice(0, 2)}/${rawDob.slice(2, 4)}/${rawDob.slice(4, 8)}`;
-            }
-
-            return { cccd, name, dob, gender, address };
-        }
-
-        // =====================================================================
-        // 4. LOGIC CHẤM CÔNG (CHECK-IN / CHECK-OUT & COOLDOWN)
-        // =====================================================================
-        function handleQRScanned(rawText, allowFallback = false) {
-            const cleanedRaw = (rawText || '').trim();
-            if (!cleanedRaw) return;
-
-            let parsed = parseCCCDQR(cleanedRaw);
-
-            if (!parsed) {
-                if (allowFallback) {
-                    // Cho phép chấm công thử bằng mã QR bất kỳ khi người dùng bấm xác nhận
-                    const safeId = cleanedRaw.slice(0, 12);
-                    parsed = {
-                        cccd: safeId,
-                        name: `Mã QR (${cleanedRaw.slice(0, 18)}${cleanedRaw.length > 18 ? '...' : ''})`,
-                        dob: '--',
-                        gender: 'Khác',
-                        address: 'Quét từ mã QR ngoài CCCD'
-                    };
-                } else {
-                    // Hiển thị thông báo chẩn đoán rõ ràng nội dung QR vừa đọc được
-                    state.lastNonCccdRaw = cleanedRaw;
-                    document.getElementById('non-cccd-content').textContent = cleanedRaw;
-                    document.getElementById('non-cccd-alert').classList.remove('hidden');
-                    playBeep('error');
-                    showToast('Đã đọc được QR nhưng không đúng định dạng CCCD!', 'warning');
-                    lucide.createIcons();
-                    return;
-                }
-            } else {
-                // Ẩn hộp cảnh báo QR ngoài CCCD nếu quét đúng CCCD
-                document.getElementById('non-cccd-alert').classList.add('hidden');
-            }
-
-            const now = Date.now();
-            const cooldownMs = (state.settings.cooldownSeconds || 10) * 1000;
-            const lastTime = state.lastScanMap[parsed.cccd] || 0;
-
-            // Chống quét lặp trong thời gian cooldown
-            if (now - lastTime < cooldownMs) {
-                const remain = Math.ceil((cooldownMs - (now - lastTime)) / 1000);
-                playBeep('error');
-                showToast(`Vui lòng đợi ${remain} giây trước khi quét lại thẻ của ${parsed.name}.`, 'warning');
-                return;
-            }
-
-            state.lastScanMap[parsed.cccd] = now;
-
-            // Tìm hoặc tự động thêm nhân viên mới
-            let employee = state.employees.find(e => e.cccd === parsed.cccd);
-            if (!employee) {
-                employee = {
-                    cccd: parsed.cccd,
-                    name: parsed.name,
-                    dob: parsed.dob,
-                    gender: parsed.gender,
-                    address: parsed.address,
-                    role: 'Part-time',
-                    hourlyRate: state.settings.defaultRate
-                };
-                state.employees.push(employee);
-            }
-
-            // Kiểm tra xem nhân viên có đang trong ca không (checkOut === null)
-            const openRecord = state.records.find(r => r.cccd === parsed.cccd && !r.checkOut);
-            const nowIso = new Date(now).toISOString();
-
-            if (!openRecord) {
-                // === VÀO CA (CHECK-IN) ===
-                const newRecord = {
-                    id: 'rec_' + now,
-                    cccd: employee.cccd,
-                    name: employee.name,
-                    checkIn: nowIso,
-                    checkOut: null,
-                    hourlyRate: employee.hourlyRate
-                };
-                state.records.unshift(newRecord);
-                saveState();
-                playBeep('success');
-                renderScanResultCard('checkin', employee, newRecord);
-                showToast(`${employee.name} đã VÀO CA lúc ${formatTime(nowIso)}`, 'success');
-            } else {
-                // === TAN CA (CHECK-OUT) ===
-                openRecord.checkOut = nowIso;
-                const durationMs = new Date(openRecord.checkOut) - new Date(openRecord.checkIn);
-                const hours = durationMs / 3600000;
-                const wage = hours * openRecord.hourlyRate;
-
-                saveState();
-                playBeep('success');
-                renderScanResultCard('checkout', employee, openRecord, durationMs, wage);
-                showToast(`${employee.name} đã TAN CA (${formatDuration(durationMs)})`, 'success');
-            }
-
-            renderAll();
-        }
-
-        // Hiển thị thẻ xác nhận nổi bật ngay sau khi quét
-        function renderScanResultCard(type, employee, record, durationMs = 0, wage = 0) {
-            const card = document.getElementById('scan-result-card');
-            card.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-200', 'bg-brand-50', 'border-brand-200');
-
-            if (type === 'checkin') {
-                card.classList.add('bg-emerald-50', 'border-emerald-200');
-                card.innerHTML = `
-                    <div class="flex items-start justify-between gap-3">
-                        <div class="flex items-center gap-3">
-                            <div class="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
-                                <i data-lucide="log-in" class="w-6 h-6"></i>
-                            </div>
-                            <div>
-                                <span class="inline-block px-2 py-0.5 rounded-md bg-emerald-200/70 text-emerald-800 text-[11px] font-bold uppercase">VÀO CA THÀNH CÔNG</span>
-                                <h4 class="text-lg font-extrabold text-slate-900 mt-0.5">${employee.name}</h4>
-                                <p class="text-xs text-slate-600 font-mono">CCCD: ${maskCCCD(employee.cccd)} • ${employee.role}</p>
-                            </div>
-                        </div>
-                        <div class="text-right">
-                            <p class="text-[11px] text-slate-500 font-medium">Giờ vào</p>
-                            <p class="text-lg font-bold text-emerald-700 font-mono">${formatTime(record.checkIn)}</p>
-                        </div>
-                    </div>
-                `;
-            } else {
-                card.classList.add('bg-brand-50', 'border-brand-200');
-                card.innerHTML = `
-                    <div class="flex items-start justify-between gap-3 mb-3">
-                        <div class="flex items-center gap-3">
-                            <div class="w-11 h-11 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm">
-                                <i data-lucide="log-out" class="w-6 h-6"></i>
-                            </div>
-                            <div>
-                                <span class="inline-block px-2 py-0.5 rounded-md bg-brand-200/70 text-brand-800 text-[11px] font-bold uppercase">TAN CA THÀNH CÔNG</span>
-                                <h4 class="text-lg font-extrabold text-slate-900 mt-0.5">${employee.name}</h4>
-                                <p class="text-xs text-slate-600 font-mono">CCCD: ${maskCCCD(employee.cccd)} • ${employee.role}</p>
-                            </div>
-                        </div>
-                        <div class="text-right">
-                            <p class="text-[11px] text-slate-500 font-medium">Giờ ra</p>
-                            <p class="text-lg font-bold text-brand-700 font-mono">${formatTime(record.checkOut)}</p>
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-2 gap-2 pt-3 border-t border-brand-200/60">
-                        <div class="bg-white/80 rounded-xl p-2.5">
-                            <p class="text-[11px] text-slate-500 font-medium">Tổng thời gian làm</p>
-                            <p class="text-sm font-bold text-slate-900">${formatDuration(durationMs)}</p>
-                        </div>
-                        <div class="bg-white/80 rounded-xl p-2.5">
-                            <p class="text-[11px] text-slate-500 font-medium">Tạm tính lương ca</p>
-                            <p class="text-sm font-extrabold text-indigo-600">${formatCurrency(wage)}</p>
-                        </div>
-                    </div>
-                `;
-            }
-            lucide.createIcons();
-        }
-
-        // Giả lập quét
-        function simulateSampleScan(index) {
-            handleQRScanned(SAMPLE_QR_STRINGS[index]);
-        }
-
-        function simulateManualScan() {
-            const input = document.getElementById('manual-qr-input');
-            const val = input.value.trim();
-            if (!val) {
-                showToast('Vui lòng nhập chuỗi QR CCCD để kiểm tra.', 'warning');
-                return;
-            }
-            handleQRScanned(val);
-            input.value = '';
-        }
-
-        function checkinWithNonCccdCode() {
-            if (!state.lastNonCccdRaw) return;
-            document.getElementById('non-cccd-alert').classList.add('hidden');
-            handleQRScanned(state.lastNonCccdRaw, true);
-        }
-
-        // =====================================================================
-        // 5. BỘ QUÉT CAMERA DUAL-ENGINE (BARCODEDETECTOR + JSQR 2 VÙNG) & QUÉT ẢNH
-        // =====================================================================
         function updateDiagnostics(status, engineText, resText) {
             const dot = document.getElementById('diag-dot');
             const eng = document.getElementById('diag-engine');
@@ -1043,6 +824,7 @@
             const btnToggle = document.getElementById('btn-toggle-camera');
             const btnSwitch = document.getElementById('btn-switch-camera');
             const btnTorch = document.getElementById('btn-torch');
+            const btnDeepScan = document.getElementById('btn-deep-scan');
             const zoomBar = document.getElementById('camera-zoom-bar');
 
             errBox.classList.add('hidden');
@@ -1057,24 +839,29 @@
                 return;
             }
 
+            updateDiagnostics('idle', 'Đang khởi động Camera & ZXing-C++ WASM...', 'Độ phân giải: --');
+
             try {
-                // Ưu tiên Full HD + camera sau; tự động fallback nếu laptop không đáp ứng
+                // Ưu tiên độ phân giải cao nhất (4K -> Full HD -> mặc định) để đọc mã QR CCCD siêu nhỏ
                 let stream = null;
                 try {
                     stream = await navigator.mediaDevices.getUserMedia({
                         video: {
                             facingMode: { ideal: state.facingMode },
-                            width: { ideal: 1920 },
-                            height: { ideal: 1080 }
+                            width: { ideal: 2560 },
+                            height: { ideal: 1440 }
                         },
                         audio: false
                     });
                 } catch (primaryErr) {
-                    console.warn('Fallback sang cấu hình camera mặc định:', primaryErr);
-                    stream = await navigator.mediaDevices.getUserMedia({
-                        video: true,
-                        audio: false
-                    });
+                    try {
+                        stream = await navigator.mediaDevices.getUserMedia({
+                            video: { facingMode: { ideal: state.facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+                            audio: false
+                        });
+                    } catch (secondaryErr) {
+                        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                    }
                 }
 
                 state.stream = stream;
@@ -1087,27 +874,31 @@
                 state.hasTorch = false;
                 state.torchOn = false;
                 state.zoomLevel = 1;
+                state.frameCount = 0;
                 document.getElementById('zoom-slider').value = 1;
                 document.getElementById('zoom-value').textContent = '1.0x';
                 video.style.transform = 'scale(1)';
 
                 if (state.videoTrack && typeof state.videoTrack.getCapabilities === 'function') {
                     const caps = state.videoTrack.getCapabilities();
-                    // Lấy nét liên tục
                     if (caps.focusMode && caps.focusMode.includes('continuous')) {
                         try {
                             await state.videoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
                         } catch (e) { /* Bỏ qua nếu thiết bị không áp dụng được */ }
                     }
-                    // Zoom phần cứng
                     if (caps.zoom) {
                         state.hasHardwareZoom = true;
                         const slider = document.getElementById('zoom-slider');
                         slider.min = caps.zoom.min || 1;
                         slider.max = Math.min(caps.zoom.max || 4, 5);
                         slider.step = caps.zoom.step || 0.1;
+                        // Tự động đặt Zoom 1.8x nếu camera hỗ trợ zoom quang/phần cứng để dễ lấy nét CCCD
+                        const autoZoom = Math.min(1.8, parseFloat(slider.max));
+                        if (autoZoom > 1) {
+                            slider.value = autoZoom;
+                            await handleZoomChange(autoZoom);
+                        }
                     }
-                    // Đèn Flash (Torch)
                     if (caps.torch) {
                         state.hasTorch = true;
                         btnTorch.classList.remove('hidden');
@@ -1116,16 +907,22 @@
                     }
                 }
 
+                const [hasZXing] = await Promise.all([initZXingEngine()]);
                 const hasNative = initBarcodeDetector();
                 const settings = state.videoTrack ? state.videoTrack.getSettings() : {};
                 const resLabel = `${settings.width || video.videoWidth || '?'}x${settings.height || video.videoHeight || '?'}`;
-                const engineLabel = hasNative ? 'Dual-Engine: Native BarcodeDetector + jsQR' : 'Engine: jsQR Dual-Zone (ROI + Full)';
+
+                let engineLabel = 'Engine: jsQR';
+                if (hasZXing && hasNative) engineLabel = 'Triple-Engine: ZXing-C++ WASM + Native + jsQR';
+                else if (hasZXing) engineLabel = 'Dual-Engine: ZXing-C++ WASM (Chuyên CCCD) + jsQR';
+                else if (hasNative) engineLabel = 'Dual-Engine: Native BarcodeDetector + jsQR';
 
                 state.cameraRunning = true;
                 video.classList.remove('hidden');
                 overlay.classList.remove('hidden');
                 placeholder.classList.add('hidden');
                 btnSwitch.classList.remove('hidden');
+                btnDeepScan.classList.remove('hidden');
                 zoomBar.classList.remove('hidden');
 
                 btnToggle.innerHTML = `<i data-lucide="video-off" class="w-4 h-4"></i><span>Tắt Camera</span>`;
@@ -1176,6 +973,7 @@
                 document.getElementById('camera-error').classList.add('hidden');
                 document.getElementById('btn-switch-camera').classList.add('hidden');
                 document.getElementById('btn-torch').classList.add('hidden');
+                document.getElementById('btn-deep-scan').classList.add('hidden');
                 document.getElementById('camera-zoom-bar').classList.add('hidden');
 
                 const btnToggle = document.getElementById('btn-toggle-camera');
@@ -1194,6 +992,13 @@
             }
         }
 
+        async function setZoomPreset(level) {
+            const slider = document.getElementById('zoom-slider');
+            const clamped = Math.min(Math.max(level, parseFloat(slider.min) || 1), parseFloat(slider.max) || 4);
+            slider.value = clamped;
+            await handleZoomChange(clamped);
+        }
+
         async function handleZoomChange(val) {
             const zoom = parseFloat(val) || 1;
             state.zoomLevel = zoom;
@@ -1207,6 +1012,23 @@
             }
             // Digital zoom hiển thị trên video (vùng crop ROI cũng sẽ thu hẹp theo zoom)
             document.getElementById('qr-video').style.transform = `scale(${zoom})`;
+        }
+
+        // Chạm vào màn hình video để ép camera lấy nét lại
+        async function triggerAutofocus() {
+            if (!state.videoTrack || typeof state.videoTrack.getCapabilities !== 'function') return;
+            try {
+                const caps = state.videoTrack.getCapabilities();
+                if (caps.focusMode && caps.focusMode.includes('single-shot')) {
+                    await state.videoTrack.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
+                    setTimeout(async () => {
+                        if (state.videoTrack && caps.focusMode.includes('continuous')) {
+                            try { await state.videoTrack.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+                        }
+                    }, 400);
+                    showToast('Đang lấy nét lại camera...', 'success');
+                }
+            } catch (e) { /* Bỏ qua nếu thiết bị không hỗ trợ */ }
         }
 
         async function toggleTorch() {
@@ -1227,20 +1049,117 @@
             }
         }
 
-        // Vòng lặp quét Dual-Engine (~10 fps)
+        // Chụp 1 khung hình độ phân giải cao nhất (ImageCapture / Video Frame) và giải mã sâu bằng ZXing-C++
+        async function deepScanCurrentFrame() {
+            if (!state.cameraRunning) return;
+            const video = document.getElementById('qr-video');
+            showToast('Đang chụp nét & giải mã sâu CCCD...', 'success');
+
+            try {
+                // Ưu tiên dùng ImageCapture.takePhoto() nếu trình duyệt hỗ trợ (chụp ảnh độ phân giải tối đa của cảm biến)
+                if ('ImageCapture' in window && state.videoTrack) {
+                    try {
+                        const imageCapture = new ImageCapture(state.videoTrack);
+                        const blob = await imageCapture.takePhoto();
+                        if (blob) {
+                            const found = await decodeQRFromFileOrBlob(blob);
+                            if (found) {
+                                handleQRScanned(found);
+                                return;
+                            }
+                        }
+                    } catch (e) { /* Fallback sang chụp từ video */ }
+                }
+
+                // Fallback: lấy toàn bộ khung hình video hiện tại + crop trung tâm + tăng tương phản
+                const canvas = document.getElementById('qr-canvas');
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                ctx.drawImage(video, 0, 0);
+
+                const img = new Image();
+                img.onload = async () => {
+                    const res = await decodeQRFromImage(img);
+                    if (res) {
+                        handleQRScanned(res);
+                    } else {
+                        playBeep('error');
+                        showToast('Chưa đọc được mã QR. Hãy thử bật Zoom 2x, nghiêng nhẹ tránh lóa hoặc dùng nút "Quét ảnh CCCD".', 'warning');
+                    }
+                };
+                img.src = canvas.toDataURL('image/png');
+            } catch (e) {
+                showToast('Không thể chụp khung hình hiện tại.', 'error');
+            }
+        }
+
+        // Vòng lặp quét Triple-Engine (~8 fps để ZXing-C++ WASM xử lý mượt mà)
         async function scanFrameLoop(timestamp) {
             if (!state.cameraRunning) return;
             state.scanLoopId = requestAnimationFrame(scanFrameLoop);
 
-            if (state.isDetecting || timestamp - state.lastFrameTime < 100) return;
+            if (state.isDetecting || timestamp - state.lastFrameTime < 120) return;
             state.lastFrameTime = timestamp;
 
             const video = document.getElementById('qr-video');
             if (!video || video.readyState < 2 || !video.videoWidth) return;
 
             state.isDetecting = true;
+            state.frameCount++;
+
             try {
-                // LỚP 1: Native BarcodeDetector (rất nhạy với mã QR CCCD nhỏ)
+                const canvas = document.getElementById('qr-canvas');
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                const vw = video.videoWidth;
+                const vh = video.videoHeight;
+
+                // Tính vùng trung tâm (Center ROI) giữ nguyên 100% độ phân giải gốc (KHÔNG thu nhỏ)
+                const digitalFactor = state.hasHardwareZoom ? 1 : state.zoomLevel;
+                const roiRatio = Math.max(0.28, 0.62 / digitalFactor);
+                const roiSize = Math.floor(Math.min(vw, vh) * roiRatio);
+                const sx = Math.floor((vw - roiSize) / 2);
+                const sy = Math.floor((vh - roiSize) / 2);
+
+                canvas.width = roiSize;
+                canvas.height = roiSize;
+                ctx.drawImage(video, sx, sy, roiSize, roiSize, 0, 0, roiSize, roiSize);
+                const roiData = ctx.getImageData(0, 0, roiSize, roiSize);
+
+                // LỚP 1: ZXing-C++ WebAssembly trên vùng trung tâm độ phân giải gốc (đọc cực tốt QR CCCD dày)
+                if (state.zxingReady) {
+                    const zResults = await window.ZXingWASM.readBarcodes(roiData, ZXING_OPTIONS);
+                    if (zResults && zResults.length > 0) {
+                        const text = extractTextFromZXingResult(zResults[0]);
+                        if (text) {
+                            handleQRScanned(text);
+                            state.isDetecting = false;
+                            return;
+                        }
+                    }
+
+                    // Mỗi 3 khung hình, quét thêm toàn khung hình bằng ZXing-C++ (phòng trường hợp QR lệch khỏi tâm)
+                    if (state.frameCount % 3 === 0) {
+                        const scale = Math.min(1, 1280 / Math.max(vw, vh));
+                        const fw = Math.floor(vw * scale);
+                        const fh = Math.floor(vh * scale);
+                        canvas.width = fw;
+                        canvas.height = fh;
+                        ctx.drawImage(video, 0, 0, fw, fh);
+                        const fullData = ctx.getImageData(0, 0, fw, fh);
+                        const zFull = await window.ZXingWASM.readBarcodes(fullData, ZXING_OPTIONS);
+                        if (zFull && zFull.length > 0) {
+                            const text = extractTextFromZXingResult(zFull[0]);
+                            if (text) {
+                                handleQRScanned(text);
+                                state.isDetecting = false;
+                                return;
+                            }
+                        }
+                    }
+                }
+
+                // LỚP 2: Native BarcodeDetector
                 if (state.barcodeDetector) {
                     const barcodes = await state.barcodeDetector.detect(video);
                     if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
@@ -1250,42 +1169,16 @@
                     }
                 }
 
-                // LỚP 2: jsQR 2 vùng thông minh (Center ROI độ phân giải gốc + Full frame)
-                if (typeof jsQR === 'function') {
-                    const canvas = document.getElementById('qr-canvas');
-                    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-                    const vw = video.videoWidth;
-                    const vh = video.videoHeight;
-
-                    // (a) Vùng trung tâm (Center ROI) giữ nguyên độ phân giải gốc để đọc mã QR CCCD nhỏ
-                    const digitalFactor = state.hasHardwareZoom ? 1 : state.zoomLevel;
-                    const roiRatio = Math.max(0.25, 0.58 / digitalFactor);
-                    const roiSize = Math.min(Math.floor(Math.min(vw, vh) * roiRatio), 720);
-                    const sx = Math.floor((vw - roiSize) / 2);
-                    const sy = Math.floor((vh - roiSize) / 2);
-
-                    canvas.width = roiSize;
-                    canvas.height = roiSize;
-                    ctx.drawImage(video, sx, sy, roiSize, roiSize, 0, 0, roiSize, roiSize);
-                    const roiData = ctx.getImageData(0, 0, roiSize, roiSize);
+                // LỚP 3: jsQR dự phòng (kèm giải mã UTF-8 chuẩn tiếng Việt)
+                if (!state.zxingReady && typeof jsQR === 'function') {
                     const roiCode = jsQR(roiData.data, roiSize, roiSize, { inversionAttempts: 'attemptBoth' });
-                    if (roiCode && roiCode.data) {
-                        handleQRScanned(roiCode.data);
-                        state.isDetecting = false;
-                        return;
-                    }
-
-                    // (b) Toàn khung hình thu nhỏ (max 800px)
-                    const scale = Math.min(1, 800 / Math.max(vw, vh));
-                    const fw = Math.floor(vw * scale);
-                    const fh = Math.floor(vh * scale);
-                    canvas.width = fw;
-                    canvas.height = fh;
-                    ctx.drawImage(video, 0, 0, fw, fh);
-                    const fullData = ctx.getImageData(0, 0, fw, fh);
-                    const fullCode = jsQR(fullData.data, fw, fh, { inversionAttempts: 'attemptBoth' });
-                    if (fullCode && fullCode.data) {
-                        handleQRScanned(fullCode.data);
+                    if (roiCode) {
+                        const text = extractTextFromJsQR(roiCode);
+                        if (text) {
+                            handleQRScanned(text);
+                            state.isDetecting = false;
+                            return;
+                        }
                     }
                 }
             } catch (e) {
@@ -1295,13 +1188,37 @@
             }
         }
 
-        // Quét từ ảnh chụp / ảnh tải lên (hỗ trợ đa tỷ lệ + crop góc trên phải CCCD + tăng tương phản)
-        function handleImageUpload(event) {
+        // Giải mã trực tiếp từ File/Blob bằng ZXing-C++ (giữ nguyên độ phân giải 12MP-48MP của ảnh chụp điện thoại)
+        async function decodeQRFromFileOrBlob(fileOrBlob) {
+            await initZXingEngine();
+            if (state.zxingReady) {
+                try {
+                    const results = await window.ZXingWASM.readBarcodes(fileOrBlob, ZXING_OPTIONS);
+                    if (results && results.length > 0) {
+                        const text = extractTextFromZXingResult(results[0]);
+                        if (text) return text;
+                    }
+                } catch (e) { /* Chuyển sang quét nhiều vùng qua Canvas */ }
+            }
+            return null;
+        }
+
+        // Quét từ ảnh chụp / ảnh tải lên (ưu tiên ZXing-C++ nguyên gốc -> đa vùng + tăng tương phản)
+        async function handleImageUpload(event) {
             const file = event.target.files && event.target.files[0];
             event.target.value = ''; // Reset để có thể chọn lại cùng 1 ảnh
             if (!file) return;
 
-            showToast('Đang phân tích ảnh CCCD...', 'success');
+            showToast('Đang phân tích ảnh CCCD bằng ZXing-C++...', 'success');
+
+            // Bước 1: Đưa thẳng file ảnh gốc (không giảm chất lượng) vào ZXing-C++ WASM
+            const directResult = await decodeQRFromFileOrBlob(file);
+            if (directResult) {
+                handleQRScanned(directResult);
+                return;
+            }
+
+            // Bước 2: Nếu ảnh chụp xa hoặc lóa, tự động cắt nhiều vùng (góc phải, trung tâm, 4 góc) và tăng tương phản
             const img = new Image();
             const objectUrl = URL.createObjectURL(file);
 
@@ -1312,7 +1229,7 @@
                         handleQRScanned(result);
                     } else {
                         playBeep('error');
-                        showToast('Không tìm thấy mã QR trong ảnh. Hãy chụp gần hơn, rõ nét và tránh lóa sáng!', 'error');
+                        showToast('Không tìm thấy mã QR trong ảnh. Hãy chụp gần hơn, rõ nét và tránh bóng đèn phản chiếu!', 'error');
                     }
                 } finally {
                     URL.revokeObjectURL(objectUrl);
@@ -1326,50 +1243,68 @@
         }
 
         async function decodeQRFromImage(img) {
+            await initZXingEngine();
+
             // 1. Thử Native BarcodeDetector trên ảnh gốc
             if (!state.barcodeDetector) initBarcodeDetector();
             if (state.barcodeDetector) {
                 try {
                     const found = await state.barcodeDetector.detect(img);
                     if (found && found.length > 0 && found[0].rawValue) return found[0].rawValue;
-                } catch (e) { /* Chuyển sang jsQR */ }
+                } catch (e) { /* Tiếp tục */ }
             }
-
-            if (typeof jsQR !== 'function') return null;
 
             const canvas = document.getElementById('qr-canvas');
             const ctx = canvas.getContext('2d', { willReadFrequently: true });
             const w = img.naturalWidth;
             const h = img.naturalHeight;
 
-            // Hàm phụ trợ quét một vùng (có tùy chọn tăng tương phản)
-            const tryRegion = (sx, sy, sw, sh, maxDim, boostContrast = false) => {
+            // Hàm phụ trợ quét từng vùng bằng ZXing-C++ WASM trước, sau đó fallback sang jsQR
+            const tryRegion = async (sx, sy, sw, sh, maxDim, boostContrast = false) => {
                 const scale = Math.min(1, maxDim / Math.max(sw, sh));
                 const dw = Math.max(1, Math.floor(sw * scale));
                 const dh = Math.max(1, Math.floor(sh * scale));
                 canvas.width = dw;
                 canvas.height = dh;
-                ctx.filter = boostContrast ? 'contrast(1.45) grayscale(1)' : 'none';
+                ctx.filter = boostContrast ? 'contrast(1.6) grayscale(1)' : 'none';
                 ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
                 ctx.filter = 'none';
                 const imgData = ctx.getImageData(0, 0, dw, dh);
-                const code = jsQR(imgData.data, dw, dh, { inversionAttempts: 'attemptBoth' });
-                return code ? code.data : null;
+
+                if (state.zxingReady) {
+                    try {
+                        const zRes = await window.ZXingWASM.readBarcodes(imgData, ZXING_OPTIONS);
+                        if (zRes && zRes.length > 0) {
+                            const txt = extractTextFromZXingResult(zRes[0]);
+                            if (txt) return txt;
+                        }
+                    } catch (e) { /* Fallback jsQR */ }
+                }
+
+                if (typeof jsQR === 'function') {
+                    const code = jsQR(imgData.data, dw, dh, { inversionAttempts: 'attemptBoth' });
+                    if (code) {
+                        const txt = extractTextFromJsQR(code);
+                        if (txt) return txt;
+                    }
+                }
+                return null;
             };
 
-            // Danh sách các vùng quét ưu tiên: Toàn ảnh -> Góc trên phải (vị trí QR CCCD) -> Trung tâm -> 3 góc còn lại
+            // Quét các vùng trọng điểm (hỗ trợ cả CCCD 2021 góc trên phải & Căn cước 2024 mặt sau)
             const regions = [
-                [0, 0, w, h, 1400, false],
-                [Math.floor(w * 0.45), 0, Math.floor(w * 0.55), Math.floor(h * 0.55), 1200, false],
-                [Math.floor(w * 0.45), 0, Math.floor(w * 0.55), Math.floor(h * 0.55), 1200, true],
-                [Math.floor(w * 0.2), Math.floor(h * 0.2), Math.floor(w * 0.6), Math.floor(h * 0.6), 1200, false],
-                [0, 0, w, h, 1000, true],
-                [0, 0, Math.floor(w * 0.55), Math.floor(h * 0.55), 1000, false],
-                [Math.floor(w * 0.45), Math.floor(h * 0.45), Math.floor(w * 0.55), Math.floor(h * 0.55), 1000, false]
+                [0, 0, w, h, 1800, false],
+                [Math.floor(w * 0.45), 0, Math.floor(w * 0.55), Math.floor(h * 0.55), 1400, false],
+                [Math.floor(w * 0.45), 0, Math.floor(w * 0.55), Math.floor(h * 0.55), 1400, true],
+                [Math.floor(w * 0.15), Math.floor(h * 0.15), Math.floor(w * 0.7), Math.floor(h * 0.7), 1400, false],
+                [Math.floor(w * 0.15), Math.floor(h * 0.15), Math.floor(w * 0.7), Math.floor(h * 0.7), 1400, true],
+                [0, 0, Math.floor(w * 0.55), Math.floor(h * 0.55), 1200, false],
+                [Math.floor(w * 0.45), Math.floor(h * 0.45), Math.floor(w * 0.55), Math.floor(h * 0.55), 1200, false],
+                [0, 0, w, h, 1200, true]
             ];
 
             for (const [sx, sy, sw, sh, maxDim, contrast] of regions) {
-                const res = tryRegion(sx, sy, sw, sh, maxDim, contrast);
+                const res = await tryRegion(sx, sy, sw, sh, maxDim, contrast);
                 if (res) return res;
             }
             return null;
@@ -1800,6 +1735,8 @@
             setInterval(updateClock, 1000);
             // Cập nhật thời gian "Đang trong ca" mỗi 30 giây
             setInterval(renderActiveShifts, 30000);
+            // Tải trước động cơ ZXing-C++ WASM để khi bấm Bật Camera hoặc Quét ảnh sẽ chạy ngay lập tức
+            initZXingEngine();
         });
     </script>
 </body>
