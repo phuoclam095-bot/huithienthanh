@@ -10,8 +10,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- html5-qrcode CDN for CCCD QR Scanner -->
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- Bộ giải mã QR mật độ cao cho CCCD -->
+  <script src="https://cdn.jsdelivr.net/npm/zxing-wasm@3.0.2/dist/iife/reader/index.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -739,16 +739,25 @@
       <form onsubmit="handleAddCustomer(event)" class="p-5 overflow-y-auto space-y-3.5">
         <!-- Khu vực Quét QR CCCD -->
         <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
             <span class="text-xs font-bold text-slate-700">📷 Quét QR trên thẻ CCCD</span>
             <div class="flex gap-1.5">
-              <button type="button" id="btnStartCccd" onclick="startCccdScanner()" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold">Mở Camera</button>
-              <button type="button" id="btnStopCccd" onclick="stopCccdScanner()" class="hidden px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-bold">Tắt Camera</button>
+              <button type="button" id="btnStartCccd" onclick="startCccdScanner()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition active:scale-95">Mở Camera</button>
+              <button type="button" onclick="document.getElementById('cccdFileInput').click()" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold transition active:scale-95">Chọn ảnh</button>
+              <button type="button" id="btnStopCccd" onclick="stopCccdScanner()" class="hidden px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition active:scale-95">Tắt Camera</button>
             </div>
           </div>
-          <div id="cccdReader" class="hidden rounded-xl overflow-hidden bg-black"></div>
+          <input id="cccdFileInput" type="file" accept="image/*" class="hidden" onchange="scanCccdFromFile(this)" />
+          <div id="cccdReader" class="hidden relative rounded-xl overflow-hidden bg-black">
+            <video id="cccdVideo" playsinline autoplay muted class="w-full h-60 object-cover"></video>
+            <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <div class="w-44 h-44 rounded-2xl border-2 border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.42)]"></div>
+              <span class="mt-2.5 px-2.5 py-1 rounded-full bg-black/65 text-white text-[11px] font-semibold">Đưa mã QR trên góc thẻ CCCD vào khung</span>
+            </div>
+          </div>
+          <canvas id="cccdCanvas" class="hidden"></canvas>
           <div class="flex gap-1.5">
-            <input id="cccdPasteInput" type="text" placeholder="Hoặc dán chuỗi QR CCCD: 079...|...|Nguyen Van A|..." class="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs" />
+            <input id="cccdPasteInput" type="text" placeholder="Hoặc dán chuỗi thông tin QR CCCD..." class="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs" />
             <button type="button" onclick="parseCccdString(document.getElementById('cccdPasteInput').value)" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold shrink-0">Tách thông tin</button>
           </div>
         </div>
@@ -937,7 +946,9 @@
     let hasInitialSynced = false;
     let activeQrData = null;
     let activeReceiptCustomerId = null;
-    let html5QrInstance = null;
+    let cccdStream = null;
+    let cccdScanning = false;
+    let cccdScanTimer = null;
 
     // =========================================================================
     // 2. HELPER UTILITIES
@@ -2539,49 +2550,173 @@
     function parseCccdString(raw) {
       const parts = String(raw || '').trim().split('|');
       if (parts.length < 3) {
-        showToast('Chuỗi QR CCCD không đúng định dạng (cccd|oldId|name|dob|gender|address|issueDate)', 'warning');
-        return;
+        showToast('Mã QR không đúng định dạng thẻ CCCD!', 'warning');
+        return false;
       }
-      document.getElementById('acCccd').value = parts[0] || '';
-      document.getElementById('acName').value = parts[2] || '';
-      if (parts[5]) document.getElementById('acAddress').value = parts[5];
-      showToast('Đã điền tự động thông tin từ QR CCCD!');
+      document.getElementById('acCccd').value = (parts[0] || '').trim();
+      document.getElementById('acName').value = (parts[2] || '').trim();
+      if (parts[5]) document.getElementById('acAddress').value = parts[5].trim();
+      showToast('Đã quét và điền tự động thông tin CCCD!');
+      return true;
     }
 
-    function startCccdScanner() {
-      if (typeof Html5Qrcode === 'undefined') {
-        showToast('Trình duyệt chưa tải được thư viện camera QR', 'error');
+    function decodeCccdQrResult(res) {
+      if (!res) return '';
+      if (res.bytes && res.bytes.length > 0) {
+        try {
+          const decoded = new TextDecoder('utf-8', { fatal: true }).decode(res.bytes);
+          if (decoded) return decoded;
+        } catch (e) {}
+      }
+      return res.text || '';
+    }
+
+    const CCCD_READER_OPTIONS = {
+      formats: ['QRCode'],
+      tryHarder: true,
+      tryRotate: true,
+      tryInvert: true,
+      tryDownscale: true,
+      maxNumberOfSymbols: 1
+    };
+
+    async function startCccdScanner() {
+      if (typeof ZXingWASM === 'undefined' || !ZXingWASM.readBarcodes) {
+        showToast('Bộ quét mã QR đang tải, vui lòng thử lại sau vài giây!', 'warning');
         return;
       }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('Trình duyệt không hỗ trợ mở camera trực tiếp. Hãy dùng nút Chọn ảnh!', 'warning');
+        return;
+      }
+
+      stopCccdScanner();
+
       const readerEl = document.getElementById('cccdReader');
+      const videoEl = document.getElementById('cccdVideo');
       readerEl.classList.remove('hidden');
       document.getElementById('btnStartCccd').classList.add('hidden');
       document.getElementById('btnStopCccd').classList.remove('hidden');
 
-      html5QrInstance = new Html5Qrcode('cccdReader');
-      html5QrInstance.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 220, height: 220 } },
-        (decodedText) => {
-          parseCccdString(decodedText);
-          stopCccdScanner();
-        },
-        () => {}
-      ).catch(err => {
-        showToast('Không thể mở camera: ' + err, 'error');
+      try {
+        try {
+          cccdStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1920 },
+              height: { ideal: 1080 }
+            },
+            audio: false
+          });
+        } catch (e) {
+          cccdStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'environment' },
+            audio: false
+          });
+        }
+
+        // Bật lấy nét tự động liên tục nếu camera hỗ trợ
+        const track = cccdStream.getVideoTracks()[0];
+        if (track && track.applyConstraints) {
+          track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+        }
+
+        videoEl.srcObject = cccdStream;
+        await videoEl.play();
+        cccdScanning = true;
+        scanCccdLoop();
+      } catch (err) {
+        showToast('Không thể mở camera. Vui lòng cấp quyền camera hoặc dùng nút Chọn ảnh!', 'error');
         stopCccdScanner();
-      });
+      }
+    }
+
+    async function scanCccdLoop() {
+      if (!cccdScanning) return;
+      const videoEl = document.getElementById('cccdVideo');
+      const canvasEl = document.getElementById('cccdCanvas');
+
+      if (videoEl && videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+        try {
+          const vw = videoEl.videoWidth;
+          const vh = videoEl.videoHeight;
+          const ctx = canvasEl.getContext('2d', { willReadFrequently: true });
+
+          // Quét vùng trung tâm (nơi người dùng căn khung) ở độ phân giải gốc để đọc mã QR nhỏ trên CCCD cực nét
+          const cropSize = Math.min(vw, vh);
+          const sx = Math.floor((vw - cropSize) / 2);
+          const sy = Math.floor((vh - cropSize) / 2);
+          canvasEl.width = cropSize;
+          canvasEl.height = cropSize;
+          ctx.drawImage(videoEl, sx, sy, cropSize, cropSize, 0, 0, cropSize, cropSize);
+
+          const imgData = ctx.getImageData(0, 0, cropSize, cropSize);
+          const results = await ZXingWASM.readBarcodes(imgData, CCCD_READER_OPTIONS);
+
+          if (results && results.length > 0) {
+            const text = decodeCccdQrResult(results[0]);
+            if (text && parseCccdString(text)) {
+              playTingTing();
+              stopCccdScanner();
+              return;
+            }
+          }
+        } catch (e) {}
+      }
+
+      if (cccdScanning) {
+        cccdScanTimer = setTimeout(scanCccdLoop, 180);
+      }
+    }
+
+    async function scanCccdFromFile(input) {
+      const file = input && input.files && input.files[0];
+      if (!file) return;
+      input.value = '';
+
+      if (typeof ZXingWASM === 'undefined' || !ZXingWASM.readBarcodes) {
+        showToast('Bộ quét mã QR đang tải, vui lòng thử lại sau vài giây!', 'warning');
+        return;
+      }
+
+      setLoading(true, 'Đang đọc mã QR từ ảnh CCCD...');
+      try {
+        const results = await ZXingWASM.readBarcodes(file, CCCD_READER_OPTIONS);
+        setLoading(false);
+        if (results && results.length > 0) {
+          const text = decodeCccdQrResult(results[0]);
+          if (text && parseCccdString(text)) {
+            playTingTing();
+            stopCccdScanner();
+            return;
+          }
+        }
+        showToast('Không đọc được mã QR trên ảnh này. Hãy chụp gần và rõ nét hơn!', 'warning');
+      } catch (err) {
+        setLoading(false);
+        showToast('Không thể đọc ảnh này, vui lòng thử lại!', 'error');
+      }
     }
 
     function stopCccdScanner() {
-      if (html5QrInstance) {
-        html5QrInstance.stop().catch(() => {}).finally(() => {
-          html5QrInstance = null;
-        });
+      cccdScanning = false;
+      if (cccdScanTimer) {
+        clearTimeout(cccdScanTimer);
+        cccdScanTimer = null;
       }
-      document.getElementById('cccdReader').classList.add('hidden');
-      document.getElementById('btnStartCccd').classList.remove('hidden');
-      document.getElementById('btnStopCccd').classList.add('hidden');
+      if (cccdStream) {
+        cccdStream.getTracks().forEach(t => t.stop());
+        cccdStream = null;
+      }
+      const videoEl = document.getElementById('cccdVideo');
+      if (videoEl) videoEl.srcObject = null;
+
+      const readerEl = document.getElementById('cccdReader');
+      if (readerEl) readerEl.classList.add('hidden');
+      const btnStart = document.getElementById('btnStartCccd');
+      if (btnStart) btnStart.classList.remove('hidden');
+      const btnStop = document.getElementById('btnStopCccd');
+      if (btnStop) btnStop.classList.add('hidden');
     }
 
     async function handleAddCustomer(e) {
