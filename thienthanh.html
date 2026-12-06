@@ -437,7 +437,7 @@
 
   <!-- ==================== MOBILE BOTTOM NAVIGATION ==================== -->
   <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 shadow-[0_-2px_12px_rgba(0,0,0,0.06)]">
-    <div class="grid grid-cols-6 h-16">
+    <div id="mobileNavGrid" class="grid grid-cols-6 h-16">
       <button onclick="switchTab('daily')" id="mNavDaily" class="flex flex-col items-center justify-center gap-0.5 transition">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg>
         <span class="text-[10px] font-bold">Thu ngày</span>
@@ -493,10 +493,10 @@
           <p id="qrLoading" class="text-xs font-semibold text-slate-500">Đang tải mã VietQR...</p>
           <img
             id="qrImg"
-            crossorigin="anonymous"
             alt="VietQR Cố Định"
+            referrerpolicy="no-referrer"
             onload="document.getElementById('qrLoading').classList.add('hidden'); this.classList.remove('hidden');"
-            onerror="document.getElementById('qrLoading').textContent='Không tải được ảnh VietQR. Kiểm tra lại số tài khoản/ngân hàng!';"
+            onerror="handleQrImageError(this)"
             class="hidden w-64 h-auto rounded-xl shadow-xs bg-white"
           />
         </div>
@@ -688,8 +688,8 @@
 
   <!-- ==================== MODAL: THÊM THÀNH VIÊN / LẤY ĐÚP VÀO DÂY ==================== -->
   <div id="addLegModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
-    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up">
-      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up max-h-[92vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
         <div>
           <h3 class="text-base font-extrabold text-slate-900">+ Thêm Thành Viên / Lấy Đúp</h3>
           <p id="alGroupLabel" class="text-xs text-slate-500">-</p>
@@ -698,12 +698,60 @@
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
       </div>
-      <form onsubmit="handleAddLeg(event)" class="p-5 space-y-3.5">
+      <form onsubmit="handleAddLeg(event)" class="p-5 overflow-y-auto space-y-3.5">
         <input type="hidden" id="alGroupId" />
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">Chọn Khách hàng *</label>
-          <select id="alCustomerId" required onchange="checkBadDebtForAddLeg()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold"></select>
+        <input type="hidden" id="alCustomerId" />
+
+        <!-- Chuyển chế độ: Chọn khách cũ (có tìm kiếm) | Tạo khách mới ngay -->
+        <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
+          <button type="button" id="alModeExistingBtn" onclick="setAddLegMode('existing')" class="py-2 rounded-lg text-xs font-bold bg-white text-emerald-700 shadow-2xs transition">
+            🔍 Tìm khách có sẵn
+          </button>
+          <button type="button" id="alModeNewBtn" onclick="setAddLegMode('new')" class="py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition">
+            + Tạo khách mới ngay
+          </button>
         </div>
+
+        <!-- Panel 1: Tìm kiếm khách có sẵn -->
+        <div id="alExistingPanel" class="space-y-2">
+          <div class="relative">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input id="alCustomerSearch" type="text" oninput="renderAddLegCustomerList()" placeholder="Gõ tên, mã KH (VD: KH01) hoặc SĐT để tìm..." class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+          </div>
+          <div id="alSelectedPreview" class="hidden px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs flex items-center justify-between">
+            <span id="alSelectedText" class="font-bold text-emerald-800"></span>
+            <span class="text-[10px] font-extrabold text-emerald-600 uppercase">Đã chọn ✓</span>
+          </div>
+          <div id="alCustomerList" class="max-h-44 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white"></div>
+        </div>
+
+        <!-- Panel 2: Tạo khách hàng mới ngay trong dây (tự đồng bộ sang Tab Khách) -->
+        <div id="alNewPanel" class="hidden p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-2.5">
+          <p class="text-[11px] font-bold text-emerald-800">Khách mới sẽ tự động lưu sang Tab Khách hàng &amp; thêm vào dây này.</p>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Mã KH *</label>
+              <input id="alNewCode" type="text" placeholder="KH01" class="w-full px-2.5 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-extrabold uppercase" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Họ và tên *</label>
+              <input id="alNewName" type="text" placeholder="VD: Cô Ba Hồng" class="w-full px-2.5 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-bold" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Số điện thoại</label>
+              <input id="alNewPhone" type="tel" placeholder="0909..." class="w-full px-2.5 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Quản lý phụ trách *</label>
+              <select id="alNewManagerId" class="w-full px-2.5 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-bold"></select>
+            </div>
+          </div>
+        </div>
+
         <!-- Cảnh báo nợ xấu -->
         <div id="alBadDebtWarn" class="hidden p-3 rounded-xl bg-rose-50 border-2 border-rose-300 text-rose-800 text-xs space-y-1">
           <p class="font-extrabold flex items-center gap-1">⚠️ CẢNH BÁO NỢ XẤU / TRỄ HẠN</p>
@@ -721,22 +769,23 @@
         </div>
         <div class="flex gap-2.5 pt-1">
           <button type="button" onclick="closeModal('addLegModal')" class="flex-1 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm">Hủy</button>
-          <button type="submit" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Thêm vào dây</button>
+          <button type="submit" id="alSubmitBtn" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Thêm vào dây</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- ==================== MODAL: THÊM KHÁCH HÀNG + QUÉT QR CCCD ==================== -->
+  <!-- ==================== MODAL: THÊM / SỬA KHÁCH HÀNG + QUÉT QR CCCD ==================== -->
   <div id="addCustomerModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
     <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up max-h-[92vh] flex flex-col">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-        <h3 class="text-base font-extrabold text-slate-900">+ Thêm Khách Hàng Mới</h3>
+        <h3 id="addCustomerModalTitle" class="text-base font-extrabold text-slate-900">+ Thêm Khách Hàng Mới</h3>
         <button onclick="closeAddCustomerModal()" class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
       </div>
       <form onsubmit="handleAddCustomer(event)" class="p-5 overflow-y-auto space-y-3.5">
+        <input type="hidden" id="acEditId" value="" />
         <!-- Khu vực Quét QR CCCD -->
         <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200 space-y-2.5">
           <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -796,7 +845,7 @@
         </div>
         <div class="flex gap-2.5 pt-1">
           <button type="button" onclick="closeAddCustomerModal()" class="flex-1 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm">Hủy</button>
-          <button type="submit" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Lưu khách hàng</button>
+          <button type="submit" id="addCustomerSubmitBtn" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Lưu khách hàng</button>
         </div>
       </form>
     </div>
@@ -906,7 +955,7 @@
     // =========================================================================
     const FIXED_API_URL = 'https://wsm.congtubaclieu.com.vn/webhook/hui-ngay-api';
     const FIXED_BANK_WEBHOOK_URL = 'https://wsm.congtubaclieu.com.vn/webhook/hui-ngay-bank';
-    const FIXED_API_KEY = 'HUI_NGAY_SECRET_2026'; // Khớp mặc định với workflow n8n
+    const FIXED_API_KEY = 'thienthanh@2026'; // Khớp trực tiếp với workflow n8n
     const CFG_KEY = 'so_hui_ngay_n8n_cfg_v1';
     const AUTH_CFG_KEY = 'so_hui_ngay_auth_cfg_v1';
     const SESSION_KEY = 'so_hui_ngay_session_v1';
@@ -949,6 +998,8 @@
     let cccdStream = null;
     let cccdScanning = false;
     let cccdScanTimer = null;
+    let addLegMode = 'existing'; // 'existing' | 'new'
+    let qrFallbackTried = false;
 
     // =========================================================================
     // 2. HELPER UTILITIES
@@ -964,9 +1015,13 @@
 
     function normDate(d) {
       if (!d) return '';
-      if (typeof d === 'string') return d.slice(0, 10);
+      const s = String(d);
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
       try {
-        return new Date(d).toISOString().slice(0, 10);
+        const dt = new Date(s);
+        if (isNaN(dt.getTime())) return '';
+        const vn = new Date(dt.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+        return `${vn.getFullYear()}-${String(vn.getMonth() + 1).padStart(2, '0')}-${String(vn.getDate()).padStart(2, '0')}`;
       } catch (e) {
         return '';
       }
@@ -1184,23 +1239,38 @@
 
       overlay.classList.add('hidden');
       overlay.classList.remove('flex');
-      badgeBox.classList.remove('hidden');
-      badgeBox.classList.add('flex');
-      btnLogout.classList.remove('hidden');
-      btnLogout.classList.add('flex');
 
       const isAdmin = currentUser.role === 'admin';
-      currentRole = isAdmin ? 'admin' : String(currentUser.managerId);
+      currentRole = isAdmin ? 'admin' : String(currentUser.managerId || '');
 
+      badgeBox.classList.remove('hidden');
+      badgeBox.classList.add('flex');
       roleBadge.textContent = isAdmin ? '👑 Chủ hụi' : '👤 Quản lý';
       roleBadge.className = isAdmin
         ? 'px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-extrabold'
         : 'px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-extrabold';
-      dispName.textContent = currentUser.name || currentUser.username;
+      dispName.textContent = currentUser.name || currentUser.username || 'Người dùng';
 
-      // Ẩn nút Cấu hình API đối với Quản lý
+      btnLogout.classList.remove('hidden');
+      btnLogout.classList.add('flex');
+
+      // Ẩn nút Cấu hình API & Tab Quản lý & Bank đối với Quản lý
       btnCfg.classList.toggle('hidden', !isAdmin);
       btnCfg.classList.toggle('flex', isAdmin);
+
+      const dNavMgr = document.getElementById('dNavManagers');
+      const mNavMgr = document.getElementById('mNavManagers');
+      const mGrid = document.getElementById('mobileNavGrid');
+      if (dNavMgr) dNavMgr.classList.toggle('hidden', !isAdmin);
+      if (mNavMgr) mNavMgr.classList.toggle('hidden', !isAdmin);
+      if (mGrid) {
+        mGrid.classList.toggle('grid-cols-6', isAdmin);
+        mGrid.classList.toggle('grid-cols-5', !isAdmin);
+      }
+
+      if (!isAdmin && currentTab === 'managers') {
+        switchTab('daily');
+      }
     }
 
     function toggleLoginKeyBox(forceShow = null) {
@@ -1704,6 +1774,9 @@
     }
 
     function switchTab(tab) {
+      if (tab === 'managers' && currentUser && currentUser.role !== 'admin') {
+        tab = 'daily';
+      }
       currentTab = tab;
       const tabs = ['daily', 'groups', 'customers', 'bankTx', 'settlement', 'managers'];
       const map = { daily: 'Daily', groups: 'Groups', customers: 'Customers', bankTx: 'BankTx', settlement: 'Settlement', managers: 'Managers' };
@@ -1713,9 +1786,9 @@
         document.getElementById('view' + cap).classList.toggle('hidden', t !== tab);
         const mBtn = document.getElementById('mNav' + cap);
         if (mBtn) {
-          mBtn.className = t === tab
-            ? 'relative flex flex-col items-center justify-center gap-0.5 text-emerald-600 transition'
-            : 'relative flex flex-col items-center justify-center gap-0.5 text-slate-400 transition';
+          const isHiddenMgr = (t === 'managers' && currentUser && currentUser.role !== 'admin');
+          mBtn.className = (isHiddenMgr ? 'hidden ' : 'relative flex flex-col items-center justify-center gap-0.5 transition ') +
+            (t === tab ? 'text-emerald-600' : 'text-slate-400');
         }
       });
 
@@ -1728,6 +1801,7 @@
     }
 
     function renderDesktopNav() {
+      const isAdmin = !currentUser || currentUser.role === 'admin';
       const unmatched = db.bank_txs.filter(t => t.status === 'unmatched').length;
       const items = [
         { k: 'daily', id: 'dNavDaily', label: 'Thu hàng ngày' },
@@ -1735,11 +1809,15 @@
         { k: 'customers', id: 'dNavCustomers', label: 'Khách hàng' },
         { k: 'bankTx', id: 'dNavBankTx', label: 'Giao dịch Bank', badge: unmatched },
         { k: 'settlement', id: 'dNavSettlement', label: 'Chốt sổ' },
-        { k: 'managers', id: 'dNavManagers', label: 'Quản lý & Bank' }
+        { k: 'managers', id: 'dNavManagers', label: 'Quản lý & Bank', adminOnly: true }
       ];
       items.forEach(it => {
         const el = document.getElementById(it.id);
         if (!el) return;
+        if (it.adminOnly && !isAdmin) {
+          el.className = 'hidden';
+          return;
+        }
         const active = currentTab === it.k;
         el.className = active
           ? 'px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white shadow-xs transition flex items-center gap-1.5'
@@ -1838,135 +1916,228 @@
       ];
       pills.forEach(p => {
         const btn = document.getElementById(p.id);
-        btn.textContent = p.label;
+        if (!btn) return;
         const active = dailyFilter === p.k;
-        if (p.k === 'bad_debt') {
-          btn.className = active
-            ? 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-600 text-white shadow-xs transition'
-            : 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 transition';
-        } else if (p.k === 'chau') {
-          btn.className = active
-            ? 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-600 text-white shadow-xs transition'
-            : 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-50 text-purple-700 hover:bg-purple-100 transition';
-        } else {
-          btn.className = active
-            ? 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white shadow-xs transition'
-            : 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
-        }
+        btn.textContent = p.label;
+        btn.className = active
+          ? 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 text-white shadow-xs transition'
+          : 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
       });
 
       const filtered = rows.filter(({ customer: c, s }) => {
-        if (q && !(`${c.code} ${c.name} ${c.phone || ''}`).toLowerCase().includes(q)) return false;
         if (dailyFilter === 'unpaid' && s.status !== 'unpaid') return false;
         if (dailyFilter === 'paid' && s.status !== 'paid') return false;
         if (dailyFilter === 'partial' && s.status !== 'partial') return false;
         if (dailyFilter === 'chau' && s.chauCount === 0) return false;
         if (dailyFilter === 'bad_debt' && s.missedDays < 2) return false;
+        if (q) {
+          const hay = `${c.code} ${c.name} ${c.phone || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
         return true;
+      }).sort((a, b) => {
+        // Ưu tiên đẩy khách nợ xấu & chưa đóng lên đầu
+        if (a.s.missedDays >= 2 && b.s.missedDays < 2) return -1;
+        if (b.s.missedDays >= 2 && a.s.missedDays < 2) return 1;
+        const order = { unpaid: 0, partial: 1, chau: 2, paid: 3 };
+        return (order[a.s.status] ?? 9) - (order[b.s.status] ?? 9);
       });
 
-      const list = document.getElementById('dailyList');
+      const listEl = document.getElementById('dailyList');
       if (filtered.length === 0) {
-        list.innerHTML = `
+        listEl.innerHTML = `
           <div class="md:col-span-2 bg-white rounded-2xl p-8 text-center border border-slate-200 space-y-2">
-            <p class="text-sm font-bold text-slate-700">Chưa có lịch thu nào cho ngày ${formatDateVN(selectedDate)}</p>
-            <p class="text-xs text-slate-500">Hãy thêm Quản lý, Khách hàng và tạo Dây hụi để bắt đầu theo dõi thu hằng ngày.</p>
+            <p class="text-sm font-bold text-slate-700">Không có khoản thu nào phù hợp cho ngày ${formatDateVN(selectedDate)}</p>
+            <p class="text-xs text-slate-500">Thử đổi bộ lọc trạng thái hoặc thêm thành viên vào Dây hụi.</p>
           </div>`;
         return;
       }
 
-      list.innerHTML = filtered.map(({ customer: c, s }) => {
+      listEl.innerHTML = filtered.map(({ customer: c, s }) => {
         const mgr = getManagerById(c.manager_id);
         const wallet = Number(c.wallet_balance) || 0;
-        const borderCls = s.status === 'paid' ? 'border-emerald-300' : s.status === 'chau' ? 'border-purple-300' : s.missedDays >= 2 ? 'border-rose-300' : 'border-slate-200';
+        const isBadDebt = s.missedDays >= 2 && s.remaining > 0;
 
-        const statusBadge = s.status === 'chau'
-          ? `<span class="px-2 py-0.5 rounded-md bg-purple-100 text-purple-800 text-[11px] font-extrabold">CHẦU</span>`
-          : s.status === 'paid'
-            ? `<span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold">Đã đóng</span>`
-            : s.status === 'partial'
-              ? `<span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-bold">Thu 1 phần</span>`
-              : `<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-bold">Chưa đóng</span>`;
+        let statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">Chưa đóng</span>`;
+        if (s.status === 'paid') statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold">✓ Đã đóng đủ</span>`;
+        else if (s.status === 'partial') statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-bold">Thu 1 phần</span>`;
+        else if (s.status === 'chau') statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-purple-100 text-purple-800 text-[11px] font-bold">🎉 CHẦU (0đ)</span>`;
 
         const legsHtml = s.legs.map(leg => {
           const g = getGroupById(leg.group_id);
           const isChau = isLegChauOnDate(leg, selectedDate);
           const pay = getLegPaymentOnDate(leg.id, selectedDate);
-          const mLabel = pay ? (pay.method === 'bank' ? 'CK QR' : pay.method === 'wallet' ? 'Ví' : 'Tiền mặt') : '';
-
+          const methodTxt = pay ? (pay.method === 'bank' ? 'CK' : pay.method === 'wallet' ? 'Ví' : 'TM') : '';
           return `
-            <div class="rounded-xl p-2.5 border ${isChau ? 'bg-purple-50/70 border-purple-200' : pay ? 'bg-emerald-50/50 border-emerald-200' : 'bg-slate-50 border-slate-100'} flex items-center justify-between gap-2 text-xs">
-              <div class="min-w-0">
-                <p class="font-bold text-slate-800 truncate">${esc(g ? g.name : 'Dây #' + leg.group_id)}</p>
-                <p class="text-[11px] text-slate-500">Tiến độ: <strong>${leg.paid_days}/${leg.total_days}</strong> • ${formatVND(leg.daily_amount)}/ngày</p>
-              </div>
-              <div class="text-right shrink-0">
-                ${isChau
-                  ? `<span class="px-2 py-0.5 rounded bg-purple-600 text-white text-[10px] font-extrabold">CHẦU (0đ)</span>`
-                  : pay
-                    ? `<span class="text-emerald-700 font-bold">✓ ${mLabel}</span>`
-                    : `<span class="text-slate-400 font-medium">Chưa đóng</span>`}
-              </div>
+            <div class="flex items-center justify-between text-xs py-1 border-b border-slate-100 last:border-0 gap-2">
+              <span class="text-slate-700 font-medium truncate">
+                ${esc(g ? g.name : 'Dây #' + leg.group_id)}
+                <span class="text-[11px] text-slate-400">(${leg.paid_days}/${leg.total_days})</span>
+              </span>
+              <span class="shrink-0 font-bold ${isChau ? 'text-purple-700' : pay ? 'text-emerald-700' : 'text-slate-800'}">
+                ${isChau ? 'CHẦU (0đ)' : pay ? `✓ ${formatVND(pay.amount)} (${methodTxt})` : formatVND(leg.daily_amount)}
+              </span>
             </div>`;
         }).join('');
 
         return `
-          <div class="bg-white rounded-2xl p-4 border ${borderCls} shadow-xs flex flex-col justify-between gap-3">
+          <div class="bg-white rounded-2xl p-4 border ${isBadDebt ? 'border-rose-300 ring-1 ring-rose-200' : s.status === 'paid' ? 'border-emerald-200' : 'border-slate-200'} shadow-xs space-y-3 flex flex-col justify-between">
             <div class="space-y-2.5">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-extrabold">${esc(c.code)}</span>
-                    <h3 class="text-base font-extrabold text-slate-900 truncate">${esc(c.name)}</h3>
-                    ${statusBadge}
-                    ${s.missedDays >= 2 ? `<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[10px] font-extrabold">⚠️ Trễ ${s.missedDays} ngày</span>` : ''}
+                    <h3 class="text-sm sm:text-base font-extrabold text-slate-900 truncate">${esc(c.name)}</h3>
+                    ${isBadDebt ? `<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-extrabold">Trễ ${s.missedDays} ngày</span>` : ''}
                   </div>
-                  <div class="flex items-center gap-2 flex-wrap text-[11px] text-slate-500 mt-1">
-                    <span>${esc(c.phone || 'Chưa có SĐT')}</span>
-                    ${mgr ? `<span>• QL: <strong>${esc(mgr.name)}</strong></span>` : ''}
-                    ${wallet > 0 ? `<span class="px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 font-bold">Ví dư: ${formatVND(wallet)}</span>` : ''}
-                  </div>
+                  <p class="text-[11px] text-slate-500 mt-0.5">
+                    ${esc(c.phone || 'Chưa có SĐT')} ${mgr ? `• QL: ${esc(mgr.name)} (${esc(mgr.bank_code)})` : ''}
+                  </p>
                 </div>
-                <div class="text-right shrink-0">
-                  <p class="text-[11px] text-slate-400 font-semibold">${s.status === 'chau' ? 'Hôm nay' : s.status === 'partial' ? 'Còn thiếu' : 'Phải thu'}</p>
-                  <p class="text-base font-extrabold ${s.status === 'chau' ? 'text-purple-700' : s.status === 'paid' ? 'text-emerald-700' : 'text-slate-900'}">
-                    ${s.status === 'chau' ? '0đ' : formatVND(s.status === 'partial' ? s.remaining : s.totalDue)}
+                <div class="text-right shrink-0 space-y-1">
+                  ${statusBadge}
+                  <p class="text-sm font-extrabold ${s.remaining > 0 ? 'text-slate-900' : 'text-emerald-700'}">
+                    ${s.remaining > 0 ? formatVND(s.remaining) : formatVND(s.collected)}
                   </p>
                 </div>
               </div>
-              <div class="space-y-1.5">${legsHtml}</div>
+
+              <div class="bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
+                ${legsHtml}
+              </div>
+
+              ${wallet > 0 ? `
+                <div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-teal-50 border border-teal-200 text-xs">
+                  <span class="font-bold text-teal-800">💰 Ví đóng trước: ${formatVND(wallet)}</span>
+                  ${s.unpaidLegs.length > 0 ? `<button onclick="openPayModal(${c.id}, 'wallet')" class="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold transition active:scale-95">Dùng ví gạch nợ</button>` : ''}
+                </div>` : ''}
             </div>
 
-            <!-- Action Buttons -->
-            <div class="pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
+            <div class="pt-1 flex flex-wrap gap-1.5">
               ${s.unpaidLegs.length > 0 ? `
-                <button onclick="openPayModal(${c.id}, 'cash')" class="flex-1 min-w-[95px] py-2 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition active:scale-95">
-                  Thu tiền mặt
-                </button>
-              ` : ''}
-              ${s.unpaidLegs.length > 0 && wallet > 0 ? `
-                <button onclick="openPayModal(${c.id}, 'wallet')" class="py-2 px-2.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold transition active:scale-95">
-                  Dùng ví
-                </button>
-              ` : ''}
-              <button onclick="openChauModal(${c.id})" class="py-2 px-2.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 text-xs font-bold transition active:scale-95">
-                Chầu
-              </button>
-              <button onclick="openQrCardModal(${c.id})" class="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition active:scale-95">
+                <button onclick="openPayModal(${c.id}, 'cash')" class="flex-1 min-w-[110px] py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition active:scale-95">
+                  💵 Thu tiền mặt
+                </button>` : ''}
+              <button onclick="openQrCardModal(${c.id})" class="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition active:scale-95">
                 Thẻ QR
               </button>
-              <button onclick="copyReminder(${c.id})" class="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition active:scale-95">
+              <button onclick="openChauModal(${c.id})" class="py-2 px-2.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-xs font-bold transition active:scale-95">
+                Chầu
+              </button>
+              <button onclick="copyReminder(${c.id})" title="Copy tin nhắn nhắc nợ Zalo" class="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition active:scale-95">
                 📋 Nhắc nợ
               </button>
-              <button onclick="openReceiptModal(${c.id})" class="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition active:scale-95">
-                🧾 Phiếu thu
+              <button onclick="openReceiptModal(${c.id})" title="Xuất ảnh phiếu thu PNG" class="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition active:scale-95">
+                🧾 Phiếu
               </button>
             </div>
           </div>`;
       }).join('');
     }
 
-    // Pay Cash / Wallet Modal
+    // Pay Cash / Wallet Modal (Thông minh theo số tiền + Giữ nguyên gạch từng chân)
+    function getSmartCashPlan(customerId, inputAmount) {
+      const c = getCustomerById(customerId);
+      if (!c) return { legsToPay: [], surplus: 0, totalMatched: 0 };
+      const s = getCustomerDailySummary(c, selectedDate);
+      // Ưu tiên gạch chân sắp mãn hụi trước
+      const sortedUnpaid = [...s.unpaidLegs].sort((a, b) => {
+        const remA = (Number(a.total_days) || 0) - (Number(a.paid_days) || 0);
+        const remB = (Number(b.total_days) || 0) - (Number(b.paid_days) || 0);
+        return remA - remB || Number(a.id) - Number(b.id);
+      });
+
+      let left = Math.max(0, Math.floor(Number(inputAmount) || 0));
+      const legsToPay = [];
+      let totalMatched = 0;
+
+      for (const leg of sortedUnpaid) {
+        const amt = Number(leg.daily_amount) || 0;
+        if (amt > 0 && left >= amt) {
+          legsToPay.push(leg);
+          left -= amt;
+          totalMatched += amt;
+        }
+      }
+      return { legsToPay, surplus: left, totalMatched };
+    }
+
+    function updateSmartCashPreview(customerId) {
+      const inp = document.getElementById('smartCashAmount');
+      const box = document.getElementById('smartCashPreview');
+      if (!inp || !box) return;
+      const amt = Math.max(0, Number(inp.value) || 0);
+      if (amt <= 0) {
+        box.innerHTML = `<span class="text-slate-500">Nhập số tiền khách đưa để xem gợi ý tự động gạch nợ.</span>`;
+        return;
+      }
+      const plan = getSmartCashPlan(customerId, amt);
+      const parts = [];
+      if (plan.legsToPay.length > 0) {
+        const names = plan.legsToPay.map(l => {
+          const g = getGroupById(l.group_id);
+          return `${esc(g ? g.name : 'Dây #' + l.group_id)} (${formatVND(l.daily_amount)})`;
+        }).join(', ');
+        parts.push(`<p class="text-emerald-800 font-bold">✓ Tự động gạch ${plan.legsToPay.length} chân: ${names}</p>`);
+      }
+      if (plan.surplus > 0) {
+        parts.push(`<p class="text-teal-700 font-bold">💰 ${plan.legsToPay.length > 0 ? 'Tiền dư' : 'Chưa đủ 1 chân →'} nạp <strong>${formatVND(plan.surplus)}</strong> vào Ví đóng trước</p>`);
+      }
+      box.innerHTML = parts.join('');
+    }
+
+    function setSmartCashAmount(customerId, amount) {
+      const inp = document.getElementById('smartCashAmount');
+      if (!inp) return;
+      inp.value = amount;
+      updateSmartCashPreview(customerId);
+    }
+
+    async function executeSmartCashPay(customerId) {
+      const inp = document.getElementById('smartCashAmount');
+      const amt = Math.max(0, Math.floor(Number(inp ? inp.value : 0) || 0));
+      if (amt <= 0) {
+        showToast('Vui lòng nhập số tiền hợp lệ!', 'warning');
+        return;
+      }
+      const c = getCustomerById(customerId);
+      const plan = getSmartCashPlan(customerId, amt);
+      if (plan.legsToPay.length === 0 && plan.surplus <= 0) return;
+
+      try {
+        closeModal('actionModal');
+        setLoading(true, 'Đang thu tiền & gạch nợ thông minh...');
+        for (const leg of plan.legsToPay) {
+          await callApi({
+            action: 'pay_manual',
+            customer_id: Number(customerId),
+            leg_id: Number(leg.id),
+            manager_id: c ? Number(c.manager_id) || null : null,
+            pay_date: selectedDate,
+            amount: Number(leg.daily_amount),
+            method: 'cash',
+            note: `Thu tiền mặt nhanh (${formatVND(amt)})`
+          }, false);
+        }
+        if (plan.surplus > 0) {
+          await callApi({
+            action: 'add_wallet',
+            customer_id: Number(customerId),
+            amount: Number(plan.surplus)
+          }, false);
+        }
+        setLoading(false);
+        await syncAllData(false);
+        const msg = plan.legsToPay.length > 0
+          ? `Đã gạch ${plan.legsToPay.length} chân (${formatVND(plan.totalMatched)})${plan.surplus > 0 ? ` + Nạp ví ${formatVND(plan.surplus)}` : ''}!`
+          : `Đã nạp ${formatVND(plan.surplus)} vào Ví đóng trước!`;
+        showToast(msg);
+      } catch (err) {
+        setLoading(false);
+        showToast('Lỗi thu tiền thông minh: ' + err.message, 'error');
+      }
+    }
+
     function openPayModal(customerId, method) {
       const c = getCustomerById(customerId);
       if (!c) return;
@@ -1975,22 +2146,48 @@
 
       const isWallet = method === 'wallet';
       document.getElementById('actionModalTitle').textContent = isWallet ? `Dùng Ví Đóng Trước - ${c.name}` : `Thu Tiền Mặt - ${c.name}`;
+
+      // Khối nhập số tiền thông minh cho Thu tiền mặt
+      const quickAmounts = [...new Set([s.remaining, 200000, 500000, 1000000].filter(v => v > 0))].slice(0, 4);
+      const smartCashHtml = !isWallet ? `
+        <div class="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-extrabold text-emerald-900">⚡ Nhập số tiền khách đưa (Tự chia thông minh)</span>
+          </div>
+          <div class="flex gap-2">
+            <input id="smartCashAmount" type="number" min="1000" step="1000" value="${s.remaining}" oninput="updateSmartCashPreview(${c.id})" placeholder="Nhập số tiền..." class="flex-1 px-3 py-2.5 rounded-xl bg-white border border-emerald-300 text-sm font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+            <button type="button" onclick="executeSmartCashPay(${c.id})" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs transition active:scale-95 shrink-0">
+              Thu ngay
+            </button>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${quickAmounts.map(v => `
+              <button type="button" onclick="setSmartCashAmount(${c.id}, ${v})" class="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 border border-emerald-200 text-[11px] font-bold text-emerald-800 transition">
+                ${v === s.remaining ? `Đủ hôm nay (${formatVND(v)})` : formatVND(v)}
+              </button>
+            `).join('')}
+          </div>
+          <div id="smartCashPreview" class="text-[11px] leading-relaxed bg-white/80 rounded-xl p-2.5 border border-emerald-100 space-y-1"></div>
+        </div>
+      ` : '';
+
       document.getElementById('actionModalBody').innerHTML = `
-        <div class="text-xs text-slate-600 space-y-2">
-          <p>Ngày thu: <strong>${formatDateVN(selectedDate)}</strong> • Mã KH: <strong>${esc(c.code)}</strong></p>
+        <div class="text-xs text-slate-600 space-y-3 max-h-[72vh] overflow-y-auto pr-0.5">
+          <p>Ngày thu: <strong>${formatDateVN(selectedDate)}</strong> • Mã KH: <strong>${esc(c.code)}</strong> • Còn thiếu: <strong class="text-slate-900">${formatVND(s.remaining)}</strong></p>
           ${isWallet ? `<p class="p-2.5 rounded-xl bg-teal-50 text-teal-800 border border-teal-200 font-bold">Số dư ví hiện tại: ${formatVND(c.wallet_balance)}</p>` : ''}
-          <p class="font-bold text-slate-800 pt-1">Chọn chân hụi cần gạch nợ:</p>
+          ${smartCashHtml}
           <div class="space-y-1.5">
+            <p class="font-bold text-slate-800 pt-1">Hoặc gạch riêng từng chân hụi:</p>
             ${s.unpaidLegs.map(leg => {
               const g = getGroupById(leg.group_id);
               const canWallet = !isWallet || (Number(c.wallet_balance) || 0) >= (Number(leg.daily_amount) || 0);
               return `
-                <div class="p-2.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
-                  <div>
-                    <p class="font-bold text-slate-900">${esc(g ? g.name : 'Dây #' + leg.group_id)}</p>
+                <div class="p-2.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2 bg-white">
+                  <div class="min-w-0">
+                    <p class="font-bold text-slate-900 truncate">${esc(g ? g.name : 'Dây #' + leg.group_id)}</p>
                     <p class="text-[11px] text-slate-500">${formatVND(leg.daily_amount)} • Kỳ ${leg.paid_days + 1}/${leg.total_days}</p>
                   </div>
-                  <button ${canWallet ? '' : 'disabled'} onclick="executePayLeg(${c.id}, ${leg.id}, ${leg.daily_amount}, '${method}')" class="px-3 py-1.5 rounded-lg text-xs font-bold ${canWallet ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+                  <button ${canWallet ? '' : 'disabled'} onclick="executePayLeg(${c.id}, ${leg.id}, ${leg.daily_amount}, '${method}')" class="px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 ${canWallet ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
                     ${canWallet ? 'Gạch chân này' : 'Ví không đủ'}
                   </button>
                 </div>`;
@@ -2000,6 +2197,7 @@
         <button onclick="closeModal('actionModal')" class="w-full py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold text-xs">Đóng</button>
       `;
       openModal('actionModal');
+      if (!isWallet) updateSmartCashPreview(c.id);
     }
 
     async function executePayLeg(customerId, legId, amount, method) {
@@ -2086,6 +2284,37 @@
     // =========================================================================
     // 7. THẺ QR CỐ ĐỊNH & PHIẾU THU PNG (HTML5 CANVAS)
     // =========================================================================
+    function buildVietQrUrl(bankCode, accountNo, addInfo, accountName, template = 'compact2') {
+      const cleanBank = String(bankCode || '').trim().toUpperCase().replace(/\s+/g, '');
+      const cleanAcc = String(accountNo || '').trim().replace(/[^0-9A-Za-z]/g, '');
+      const params = new URLSearchParams();
+      if (addInfo) params.set('addInfo', String(addInfo).trim());
+      if (accountName) params.set('accountName', String(accountName).trim());
+      return `https://img.vietqr.io/image/${encodeURIComponent(cleanBank)}-${encodeURIComponent(cleanAcc)}-${template}.png?${params.toString()}`;
+    }
+
+    function handleQrImageError(imgEl) {
+      if (!activeQrData) return;
+      const loading = document.getElementById('qrLoading');
+      if (!qrFallbackTried) {
+        qrFallbackTried = true;
+        const fallbackUrl = buildVietQrUrl(
+          activeQrData.manager.bank_code,
+          activeQrData.manager.account_no,
+          activeQrData.customer.code,
+          activeQrData.manager.account_name,
+          'compact'
+        );
+        activeQrData.qrUrl = fallbackUrl;
+        imgEl.src = fallbackUrl;
+        return;
+      }
+      if (loading) {
+        loading.classList.remove('hidden');
+        loading.textContent = 'Không tải được ảnh VietQR. Vui lòng kiểm tra lại Mã ngân hàng & Số tài khoản!';
+      }
+    }
+
     function openQrCardModal(customerId) {
       const c = getCustomerById(customerId);
       if (!c) return;
@@ -2095,7 +2324,8 @@
         return;
       }
 
-      const qrUrl = `https://img.vietqr.io/image/${encodeURIComponent(mgr.bank_code)}-${encodeURIComponent(mgr.account_no)}-compact2.png?addInfo=${encodeURIComponent(c.code)}&accountName=${encodeURIComponent(mgr.account_name)}`;
+      qrFallbackTried = false;
+      const qrUrl = buildVietQrUrl(mgr.bank_code, mgr.account_no, c.code, mgr.account_name, 'compact2');
       activeQrData = { customer: c, manager: mgr, qrUrl };
 
       document.getElementById('qrBadgeCode').textContent = c.code;
@@ -2110,70 +2340,73 @@
       loading.textContent = 'Đang tải mã VietQR...';
       loading.classList.remove('hidden');
       img.classList.add('hidden');
-      img.src = qrUrl;
+      img.src = '';
+      setTimeout(() => { img.src = qrUrl; }, 10);
 
       openModal('qrModal');
     }
 
     function downloadQrCardPng() {
       if (!activeQrData) return;
-      const { customer: c, manager: mgr } = activeQrData;
-      const img = document.getElementById('qrImg');
-      const canvas = document.createElement('canvas');
-      canvas.width = 600;
-      canvas.height = 820;
-      const ctx = canvas.getContext('2d');
+      const { customer: c, manager: mgr, qrUrl } = activeQrData;
+      const corsImg = new Image();
+      corsImg.crossOrigin = 'anonymous';
+      corsImg.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 600;
+          canvas.height = 820;
+          const ctx = canvas.getContext('2d');
 
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, 600, 820);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, 600, 820);
 
-      // Header Banner
-      ctx.fillStyle = '#059669';
-      ctx.fillRect(0, 0, 600, 120);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 30px Inter, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('THẺ QR HỤI VIÊN CỐ ĐỊNH', 300, 56);
-      ctx.font = '600 20px Inter, sans-serif';
-      ctx.fillText(`${c.code} - ${c.name}`, 300, 94);
+          // Header Banner
+          ctx.fillStyle = '#059669';
+          ctx.fillRect(0, 0, 600, 120);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 30px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('THẺ QR HỤI VIÊN CỐ ĐỊNH', 300, 56);
+          ctx.font = '600 20px Inter, sans-serif';
+          ctx.fillText(`${c.code} - ${c.name}`, 300, 94);
 
-      // Draw VietQR Image
-      try {
-        ctx.drawImage(img, 110, 145, 380, 440);
-      } catch (e) {
-        ctx.fillStyle = '#f1f5f9';
-        ctx.fillRect(110, 145, 380, 440);
-      }
+          ctx.drawImage(corsImg, 110, 145, 380, 440);
 
-      // Footer info
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillRect(40, 610, 520, 170);
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(40, 610, 520, 170);
+          // Footer info
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(40, 610, 520, 170);
+          ctx.strokeStyle = '#e2e8f0';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(40, 610, 520, 170);
 
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#334155';
-      ctx.font = '600 20px Inter, sans-serif';
-      ctx.fillText(`Ngân hàng: ${mgr.bank_code} - ${mgr.account_no}`, 65, 655);
-      ctx.fillText(`Chủ TK: ${mgr.account_name}`, 65, 695);
-      ctx.fillStyle = '#059669';
-      ctx.font = 'bold 22px Inter, sans-serif';
-      ctx.fillText(`Nội dung CK bắt buộc: ${c.code}`, 65, 740);
-      ctx.fillStyle = '#64748b';
-      ctx.font = '500 15px Inter, sans-serif';
-      ctx.fillText('Lưu ảnh này để quét đóng hụi mỗi ngày (tự nhập số tiền).', 65, 768);
+          ctx.textAlign = 'left';
+          ctx.fillStyle = '#334155';
+          ctx.font = '600 20px Inter, sans-serif';
+          ctx.fillText(`Ngân hàng: ${mgr.bank_code} - ${mgr.account_no}`, 65, 655);
+          ctx.fillText(`Chủ TK: ${mgr.account_name}`, 65, 695);
+          ctx.fillStyle = '#059669';
+          ctx.font = 'bold 22px Inter, sans-serif';
+          ctx.fillText(`Nội dung CK bắt buộc: ${c.code}`, 65, 740);
+          ctx.fillStyle = '#64748b';
+          ctx.font = '500 15px Inter, sans-serif';
+          ctx.fillText('Lưu ảnh này để quét đóng hụi mỗi ngày (tự nhập số tiền).', 65, 768);
 
-      try {
-        const link = document.createElement('a');
-        link.download = `TheQR_${c.code}.png`;
-        link.href = canvas.toDataURL('image/png');
-        link.click();
-        showToast(`Đã tải Thẻ QR_${c.code}.png!`);
-      } catch (err) {
-        window.open(activeQrData.qrUrl, '_blank');
-        showToast('Đang mở ảnh QR trong tab mới...', 'info');
-      }
+          const link = document.createElement('a');
+          link.download = `TheQR_${c.code}.png`;
+          link.href = canvas.toDataURL('image/png');
+          link.click();
+          showToast(`Đã tải Thẻ QR_${c.code}.png!`);
+        } catch (err) {
+          window.open(qrUrl, '_blank');
+          showToast('Đang mở ảnh QR để lưu về máy...', 'info');
+        }
+      };
+      corsImg.onerror = () => {
+        window.open(qrUrl, '_blank');
+        showToast('Đang mở ảnh QR để lưu về máy...', 'info');
+      };
+      corsImg.src = qrUrl;
     }
 
     function openReceiptModal(customerId) {
@@ -2417,25 +2650,121 @@
     function openAddLegModal(groupId) {
       const g = getGroupById(groupId);
       if (!g) return;
-      const visibleCustomers = getVisibleCustomers();
-      if (visibleCustomers.length === 0) {
-        showToast('Chưa có khách hàng nào. Hãy thêm Khách hàng trước!', 'warning');
-        return;
-      }
       document.getElementById('alGroupId').value = g.id;
       document.getElementById('alGroupLabel').textContent = `${g.name} (${formatVND(g.daily_amount)}/ngày × ${g.total_days} ngày)`;
-      document.getElementById('alCustomerId').innerHTML = visibleCustomers
-        .map(c => `<option value="${c.id}">${esc(c.code)} - ${esc(c.name)}</option>`).join('');
+      document.getElementById('alCustomerId').value = '';
+      document.getElementById('alCustomerSearch').value = '';
+      document.getElementById('alSelectedPreview').classList.add('hidden');
+      document.getElementById('alBadDebtWarn').classList.add('hidden');
       document.getElementById('alPaidDays').value = 0;
       document.getElementById('alStartDate').value = selectedDate;
-      checkBadDebtForAddLeg();
+
+      // Chuẩn bị form tạo khách mới ngay trong dây
+      document.getElementById('alNewCode').value = getNextCustomerCode();
+      document.getElementById('alNewName').value = '';
+      document.getElementById('alNewPhone').value = '';
+      const mgrSel = document.getElementById('alNewManagerId');
+      mgrSel.innerHTML = db.managers
+        .map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.bank_code)})</option>`).join('');
+      if (currentRole !== 'admin') {
+        mgrSel.value = currentRole;
+        mgrSel.disabled = true;
+      } else {
+        mgrSel.disabled = false;
+      }
+
+      const visibleCustomers = getVisibleCustomers();
+      setAddLegMode(visibleCustomers.length > 0 ? 'existing' : 'new');
+      renderAddLegCustomerList();
       openModal('addLegModal');
+    }
+
+    function setAddLegMode(mode) {
+      addLegMode = mode;
+      const isNew = mode === 'new';
+      document.getElementById('alExistingPanel').classList.toggle('hidden', isNew);
+      document.getElementById('alNewPanel').classList.toggle('hidden', !isNew);
+      document.getElementById('alModeExistingBtn').className = !isNew
+        ? 'py-2 rounded-lg text-xs font-bold bg-white text-emerald-700 shadow-2xs transition'
+        : 'py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition';
+      document.getElementById('alModeNewBtn').className = isNew
+        ? 'py-2 rounded-lg text-xs font-bold bg-white text-emerald-700 shadow-2xs transition'
+        : 'py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition';
+      document.getElementById('alSubmitBtn').textContent = isNew ? 'Tạo khách & Thêm vào dây' : 'Thêm vào dây';
+      if (isNew) {
+        document.getElementById('alBadDebtWarn').classList.add('hidden');
+        document.getElementById('alNewCode').value = getNextCustomerCode();
+      } else {
+        checkBadDebtForAddLeg();
+      }
+    }
+
+    function renderAddLegCustomerList() {
+      const listEl = document.getElementById('alCustomerList');
+      const q = (document.getElementById('alCustomerSearch').value || '').trim().toLowerCase();
+      const selectedId = Number(document.getElementById('alCustomerId').value);
+      const visible = getVisibleCustomers().filter(c =>
+        !q || (`${c.code} ${c.name} ${c.phone || ''}`).toLowerCase().includes(q)
+      );
+
+      if (visible.length === 0) {
+        listEl.innerHTML = `
+          <div class="p-4 text-center space-y-2">
+            <p class="text-xs text-slate-500">Không tìm thấy khách hàng phù hợp${q ? ` với "${esc(q)}"` : ''}.</p>
+            <button type="button" onclick="quickSwitchToNewCustomer()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+              + Tạo mới "${esc(q || 'khách hàng')}" ngay
+            </button>
+          </div>`;
+        return;
+      }
+
+      listEl.innerHTML = visible.map(c => {
+        const isSel = Number(c.id) === selectedId;
+        const activeLegs = db.legs.filter(l => Number(l.customer_id) === Number(c.id) && l.status !== 'completed').length;
+        const missed = getCustomerMissedDays(c.id, selectedDate);
+        return `
+          <button type="button" onclick="selectCustomerForLeg(${c.id})" class="w-full px-3 py-2.5 text-left flex items-center justify-between gap-2 transition ${isSel ? 'bg-emerald-50' : 'hover:bg-slate-50'}">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-extrabold">${esc(c.code)}</span>
+                <span class="text-xs font-bold text-slate-900 truncate">${esc(c.name)}</span>
+                ${missed >= 2 ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-extrabold">Trễ ${missed}d</span>` : ''}
+              </div>
+              <p class="text-[11px] text-slate-500 mt-0.5">${esc(c.phone || 'Chưa có SĐT')} • Đang chạy: ${activeLegs} chân</p>
+            </div>
+            <span class="text-xs font-extrabold shrink-0 ${isSel ? 'text-emerald-600' : 'text-slate-300'}">${isSel ? '✓' : 'Chọn'}</span>
+          </button>`;
+      }).join('');
+    }
+
+    function quickSwitchToNewCustomer() {
+      const q = (document.getElementById('alCustomerSearch').value || '').trim();
+      setAddLegMode('new');
+      if (q) {
+        if (/^\d{8,12}$/.test(q.replace(/\s+/g, ''))) document.getElementById('alNewPhone').value = q;
+        else document.getElementById('alNewName').value = q;
+      }
+      document.getElementById('alNewName').focus();
+    }
+
+    function selectCustomerForLeg(cid) {
+      const c = getCustomerById(cid);
+      if (!c) return;
+      document.getElementById('alCustomerId').value = c.id;
+      document.getElementById('alSelectedText').textContent = `${c.code} - ${c.name}${c.phone ? ' (' + c.phone + ')' : ''}`;
+      document.getElementById('alSelectedPreview').classList.remove('hidden');
+      renderAddLegCustomerList();
+      checkBadDebtForAddLeg();
     }
 
     function checkBadDebtForAddLeg() {
       const cid = Number(document.getElementById('alCustomerId').value);
-      const missed = getCustomerMissedDays(cid, selectedDate);
       const warn = document.getElementById('alBadDebtWarn');
+      if (!cid) {
+        warn.classList.add('hidden');
+        return;
+      }
+      const missed = getCustomerMissedDays(cid, selectedDate);
       if (missed >= 2) {
         warn.classList.remove('hidden');
         document.getElementById('alBadDebtText').textContent = `Khách hàng này hiện đang trễ ${missed} ngày chưa đóng ở chân cũ. Cân nhắc kỹ trước khi cho lấy đúp!`;
@@ -2448,19 +2777,68 @@
       e.preventDefault();
       const g = getGroupById(document.getElementById('alGroupId').value);
       if (!g) return;
-      try {
+
+      let customerId = Number(document.getElementById('alCustomerId').value);
+
+      if (addLegMode === 'new') {
+        const newCode = (document.getElementById('alNewCode').value || '').trim().toUpperCase();
+        const newName = (document.getElementById('alNewName').value || '').trim();
+        const newPhone = (document.getElementById('alNewPhone').value || '').trim();
+        const newMgrId = Number(document.getElementById('alNewManagerId').value) || (currentRole !== 'admin' ? Number(currentRole) : null);
+
+        if (!newCode || !newName) {
+          showToast('Vui lòng nhập đầy đủ Mã KH và Họ tên khách mới!', 'warning');
+          return;
+        }
+        if (!newMgrId) {
+          showToast('Chưa có Người quản lý phụ trách!', 'warning');
+          return;
+        }
+
+        try {
+          closeModal('addLegModal');
+          const res = await callApi({
+            action: 'add_customer',
+            code: newCode,
+            name: newName,
+            phone: newPhone,
+            cccd: '',
+            address: '',
+            manager_id: newMgrId,
+            note: ''
+          }, true, 'Đang tạo khách hàng mới...');
+          const created = (Array.isArray(res) ? res[0]?.item || res[0] : res?.item || res) || {};
+          customerId = Number(created.id);
+          if (!customerId) {
+            await syncAllData(false);
+            const found = db.customers.find(c => String(c.code || '').toUpperCase() === newCode);
+            if (found) customerId = Number(found.id);
+          }
+          if (!customerId) throw new Error('Không lấy được ID khách hàng vừa tạo');
+        } catch (err) {
+          showToast('Lỗi tạo khách hàng mới: ' + err.message, 'error');
+          return;
+        }
+      } else {
+        if (!customerId) {
+          showToast('Vui lòng tìm và chọn 1 khách hàng trong danh sách!', 'warning');
+          return;
+        }
         closeModal('addLegModal');
+      }
+
+      try {
         await callApi({
           action: 'add_leg',
-          customer_id: Number(document.getElementById('alCustomerId').value),
+          customer_id: customerId,
           group_id: Number(g.id),
           daily_amount: Number(g.daily_amount),
           total_days: Number(g.total_days),
           paid_days: Number(document.getElementById('alPaidDays').value) || 0,
           start_date: document.getElementById('alStartDate').value
-        }, true, 'Đang thêm chân hụi...');
+        }, true, 'Đang thêm chân hụi vào dây...');
         await syncAllData(false);
-        showToast('Đã thêm thành viên vào dây hụi!');
+        showToast(addLegMode === 'new' ? 'Đã tạo khách mới (đồng bộ Tab Khách) & thêm vào dây!' : 'Đã thêm thành viên vào dây hụi!');
       } catch (err) {
         showToast('Lỗi thêm chân hụi: ' + err.message, 'error');
       }
@@ -2499,11 +2877,17 @@
                   <span class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-extrabold">${esc(c.code)}</span>
                   <h3 class="text-sm font-extrabold text-slate-900 truncate">${esc(c.name)}</h3>
                 </div>
-                <button onclick="openQrCardModal(${c.id})" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold shrink-0">
-                  Thẻ QR
-                </button>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button onclick="openEditCustomerModal(${c.id})" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                    ✏️ Sửa
+                  </button>
+                  <button onclick="openQrCardModal(${c.id})" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition">
+                    Thẻ QR
+                  </button>
+                </div>
               </div>
               <p class="text-xs text-slate-500">SĐT: <strong>${esc(c.phone || '-')}</strong> ${c.cccd ? `• CCCD: ${esc(c.cccd)}` : ''}</p>
+              ${c.address ? `<p class="text-[11px] text-slate-400 truncate">Đ/C: ${esc(c.address)}</p>` : ''}
               <p class="text-xs text-slate-500">Quản lý: <strong>${esc(mgr ? mgr.name : 'Chưa gắn')}</strong></p>
             </div>
             <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
@@ -2526,19 +2910,51 @@
     function openAddCustomerModal() {
       if (db.managers.length === 0) {
         showToast('Hãy thêm ít nhất 1 Quản lý & TK Bank trước khi thêm khách!', 'warning');
-        switchTab('managers');
+        if (!currentUser || currentUser.role === 'admin') switchTab('managers');
         return;
       }
+      document.getElementById('acEditId').value = '';
+      document.getElementById('addCustomerModalTitle').textContent = '+ Thêm Khách Hàng Mới';
+      document.getElementById('addCustomerSubmitBtn').textContent = 'Lưu khách hàng';
       document.getElementById('acCode').value = getNextCustomerCode();
+      document.getElementById('acCode').readOnly = false;
       document.getElementById('acName').value = '';
       document.getElementById('acPhone').value = '';
       document.getElementById('acCccd').value = '';
       document.getElementById('acAddress').value = '';
       document.getElementById('acNote').value = '';
       document.getElementById('cccdPasteInput').value = '';
-      document.getElementById('acManagerId').innerHTML = db.managers
+      const mgrSel = document.getElementById('acManagerId');
+      mgrSel.innerHTML = db.managers
         .map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.bank_code)} - ${esc(m.account_no)})</option>`).join('');
-      if (currentRole !== 'admin') document.getElementById('acManagerId').value = currentRole;
+      if (currentRole !== 'admin') {
+        mgrSel.value = currentRole;
+        mgrSel.disabled = true;
+      } else {
+        mgrSel.disabled = false;
+      }
+      openModal('addCustomerModal');
+    }
+
+    function openEditCustomerModal(customerId) {
+      const c = getCustomerById(customerId);
+      if (!c) return;
+      document.getElementById('acEditId').value = c.id;
+      document.getElementById('addCustomerModalTitle').textContent = `✏️ Chỉnh Sửa Khách Hàng (${c.code})`;
+      document.getElementById('addCustomerSubmitBtn').textContent = 'Cập nhật khách hàng';
+      document.getElementById('acCode').value = c.code || '';
+      document.getElementById('acCode').readOnly = false;
+      document.getElementById('acName').value = c.name || '';
+      document.getElementById('acPhone').value = c.phone || '';
+      document.getElementById('acCccd').value = c.cccd || '';
+      document.getElementById('acAddress').value = c.address || '';
+      document.getElementById('acNote').value = c.note || '';
+      document.getElementById('cccdPasteInput').value = '';
+      const mgrSel = document.getElementById('acManagerId');
+      mgrSel.innerHTML = db.managers
+        .map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.bank_code)} - ${esc(m.account_no)})</option>`).join('');
+      mgrSel.value = c.manager_id || '';
+      mgrSel.disabled = (currentRole !== 'admin');
       openModal('addCustomerModal');
     }
 
@@ -2721,22 +3137,27 @@
 
     async function handleAddCustomer(e) {
       e.preventDefault();
+      const editId = document.getElementById('acEditId').value;
+      const isEdit = Boolean(editId);
+      const payload = {
+        action: isEdit ? 'update_customer' : 'add_customer',
+        code: document.getElementById('acCode').value.trim().toUpperCase(),
+        name: document.getElementById('acName').value.trim(),
+        phone: document.getElementById('acPhone').value.trim(),
+        cccd: document.getElementById('acCccd').value.trim(),
+        address: document.getElementById('acAddress').value.trim(),
+        manager_id: Number(document.getElementById('acManagerId').value) || (currentRole !== 'admin' ? Number(currentRole) : null),
+        note: document.getElementById('acNote').value.trim()
+      };
+      if (isEdit) payload.customer_id = Number(editId);
+
       try {
         closeAddCustomerModal();
-        await callApi({
-          action: 'add_customer',
-          code: document.getElementById('acCode').value.trim().toUpperCase(),
-          name: document.getElementById('acName').value.trim(),
-          phone: document.getElementById('acPhone').value.trim(),
-          cccd: document.getElementById('acCccd').value.trim(),
-          address: document.getElementById('acAddress').value.trim(),
-          manager_id: Number(document.getElementById('acManagerId').value),
-          note: document.getElementById('acNote').value.trim()
-        }, true, 'Đang lưu khách hàng...');
+        await callApi(payload, true, isEdit ? 'Đang cập nhật khách hàng...' : 'Đang lưu khách hàng...');
         await syncAllData(false);
-        showToast('Đã thêm khách hàng mới!');
+        showToast(isEdit ? 'Đã cập nhật thông tin khách hàng!' : 'Đã thêm khách hàng mới!');
       } catch (err) {
-        showToast('Lỗi thêm khách hàng: ' + err.message, 'error');
+        showToast((isEdit ? 'Lỗi cập nhật khách hàng: ' : 'Lỗi thêm khách hàng: ') + err.message, 'error');
       }
     }
 
