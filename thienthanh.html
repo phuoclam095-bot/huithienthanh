@@ -140,7 +140,7 @@
 
           <button id="btnHeaderConfig" onclick="openConfigModal()" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold flex items-center gap-1 transition active:scale-95">
             <span>⚙️</span>
-            <span class="hidden sm:inline">Cấu hình API</span>
+            <span class="hidden sm:inline">Cài đặt</span>
           </button>
 
           <button id="btnHeaderLogout" onclick="handleLogout()" title="Đăng xuất" class="hidden px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold items-center gap-1 transition active:scale-95">
@@ -508,58 +508,39 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: CẤU HÌNH API N8N & TÀI KHOẢN ==================== -->
+  <!-- ==================== MODAL: CÀI ĐẶT (TÀI KHOẢN & X-API-KEY) ==================== -->
   <div id="configModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
     <div class="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up max-h-[92vh] flex flex-col">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
         <div>
-          <h3 class="text-base font-extrabold text-slate-900">⚙️ Cấu Hình Hệ Thống</h3>
-          <p class="text-xs text-slate-500">Kết nối API n8n &amp; Quản lý tài khoản đăng nhập</p>
+          <h3 class="text-base font-extrabold text-slate-900">⚙️ Cài Đặt Hệ Thống</h3>
+          <p class="text-xs text-slate-500">Quản lý tài khoản đăng nhập &amp; khóa bảo mật x-api-key</p>
         </div>
         <button onclick="closeModal('configModal')" class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
       </div>
 
-      <!-- 2 Tabs inside Config Modal -->
+      <!-- 2 Tabs inside Config Modal (Trang 1: Tài khoản & Mật khẩu | Trang 2: x-api-key) -->
       <div class="px-5 pt-3 border-b border-slate-100 flex gap-2 shrink-0">
-        <button type="button" id="cfgTabBtnApi" onclick="switchConfigTab('api')" class="px-3.5 py-2 rounded-t-xl text-xs font-bold border-b-2 border-emerald-600 text-emerald-700 bg-emerald-50/60 transition">
-          🔌 Kết nối API n8n
-        </button>
-        <button type="button" id="cfgTabBtnAuth" onclick="switchConfigTab('auth')" class="px-3.5 py-2 rounded-t-xl text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition">
+        <button type="button" id="cfgTabBtnAuth" onclick="switchConfigTab('auth')" class="px-3.5 py-2 rounded-t-xl text-xs font-bold border-b-2 border-emerald-600 text-emerald-700 bg-emerald-50/60 transition">
           🔐 Tài khoản &amp; Mật khẩu
+        </button>
+        <button type="button" id="cfgTabBtnApi" onclick="switchConfigTab('api')" class="px-3.5 py-2 rounded-t-xl text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition">
+          🔑 Bảo mật (x-api-key)
         </button>
       </div>
 
-      <!-- Tab 1: API n8n -->
-      <form id="cfgPanelApi" onsubmit="handleSaveConfig(event)" class="p-5 overflow-y-auto space-y-4">
-        <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">API URL chính (POST) *</label>
-          <input id="cfgApiUrl" type="url" required placeholder="https://n8n.domain.com/webhook/hui-ngay-api" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+      <!-- Tab 1 (Mặc định): Tài khoản & Mật khẩu -->
+      <div id="cfgPanelAuth" class="p-5 overflow-y-auto space-y-5">
+        <!-- Cảnh báo nếu chưa nhập hoặc sai x-api-key -->
+        <div id="cfgKeyWarning" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs text-amber-800">
+          <span>⚠️ Chưa kết nối được n8n (có thể chưa nhập <strong>x-api-key</strong>).</span>
+          <button type="button" onclick="switchConfigTab('api')" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold shrink-0">
+            Nhập Key →
+          </button>
         </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Bank Webhook URL (POST - dùng cho Test Webhook)</label>
-          <input id="cfgBankUrl" type="url" placeholder="https://n8n.domain.com/webhook/hui-ngay-bank" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">API Key bảo mật (Header: x-api-key, tùy chọn)</label>
-          <input id="cfgApiKey" type="password" placeholder="Để trống nếu n8n không bật kiểm tra x-api-key" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
-        </div>
-        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
-          <div>
-            <p class="text-xs font-bold text-slate-800">Tự động đồng bộ mỗi 15 giây</p>
-            <p class="text-[11px] text-slate-500">Phát tiếng ting-ting ngay khi có giao dịch QR tự khớp mới</p>
-          </div>
-          <input id="cfgAutoSync" type="checkbox" class="w-5 h-5 accent-emerald-600 rounded" />
-        </label>
-        <div class="flex gap-2.5 pt-1">
-          <button type="button" onclick="closeModal('configModal')" class="flex-1 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm">Đóng</button>
-          <button type="submit" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm">Lưu &amp; Đồng bộ ngay</button>
-        </div>
-      </form>
 
-      <!-- Tab 2: Tài khoản & Mật khẩu -->
-      <div id="cfgPanelAuth" class="hidden p-5 overflow-y-auto space-y-5">
         <!-- Đổi TK/MK Chủ hụi -->
         <form onsubmit="handleSaveAdminAuth(event)" class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
           <div class="flex items-center justify-between">
@@ -590,6 +571,26 @@
           <div id="cfgManagersAuthList" class="space-y-2.5"></div>
         </div>
       </div>
+
+      <!-- Tab 2: x-api-key & Tự động đồng bộ -->
+      <form id="cfgPanelApi" onsubmit="handleSaveConfig(event)" class="hidden p-5 overflow-y-auto space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">API Key bảo mật (Header: x-api-key)</label>
+          <input id="cfgApiKey" type="password" placeholder="Nhập chuỗi x-api-key khớp với n8n (để trống nếu không dùng)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+          <p class="text-[11px] text-slate-400 mt-1">Hệ thống đã tích hợp sẵn máy chủ n8n, chỉ cần nhập khóa bảo mật nếu n8n có bật kiểm tra.</p>
+        </div>
+        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+          <div>
+            <p class="text-xs font-bold text-slate-800">Tự động đồng bộ mỗi 15 giây</p>
+            <p class="text-[11px] text-slate-500">Phát tiếng ting-ting ngay khi có giao dịch QR tự khớp mới</p>
+          </div>
+          <input id="cfgAutoSync" type="checkbox" class="w-5 h-5 accent-emerald-600 rounded" />
+        </label>
+        <div class="flex gap-2.5 pt-1">
+          <button type="button" onclick="closeModal('configModal')" class="flex-1 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm">Đóng</button>
+          <button type="submit" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm">Lưu &amp; Đồng bộ ngay</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -874,15 +875,17 @@
   <!-- ==================== JAVASCRIPT ==================== -->
   <script>
     // =========================================================================
-    // 1. STATE & CONFIG (ZERO MOCK DATA)
+    // 1. STATE & CONFIG (ZERO MOCK DATA - FIXED N8N ENDPOINTS)
     // =========================================================================
+    const FIXED_API_URL = 'https://wsm.congtubaclieu.com.vn/webhook/hui-ngay-api';
+    const FIXED_BANK_WEBHOOK_URL = 'https://wsm.congtubaclieu.com.vn/webhook/hui-ngay-bank';
     const CFG_KEY = 'so_hui_ngay_n8n_cfg_v1';
     const AUTH_CFG_KEY = 'so_hui_ngay_auth_cfg_v1';
     const SESSION_KEY = 'so_hui_ngay_session_v1';
 
     let config = {
-      apiUrl: '',
-      bankWebhookUrl: '',
+      apiUrl: FIXED_API_URL,
+      bankWebhookUrl: FIXED_BANK_WEBHOOK_URL,
       apiKey: '',
       autoSync: true
     };
@@ -1070,8 +1073,19 @@
     function loadConfig() {
       try {
         const raw = localStorage.getItem(CFG_KEY);
-        if (raw) config = { ...config, ...JSON.parse(raw) };
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          config = {
+            ...config,
+            apiKey: parsed.apiKey || '',
+            autoSync: parsed.autoSync !== undefined ? Boolean(parsed.autoSync) : true
+          };
+        }
       } catch (e) {}
+      // Luôn sử dụng 2 URL webhook đã tích hợp cứng
+      config.apiUrl = FIXED_API_URL;
+      config.bankWebhookUrl = FIXED_BANK_WEBHOOK_URL;
+
       try {
         const rawAuth = localStorage.getItem(AUTH_CFG_KEY);
         if (rawAuth) {
@@ -1290,6 +1304,7 @@
           headers,
           body: JSON.stringify(payload)
         });
+        if (res.status === 401) throw new Error('Sai hoặc chưa nhập x-api-key (HTTP 401)');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         connStatus = 'connected';
@@ -1360,17 +1375,17 @@
 
     function openConfigModal() {
       if (currentUser && currentUser.role !== 'admin') {
-        showToast('Chỉ Chủ hụi mới có quyền mở Cấu hình hệ thống!', 'warning');
+        showToast('Chỉ Chủ hụi mới có quyền mở Cài đặt hệ thống!', 'warning');
         return;
       }
-      document.getElementById('cfgApiUrl').value = config.apiUrl || '';
-      document.getElementById('cfgBankUrl').value = config.bankWebhookUrl || '';
       document.getElementById('cfgApiKey').value = config.apiKey || '';
       document.getElementById('cfgAutoSync').checked = Boolean(config.autoSync);
       document.getElementById('cfgAdminUser').value = authConfig.adminUsername || 'admin';
       document.getElementById('cfgAdminPass').value = authConfig.adminPassword || '123456';
+      const warnEl = document.getElementById('cfgKeyWarning');
+      if (warnEl) warnEl.classList.toggle('hidden', connStatus === 'connected');
       renderManagersAuthList();
-      switchConfigTab('api');
+      switchConfigTab('auth');
       openModal('configModal');
     }
 
@@ -1498,8 +1513,8 @@
 
     async function handleSaveConfig(e) {
       e.preventDefault();
-      config.apiUrl = document.getElementById('cfgApiUrl').value.trim();
-      config.bankWebhookUrl = document.getElementById('cfgBankUrl').value.trim();
+      config.apiUrl = FIXED_API_URL;
+      config.bankWebhookUrl = FIXED_BANK_WEBHOOK_URL;
       config.apiKey = document.getElementById('cfgApiKey').value.trim();
       config.autoSync = document.getElementById('cfgAutoSync').checked;
       saveConfig();
