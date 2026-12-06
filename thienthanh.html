@@ -2274,7 +2274,7 @@
       }
     }
 
-    // Copy Zalo Reminder
+    // Copy Zalo Reminder (Ghi rõ từng chân Đã đóng / Chưa đóng / Chầu)
     function copyReminder(customerId) {
       const c = getCustomerById(customerId);
       if (!c) return;
@@ -2285,11 +2285,21 @@
         ...s.legs.map(l => {
           const g = getGroupById(l.group_id);
           const isChau = isLegChauOnDate(l, selectedDate);
-          return `- ${g ? g.name : 'Dây #' + l.group_id} (${l.paid_days}/${l.total_days}): ${isChau ? 'CHẦU (0đ)' : formatVND(l.daily_amount)}`;
+          const pay = getLegPaymentOnDate(l.id, selectedDate);
+          const methodTxt = pay ? (pay.method === 'bank' ? 'CK' : pay.method === 'wallet' ? 'Ví' : 'TM') : '';
+          const statusStr = isChau
+            ? '🎉 CHẦU (0đ)'
+            : pay
+              ? `✅ Đã đóng ${formatVND(pay.amount)} (${methodTxt})`
+              : `⏳ Chưa đóng ${formatVND(l.daily_amount)}`;
+          return `- ${g ? g.name : 'Dây #' + l.group_id} (${l.paid_days}/${l.total_days}): ${statusStr}`;
         }),
-        `👉 Tổng cần đóng: ${formatVND(s.remaining)}`,
-        mgr ? `🏦 CK: ${mgr.bank_code} - ${mgr.account_no} (${mgr.account_name})` : '',
-        `📝 Nội dung CK: ${c.code} (hoặc quét lại Thẻ QR cũ giúp em nhé!)`
+        s.collected > 0 ? `✅ Đã đóng: ${formatVND(s.collected)} / ${formatVND(s.totalDue)}` : '',
+        `👉 Còn cần đóng: ${formatVND(s.remaining)}`,
+        ...(s.remaining > 0 ? [
+          mgr ? `🏦 CK: ${mgr.bank_code} - ${mgr.account_no} (${mgr.account_name})` : '',
+          `📝 Nội dung CK: ${c.code} (hoặc quét lại Thẻ QR cũ giúp em nhé!)`
+        ] : ['🙏 Cảm ơn anh/chị đã hoàn thành đủ hụi ngày hôm nay!'])
       ].filter(Boolean);
       copyText(lines.join('\n'), 'Đã copy tin nhắn nhắc nợ gửi Zalo!');
     }
