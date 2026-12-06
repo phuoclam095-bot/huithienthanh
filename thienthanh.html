@@ -564,7 +564,7 @@
         <form onsubmit="handleSaveAdminAuth(event)" class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
           <div class="flex items-center justify-between">
             <h4 class="text-xs font-extrabold text-slate-900 uppercase">👑 Tài khoản Chủ hụi (Admin)</h4>
-            <span class="text-[11px] text-slate-500">Lưu trên thiết bị này</span>
+            <span class="text-[11px] text-emerald-700 font-semibold">Đồng bộ Supabase + Cục bộ</span>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
@@ -573,11 +573,11 @@
             </div>
             <div>
               <label class="block text-[11px] font-bold text-slate-600 mb-1">Mật khẩu mới *</label>
-              <input id="cfgAdminPass" type="text" required class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-bold" />
+              <input id="cfgAdminPass" type="text" required placeholder="Nhập mật khẩu mới..." class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-bold" />
             </div>
           </div>
           <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition active:scale-95">
-            Lưu tài khoản Chủ hụi
+            Lưu tài khoản Chủ hụi vào Database
           </button>
         </form>
 
@@ -1154,7 +1154,41 @@
       const errEl = document.getElementById('loginError');
       errEl.classList.add('hidden');
 
-      // 1. Kiểm tra tài khoản Chủ hụi (Admin)
+      // 1. Nếu đã cấu hình API n8n -> Xác thực trực tiếp qua hàm hn_login trên Supabase
+      if (config.apiUrl) {
+        try {
+          const res = await callApi({ action: 'login', username: u, password: p }, true, 'Đang xác thực qua Supabase...');
+          const result = (Array.isArray(res) ? res[0]?.result || res[0] : res?.result || res) || {};
+          if (result.ok === true && result.user) {
+            currentUser = {
+              role: result.user.role === 'admin' ? 'admin' : 'manager',
+              name: result.user.name || (result.user.role === 'admin' ? 'Chủ hụi' : u),
+              username: result.user.username || u,
+              managerId: result.user.managerId ? Number(result.user.managerId) : null
+            };
+            if (currentUser.role === 'admin') {
+              authConfig.adminUsername = currentUser.username;
+              authConfig.adminPassword = p;
+              saveAuthConfig();
+            }
+            saveSession();
+            applyAuthStateUI();
+            setupPolling();
+            await syncAllData(true);
+            showToast(`Đăng nhập thành công (${currentUser.role === 'admin' ? 'Chủ hụi' : currentUser.name})!`);
+            return;
+          }
+          if (result.ok === false) {
+            errEl.textContent = result.error || 'Sai tài khoản hoặc mật khẩu!';
+            errEl.classList.remove('hidden');
+            return;
+          }
+        } catch (err) {
+          // Dự phòng khi n8n chưa cập nhật nhánh login: rơi xuống kiểm tra cục bộ
+        }
+      }
+
+      // 2. Dự phòng cục bộ (khi mới mở app lần đầu chưa cấu hình API URL)
       if (u.toLowerCase() === (authConfig.adminUsername || 'admin').toLowerCase() && p === (authConfig.adminPassword || '123456')) {
         currentUser = { role: 'admin', name: 'Chủ hụi', username: u, managerId: null };
         saveSession();
@@ -1169,12 +1203,11 @@
         return;
       }
 
-      // 2. Kiểm tra tài khoản Quản lý (Tự động tải dữ liệu live từ n8n nếu đã có API URL)
       if (config.apiUrl) {
         try {
           await syncAllData(true);
         } catch (err) {
-          errEl.textContent = 'Không thể kết nối API n8n để xác thực tài khoản Quản lý.';
+          errEl.textContent = 'Không thể kết nối API n8n để xác thực tài khoản.';
           errEl.classList.remove('hidden');
           return;
         }
@@ -1182,7 +1215,7 @@
 
       const matchedMgr = db.managers.find(m => {
         const ov = authConfig.managerOverrides[m.id] || {};
-        const validUser = (ov.username || m.phone || '').trim().toLowerCase();
+        const validUser = (ov.username || m.username || m.phone || '').trim().toLowerCase();
         const validPass = String(ov.password || m.pin_code || '1234').trim();
         return validUser && u.toLowerCase() === validUser && p === validPass;
       });
@@ -1202,7 +1235,7 @@
         return;
       }
 
-      errEl.textContent = 'Sai tài khoản hoặc mật khẩu! (Quản lý dùng SĐT & mã PIN được Chủ hụi cấp)';
+      errEl.textContent = 'Sai tài khoản hoặc mật khẩu! (Quản lý dùng SĐT/Username & mã PIN được Chủ hụi cấp)';
       errEl.classList.remove('hidden');
     }
 
@@ -1295,6 +1328,11 @@
         newTxs.forEach(t => { if (t.status === 'auto_matched') knownAutoTxIds.add(t.id); });
         hasInitialSynced = true;
 
+        if (dataObj.admin_username) {
+          authConfig.adminUsername = dataObj.admin_username;
+          saveAuthConfig();
+        }
+
         db = {
           managers: Array.isArray(dataObj.managers) ? dataObj.managers : [],
           customers: Array.isArray(dataObj.customers) ? dataObj.customers : [],
@@ -1356,30 +1394,69 @@
       }
       container.innerHTML = db.managers.map(m => {
         const ov = authConfig.managerOverrides[m.id] || {};
-        const uVal = ov.username || m.phone || '';
+        const uVal = ov.username || m.username || m.phone || '';
         const pVal = ov.password || m.pin_code || '1234';
         return `
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-            <div class="flex items-center justify-between text-xs">
-              <strong class="text-slate-900">${esc(m.name)}</strong>
-              <span class="text-[11px] text-slate-500">${esc(m.bank_code)} • ${esc(m.account_no)}</span>
+          <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-xs font-extrabold text-slate-900 truncate">${esc(m.name)}</p>
+                <p class="text-[11px] text-slate-500">${esc(m.bank_code)} • ${esc(m.account_no)}</p>
+              </div>
+              <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-600 shrink-0">${m.role === 'admin' ? 'Admin' : 'Quản lý'}</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input id="mgrAuthUser_${m.id}" type="text" value="${esc(uVal)}" placeholder="SĐT / Username" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold" />
-              <input id="mgrAuthPass_${m.id}" type="text" value="${esc(pVal)}" placeholder="Mật khẩu / PIN" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold" />
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Tài khoản (SĐT / Username)</label>
+                <input id="mgrAuthUser_${m.id}" type="text" value="${esc(uVal)}" placeholder="Nhập SĐT hoặc username..." class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Mật khẩu / Mã PIN</label>
+                <input id="mgrAuthPass_${m.id}" type="text" value="${esc(pVal)}" placeholder="Nhập mật khẩu/PIN..." class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold" />
+              </div>
             </div>
-            <button type="button" onclick="saveManagerAuth(${m.id})" class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition active:scale-95">
-              Lưu mật khẩu
+            <button type="button" onclick="saveManagerAuth(${m.id})" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition active:scale-95">
+              Lưu tài khoản ${esc(m.name)}
             </button>
           </div>`;
       }).join('');
     }
 
-    function handleSaveAdminAuth(e) {
+    async function handleSaveAdminAuth(e) {
       e.preventDefault();
-      authConfig.adminUsername = document.getElementById('cfgAdminUser').value.trim() || 'admin';
-      authConfig.adminPassword = document.getElementById('cfgAdminPass').value.trim() || '123456';
+      const newUser = (document.getElementById('cfgAdminUser').value || '').trim();
+      const newPass = (document.getElementById('cfgAdminPass').value || '').trim();
+      if (!newUser || !newPass) {
+        showToast('Vui lòng nhập đầy đủ Tên đăng nhập và Mật khẩu!', 'warning');
+        return;
+      }
+      authConfig.adminUsername = newUser;
+      authConfig.adminPassword = newPass;
       saveAuthConfig();
+
+      if (config.apiUrl) {
+        try {
+          const res = await callApi({
+            action: 'update_admin_auth',
+            username: newUser,
+            password: newPass
+          }, true, 'Đang lưu tài khoản Chủ hụi lên Supabase...');
+          const result = (Array.isArray(res) ? res[0]?.result || res[0] : res?.result || res) || {};
+          if (result.ok === false) {
+            showToast(result.error || 'Không thể lưu tài khoản Chủ hụi!', 'error');
+            return;
+          }
+          if (currentUser && currentUser.role === 'admin') {
+            currentUser.username = newUser;
+            saveSession();
+          }
+          showToast('Đã lưu tài khoản & mật khẩu Chủ hụi vào Supabase!');
+          return;
+        } catch (err) {
+          showToast('Đã lưu cục bộ (kiểm tra lại nhánh update_admin_auth trên n8n).', 'warning');
+          return;
+        }
+      }
       showToast('Đã cập nhật tài khoản & mật khẩu Chủ hụi!');
     }
 
@@ -1395,17 +1472,24 @@
 
       if (config.apiUrl) {
         try {
-          await callApi({
+          const res = await callApi({
             action: 'update_manager_auth',
             manager_id: Number(managerId),
+            username: u,
             phone: u,
+            password: p,
             pin_code: p
           }, true, 'Đang lưu mật khẩu lên Supabase...');
-          showToast('Đã lưu mật khẩu Quản lý (Supabase & Cục bộ)!');
+          const result = (Array.isArray(res) ? res[0]?.result || res[0] : res?.result || res) || {};
+          if (result.ok === false) {
+            showToast(result.error || 'Không thể lưu mật khẩu Quản lý!', 'error');
+            return;
+          }
+          await syncAllData(false);
+          showToast('Đã lưu mật khẩu Quản lý vào Supabase!');
           return;
         } catch (err) {
-          // Vẫn đã lưu cục bộ nếu n8n chưa có nhánh update_manager_auth
-          showToast('Đã lưu cục bộ (lưu ý: thêm nhánh update_manager_auth trên n8n để đồng bộ DB).', 'warning');
+          showToast('Đã lưu cục bộ (kiểm tra lại nhánh update_manager_auth trên n8n).', 'warning');
           return;
         }
       }
