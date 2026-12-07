@@ -39,7 +39,6 @@
       color: #0f172a;
       -webkit-tap-highlight-color: transparent;
     }
-    /* Ẩn mũi tên spinner trên input number */
     input[type=number]::-webkit-inner-spin-button,
     input[type=number]::-webkit-outer-spin-button {
       -webkit-appearance: none;
@@ -81,7 +80,6 @@
           <label class="block text-xs font-bold text-slate-700 mb-1">Mật khẩu *</label>
           <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Nhập mật khẩu hoặc mã PIN..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
         </div>
-        <!-- Ô nhập x-api-key (ẩn mặc định, tự hiện khi sai/thiếu key hoặc bấm mở) -->
         <div id="loginKeyBox" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
           <label class="block text-xs font-bold text-amber-900">🔑 Mã kết nối hệ thống (x-api-key)</label>
           <input id="loginApiKey" type="password" placeholder="Nhập mã x-api-key do Chủ hụi cấp..." class="w-full px-3 py-2 rounded-xl bg-white border border-amber-300 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
@@ -116,7 +114,6 @@
   <!-- ==================== STICKY HEADER ==================== -->
   <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-xs">
     <div class="max-w-6xl mx-auto px-3 sm:px-5 py-2.5 space-y-2.5">
-      <!-- Row 1: Brand + Connection Status + Role Switcher + Config -->
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white flex items-center justify-center shadow-sm shrink-0">
@@ -135,7 +132,6 @@
           </div>
         </div>
 
-        <!-- Right Controls: Logged-in User Badge + Sync + Config (Admin only) + Logout -->
         <div class="flex items-center gap-1.5 flex-wrap">
           <div id="userBadgeBox" class="hidden items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800">
             <span id="userRoleBadge" class="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-extrabold">👑 Chủ hụi</span>
@@ -160,9 +156,7 @@
         </div>
       </div>
 
-      <!-- Row 2: Desktop Navigation Tabs + Date Picker -->
       <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pt-1 border-t border-slate-100">
-        <!-- Desktop Top Nav -->
         <nav class="hidden lg:flex items-center gap-1">
           <button onclick="switchTab('daily')" id="dNavDaily" class="px-3 py-1.5 rounded-xl text-xs font-bold transition"></button>
           <button onclick="switchTab('groups')" id="dNavGroups" class="px-3 py-1.5 rounded-xl text-xs font-bold transition"></button>
@@ -172,7 +166,6 @@
           <button onclick="switchTab('managers')" id="dNavManagers" class="px-3 py-1.5 rounded-xl text-xs font-bold transition"></button>
         </nav>
 
-        <!-- Date Navigation Bar -->
         <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl justify-between lg:justify-end">
           <button onclick="shiftDate(-1)" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold shadow-2xs transition active:scale-95 shrink-0">
             ◀ Lùi ngày
@@ -187,7 +180,6 @@
         </div>
       </div>
 
-      <!-- Banner nếu đang xem ngày khác hôm nay -->
       <div id="dateBanner" class="hidden px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium flex items-center justify-between">
         <span id="dateBannerText"></span>
         <button onclick="goToday()" class="underline font-bold text-amber-900 ml-2 shrink-0">Về hôm nay</button>
@@ -200,7 +192,6 @@
 
     <!-- ==================== TAB 1: THU HÀNG NGÀY ==================== -->
     <section id="viewDaily" class="space-y-4">
-      <!-- 4 Thẻ thống kê -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
         <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs">
           <p class="text-[11px] font-bold text-slate-500 uppercase">Tổng phải thu</p>
@@ -224,7 +215,6 @@
         </div>
       </div>
 
-      <!-- Bộ lọc trạng thái + Tìm kiếm -->
       <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs space-y-3">
         <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           <button onclick="setDailyFilter('all')" id="dfAll" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition"></button>
@@ -239,11 +229,10 @@
           <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
-          <input id="dailySearch" type="text" oninput="renderDaily()" placeholder="Tìm nhanh theo Tên khách, Mã KH (VD: KH01), Số điện thoại..." class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+          <input id="dailySearch" type="text" oninput="renderDaily()" placeholder="Tìm nhanh theo Tên khách, Mã KH (VD: D01, KH01), Số điện thoại..." class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
         </div>
       </div>
 
-      <!-- Danh sách thẻ thu hằng ngày -->
       <div id="dailyList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
     </section>
 
@@ -262,7 +251,6 @@
         <div id="groupsGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
       </div>
 
-      <!-- Chi tiết 1 Dây hụi -->
       <div id="groupDetailView" class="hidden space-y-4">
         <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -314,7 +302,7 @@
         <div class="flex items-center justify-between gap-3">
           <div>
             <h2 class="text-base font-extrabold text-slate-900">Danh Sách Khách Hàng (Hụi Viên)</h2>
-            <p id="customersSub" class="text-xs text-slate-500 mt-0.5">Mỗi khách hàng sở hữu 1 mã KHxx &amp; Thẻ QR cố định trọn đời</p>
+            <p id="customersSub" class="text-xs text-slate-500 mt-0.5">Mỗi khách hàng sở hữu 1 mã định danh theo Quản lý &amp; Thẻ QR cố định</p>
           </div>
           <button onclick="openAddCustomerModal()" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition active:scale-95 shrink-0">
             + Thêm khách hàng
@@ -332,7 +320,6 @@
 
     <!-- ==================== TAB 4: GIAO DỊCH BANK ==================== -->
     <section id="viewBankTx" class="hidden space-y-4">
-      <!-- Collapsible Test Webhook Bank Panel -->
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <button onclick="toggleTestWebhookPanel()" class="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-50 transition">
           <div class="flex items-center gap-2">
@@ -354,7 +341,7 @@
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Nội dung tin nhắn / thông báo ngân hàng *</label>
-            <textarea id="testWhText" rows="2" placeholder="VD: VCB: TK 0121000888999 +200,000 VND. ND: KH01 dong hui" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-mono"></textarea>
+            <textarea id="testWhText" rows="2" placeholder="VD: VCB: TK 0121000888999 +200,000 VND. ND: D01 dong hui" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-mono"></textarea>
           </div>
           <div class="flex items-center justify-between gap-2">
             <p class="text-[11px] text-slate-500">Gửi POST thật tới <strong>Bank Webhook URL</strong> đã cấu hình.</p>
@@ -365,7 +352,6 @@
         </div>
       </div>
 
-      <!-- Bộ lọc Giao dịch Bank -->
       <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs grid grid-cols-1 sm:grid-cols-3 gap-2">
         <div class="relative">
           <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -384,7 +370,6 @@
         </select>
       </div>
 
-      <!-- Bảng Giao dịch Bank -->
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
           <h3 class="text-sm font-extrabold text-slate-900">Biến Động Số Dư Ngân Hàng</h3>
@@ -425,7 +410,7 @@
       <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center justify-between gap-3">
         <div>
           <h2 class="text-base font-extrabold text-slate-900">Người Quản Lý &amp; Tài Khoản Ngân Hàng</h2>
-          <p id="managersSub" class="text-xs text-slate-500 mt-0.5">Tài khoản ngân hàng gắn với từng quản lý để tạo Thẻ QR cố định cho khách</p>
+          <p id="managersSub" class="text-xs text-slate-500 mt-0.5">Thiết lập chữ cái đầu Mã KH &amp; tài khoản ngân hàng nhận tiền VietQR</p>
         </div>
         <button onclick="openAddManagerModal()" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition active:scale-95 shrink-0">
           + Thêm Quản lý &amp; TK Bank
@@ -483,13 +468,12 @@
       <div class="p-5 overflow-y-auto space-y-3.5">
         <div class="bg-gradient-to-br from-emerald-600 to-teal-600 rounded-2xl p-4 text-white text-center space-y-1 shadow-sm">
           <div class="flex items-center justify-center gap-2">
-            <span id="qrBadgeCode" class="px-2.5 py-0.5 rounded-lg bg-white/20 text-xs font-extrabold tracking-wide">KH01</span>
+            <span id="qrBadgeCode" class="px-2.5 py-0.5 rounded-lg bg-white/20 text-xs font-extrabold tracking-wide">D01</span>
             <span id="qrManagerBank" class="text-xs font-semibold text-emerald-50">VCB • Quản lý</span>
           </div>
           <h4 id="qrCustName" class="text-lg font-extrabold tracking-tight">-</h4>
         </div>
 
-        <!-- Số tiền còn cần đóng theo dữ liệu Supabase (trừ Chầu & trừ phần đã thu) -->
         <div class="bg-emerald-50 rounded-2xl p-3.5 border border-emerald-200 text-center space-y-0.5">
           <p id="qrRemainingLabel" class="text-[11px] font-bold text-emerald-800 uppercase">CẦN ĐÓNG HÔM NAY (ĐÃ TRỪ CHẦU &amp; ĐÃ THU)</p>
           <p id="qrRemainingAmount" class="text-2xl font-extrabold text-emerald-700 tracking-tight">0đ</p>
@@ -533,14 +517,13 @@
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
         <div>
           <h3 class="text-base font-extrabold text-slate-900">⚙️ Cài Đặt Hệ Thống</h3>
-          <p class="text-xs text-slate-500">Quản lý tài khoản đăng nhập &amp; khóa bảo mật x-api-key</p>
+          <p class="text-xs text-slate-500">Quản lý tài khoản đăng nhập, tiền tố Mã KH &amp; khóa bảo mật</p>
         </div>
         <button onclick="closeModal('configModal')" class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
       </div>
 
-      <!-- 2 Tabs inside Config Modal (Trang 1: Tài khoản & Mật khẩu | Trang 2: x-api-key) -->
       <div class="px-5 pt-3 border-b border-slate-100 flex gap-2 shrink-0">
         <button type="button" id="cfgTabBtnAuth" onclick="switchConfigTab('auth')" class="px-3.5 py-2 rounded-t-xl text-xs font-bold border-b-2 border-emerald-600 text-emerald-700 bg-emerald-50/60 transition">
           🔐 Tài khoản &amp; Mật khẩu
@@ -550,9 +533,7 @@
         </button>
       </div>
 
-      <!-- Tab 1 (Mặc định): Tài khoản & Mật khẩu -->
       <div id="cfgPanelAuth" class="p-5 overflow-y-auto space-y-5">
-        <!-- Cảnh báo nếu chưa nhập hoặc sai x-api-key -->
         <div id="cfgKeyWarning" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs text-amber-800">
           <span>⚠️ Chưa kết nối được n8n (có thể chưa nhập <strong>x-api-key</strong>).</span>
           <button type="button" onclick="switchConfigTab('api')" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold shrink-0">
@@ -560,7 +541,6 @@
           </button>
         </div>
 
-        <!-- Đổi TK/MK Chủ hụi -->
         <form onsubmit="handleSaveAdminAuth(event)" class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
           <div class="flex items-center justify-between">
             <h4 class="text-xs font-extrabold text-slate-900 uppercase">👑 Tài khoản Chủ hụi (Admin)</h4>
@@ -581,17 +561,15 @@
           </button>
         </form>
 
-        <!-- Danh sách TK/MK Người quản lý -->
         <div class="space-y-2.5">
           <div class="flex items-center justify-between">
-            <h4 class="text-xs font-extrabold text-slate-900 uppercase">👤 Tài khoản Người quản lý</h4>
-            <span class="text-[11px] text-slate-500">Đồng bộ n8n + Lưu cục bộ</span>
+            <h4 class="text-xs font-extrabold text-slate-900 uppercase">👤 Tài khoản &amp; Tiền tố Mã KH Quản lý</h4>
+            <span class="text-[11px] text-slate-500">Đồng bộ Supabase</span>
           </div>
           <div id="cfgManagersAuthList" class="space-y-2.5"></div>
         </div>
       </div>
 
-      <!-- Tab 2: x-api-key & Tự động đồng bộ -->
       <form id="cfgPanelApi" onsubmit="handleSaveConfig(event)" class="hidden p-5 overflow-y-auto space-y-4">
         <div>
           <label class="block text-xs font-bold text-slate-700 mb-1">API Key bảo mật (Header: x-api-key)</label>
@@ -710,7 +688,6 @@
         <input type="hidden" id="alGroupId" />
         <input type="hidden" id="alCustomerId" />
 
-        <!-- Chuyển chế độ: Chọn khách cũ (có tìm kiếm) | Tạo khách mới ngay -->
         <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
           <button type="button" id="alModeExistingBtn" onclick="setAddLegMode('existing')" class="py-2 rounded-lg text-xs font-bold bg-white text-emerald-700 shadow-2xs transition">
             🔍 Tìm khách có sẵn
@@ -720,13 +697,12 @@
           </button>
         </div>
 
-        <!-- Panel 1: Tìm kiếm khách có sẵn -->
         <div id="alExistingPanel" class="space-y-2">
           <div class="relative">
             <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
-            <input id="alCustomerSearch" type="text" oninput="renderAddLegCustomerList()" placeholder="Gõ tên, mã KH (VD: KH01) hoặc SĐT để tìm..." class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+            <input id="alCustomerSearch" type="text" oninput="renderAddLegCustomerList()" placeholder="Gõ tên, mã KH (VD: D01) hoặc SĐT để tìm..." class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
           </div>
           <div id="alSelectedPreview" class="hidden px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs flex items-center justify-between">
             <span id="alSelectedText" class="font-bold text-emerald-800"></span>
@@ -735,13 +711,12 @@
           <div id="alCustomerList" class="max-h-44 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white"></div>
         </div>
 
-        <!-- Panel 2: Tạo khách hàng mới ngay trong dây (tự đồng bộ sang Tab Khách) -->
         <div id="alNewPanel" class="hidden p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-2.5">
           <p class="text-[11px] font-bold text-emerald-800">Khách mới sẽ tự động lưu sang Tab Khách hàng &amp; thêm vào dây này.</p>
           <div class="grid grid-cols-3 gap-2">
             <div>
               <label class="block text-[11px] font-bold text-slate-600 mb-1">Mã KH *</label>
-              <input id="alNewCode" type="text" placeholder="KH01" class="w-full px-2.5 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-extrabold uppercase" />
+              <input id="alNewCode" type="text" placeholder="D01" oninput="this.dataset.manual='1'" class="w-full px-2.5 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-extrabold uppercase" />
             </div>
             <div class="col-span-2">
               <label class="block text-[11px] font-bold text-slate-600 mb-1">Họ và tên *</label>
@@ -755,12 +730,11 @@
             </div>
             <div>
               <label class="block text-[11px] font-bold text-slate-600 mb-1">Quản lý phụ trách *</label>
-              <select id="alNewManagerId" class="w-full px-2.5 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-bold"></select>
+              <select id="alNewManagerId" onchange="onAddLegNewManagerChange()" class="w-full px-2.5 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-bold"></select>
             </div>
           </div>
         </div>
 
-        <!-- Cảnh báo nợ xấu -->
         <div id="alBadDebtWarn" class="hidden p-3 rounded-xl bg-rose-50 border-2 border-rose-300 text-rose-800 text-xs space-y-1">
           <p class="font-extrabold flex items-center gap-1">⚠️ CẢNH BÁO NỢ XẤU / TRỄ HẠN</p>
           <p id="alBadDebtText">Khách hàng này đang trễ nhiều ngày ở các chân cũ. Cân nhắc trước khi cho lấy đúp!</p>
@@ -794,7 +768,6 @@
       </div>
       <form onsubmit="handleAddCustomer(event)" class="p-5 overflow-y-auto space-y-3.5">
         <input type="hidden" id="acEditId" value="" />
-        <!-- Khu vực Quét QR CCCD -->
         <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200 space-y-2.5">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <span class="text-xs font-bold text-slate-700">📷 Quét QR trên thẻ CCCD</span>
@@ -822,7 +795,7 @@
         <div class="grid grid-cols-3 gap-2.5">
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">Mã KH *</label>
-            <input id="acCode" type="text" required placeholder="KH01" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-extrabold uppercase" />
+            <input id="acCode" type="text" required placeholder="D01" oninput="this.dataset.manual='1'" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-extrabold uppercase" />
           </div>
           <div class="col-span-2">
             <label class="block text-xs font-bold text-slate-600 mb-1">Họ và tên *</label>
@@ -845,7 +818,7 @@
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">Người quản lý phụ trách *</label>
-          <select id="acManagerId" required class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold"></select>
+          <select id="acManagerId" required onchange="onCustomerManagerSelectChange()" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold"></select>
         </div>
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">Ghi chú</label>
@@ -859,24 +832,32 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: THÊM QUẢN LÝ & TK BANK ==================== -->
+  <!-- ==================== MODAL: THÊM / SỬA QUẢN LÝ & TK BANK ==================== -->
   <div id="addManagerModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
     <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up max-h-[92vh] flex flex-col">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-        <h3 class="text-base font-extrabold text-slate-900">+ Thêm Quản Lý &amp; TK Ngân Hàng</h3>
+        <h3 id="addManagerModalTitle" class="text-base font-extrabold text-slate-900">+ Thêm Quản Lý &amp; TK Ngân Hàng</h3>
         <button onclick="closeModal('addManagerModal')" class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
       </div>
       <form onsubmit="handleAddManager(event)" class="p-5 overflow-y-auto space-y-3.5">
+        <input type="hidden" id="amEditId" value="" />
         <div class="grid grid-cols-2 gap-2.5">
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">Tên Quản lý *</label>
-            <input id="amName" type="text" required placeholder="VD: Anh Hùng" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold" />
+            <input id="amName" type="text" required placeholder="VD: Thiên Phúc" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold" />
           </div>
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">Số điện thoại</label>
             <input id="amPhone" type="tel" placeholder="0909..." class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm" />
+          </div>
+        </div>
+        <div class="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+          <label class="block text-xs font-extrabold text-emerald-900">🔤 Chữ cái đầu Mã KH định danh (VD: D, T, P)</label>
+          <div class="flex items-center gap-2">
+            <input id="amCodePrefix" type="text" maxlength="6" placeholder="VD: D" oninput="this.value = normalizePrefix(this.value); updateManagerPrefixPreview();" class="w-28 px-3 py-2 rounded-xl bg-white border border-emerald-300 text-sm font-extrabold uppercase text-emerald-800 tracking-wider" />
+            <span id="amPrefixPreview" class="text-[11px] font-semibold text-emerald-800">→ Mã khách sẽ sinh: <strong>KH01, KH02...</strong></span>
           </div>
         </div>
         <div class="grid grid-cols-2 gap-2.5">
@@ -920,7 +901,7 @@
         </div>
         <div class="flex gap-2.5 pt-1">
           <button type="button" onclick="closeModal('addManagerModal')" class="flex-1 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm">Hủy</button>
-          <button type="submit" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Lưu Quản lý</button>
+          <button type="submit" id="addManagerSubmitBtn" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Lưu Quản lý</button>
         </div>
       </form>
     </div>
@@ -963,10 +944,11 @@
     // =========================================================================
     const FIXED_API_URL = 'https://wsm.congtubaclieu.com.vn/webhook/hui-ngay-api';
     const FIXED_BANK_WEBHOOK_URL = 'https://wsm.congtubaclieu.com.vn/webhook/hui-ngay-bank';
-    const FIXED_API_KEY = 'thienthanh@2026'; // Khớp trực tiếp với workflow n8n
+    const FIXED_API_KEY = 'thienthanh@2026';
     const CFG_KEY = 'so_hui_ngay_n8n_cfg_v1';
     const AUTH_CFG_KEY = 'so_hui_ngay_auth_cfg_v1';
     const SESSION_KEY = 'so_hui_ngay_session_v1';
+    const SELECTED_DATE_KEY = 'so_hui_ngay_selected_date_v1';
 
     let config = {
       apiUrl: FIXED_API_URL,
@@ -978,10 +960,10 @@
     let authConfig = {
       adminUsername: 'admin',
       adminPassword: '123456',
-      managerOverrides: {} // { [manager_id]: { username, password } }
+      managerOverrides: {}
     };
 
-    let currentUser = null; // { role: 'admin' | 'manager', name, username, managerId: null | number }
+    let currentUser = null;
 
     let db = {
       managers: [],
@@ -994,10 +976,16 @@
 
     let currentTab = 'daily';
     let currentRole = 'admin';
-    let selectedDate = getTodayVN();
+    let selectedDate = (() => {
+      try {
+        const saved = sessionStorage.getItem(SELECTED_DATE_KEY) || localStorage.getItem(SELECTED_DATE_KEY);
+        if (saved && /^\d{4}-\d{2}-\d{2}$/.test(saved)) return saved;
+      } catch (e) {}
+      return getTodayVN();
+    })();
     let dailyFilter = 'all';
     let activeGroupId = null;
-    let connStatus = 'idle'; // 'idle' | 'connected' | 'error'
+    let connStatus = 'idle';
     let pollTimer = null;
     let knownAutoTxIds = new Set();
     let hasInitialSynced = false;
@@ -1006,7 +994,7 @@
     let cccdStream = null;
     let cccdScanning = false;
     let cccdScanTimer = null;
-    let addLegMode = 'existing'; // 'existing' | 'new'
+    let addLegMode = 'existing';
     let qrFallbackTried = false;
 
     // =========================================================================
@@ -1077,6 +1065,13 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    function compareCustomerCode(codeA, codeB) {
+      return String(codeA || '').trim().localeCompare(String(codeB || '').trim(), 'vi', {
+        numeric: true,
+        sensitivity: 'base'
+      });
     }
 
     function setLoading(show, text = 'Đang đồng bộ dữ liệu...') {
@@ -1175,18 +1170,15 @@
           };
         }
       } catch (e) {}
-      // Luôn sử dụng 2 URL webhook đã tích hợp cứng
       config.apiUrl = FIXED_API_URL;
       config.bankWebhookUrl = FIXED_BANK_WEBHOOK_URL;
 
-      // Tự động nhận x-api-key từ Magic Link (?key=...) khi Quản lý mở link từ Zalo
       try {
         const params = new URLSearchParams(window.location.search);
         const urlKey = params.get('key');
         if (urlKey && urlKey.trim()) {
           config.apiKey = urlKey.trim();
           saveConfig();
-          // Xóa ?key= khỏi thanh địa chỉ cho gọn & bảo mật
           window.history.replaceState({}, document.title, window.location.pathname);
         }
       } catch (e) {}
@@ -1262,7 +1254,6 @@
       btnLogout.classList.remove('hidden');
       btnLogout.classList.add('flex');
 
-      // Ẩn nút Cấu hình API & Tab Quản lý & Bank đối với Quản lý
       btnCfg.classList.toggle('hidden', !isAdmin);
       btnCfg.classList.toggle('flex', isAdmin);
 
@@ -1316,13 +1307,11 @@
       const errEl = document.getElementById('loginError');
       errEl.classList.add('hidden');
 
-      // Nếu người dùng nhập x-api-key trực tiếp trên màn hình đăng nhập -> lưu lại ngay
       if (inputKey) {
         config.apiKey = inputKey;
         saveConfig();
       }
 
-      // 1. Xác thực trực tiếp qua hàm hn_login trên Supabase
       if (config.apiUrl) {
         try {
           const res = await callApi({ action: 'login', username: u, password: p }, true, 'Đang xác thực qua Supabase...');
@@ -1352,18 +1341,15 @@
             return;
           }
         } catch (err) {
-          // Nếu lỗi 401 (Sai/Thiếu x-api-key) -> Tự mở ô nhập Key ngay tại màn hình đăng nhập
           if (String(err.message || '').includes('401')) {
             toggleLoginKeyBox(true);
             errEl.textContent = 'Sai hoặc chưa có mã kết nối (x-api-key)! Hãy nhập mã kết nối bên trên hoặc mở bằng Link Chủ hụi gửi.';
             errEl.classList.remove('hidden');
             return;
           }
-          // Dự phòng khi n8n chưa bật hoặc chưa có nhánh login
         }
       }
 
-      // 2. Dự phòng cục bộ (khi mới mở app lần đầu chưa kết nối được n8n)
       if (u.toLowerCase() === (authConfig.adminUsername || 'admin').toLowerCase() && p === (authConfig.adminPassword || '123456')) {
         currentUser = {
           role: 'admin',
@@ -1483,7 +1469,6 @@
 
         const newTxs = Array.isArray(dataObj.bank_txs) ? dataObj.bank_txs : [];
         if (hasInitialSynced) {
-          // Phát hiện giao dịch auto_matched mới để ting-ting
           const freshAuto = newTxs.filter(t => t.status === 'auto_matched' && !knownAutoTxIds.has(t.id));
           if (freshAuto.length > 0) {
             playTingTing();
@@ -1563,6 +1548,7 @@
         const ov = authConfig.managerOverrides[m.id] || {};
         const uVal = ov.username || m.username || m.phone || '';
         const pVal = ov.password || m.pin_code || '1234';
+        const prefixVal = getManagerCodePrefix(m.id);
         return `
           <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
@@ -1572,18 +1558,22 @@
               </div>
               <span class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-600 shrink-0">${m.role === 'admin' ? 'Admin' : 'Quản lý'}</span>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div>
-                <label class="block text-[11px] font-bold text-slate-600 mb-1">Tài khoản (SĐT / Username)</label>
-                <input id="mgrAuthUser_${m.id}" type="text" value="${esc(uVal)}" placeholder="Nhập SĐT hoặc username..." class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold" />
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Tài khoản (SĐT / User)</label>
+                <input id="mgrAuthUser_${m.id}" type="text" value="${esc(uVal)}" placeholder="Nhập SĐT..." class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold" />
               </div>
               <div>
                 <label class="block text-[11px] font-bold text-slate-600 mb-1">Mật khẩu / Mã PIN</label>
-                <input id="mgrAuthPass_${m.id}" type="text" value="${esc(pVal)}" placeholder="Nhập mật khẩu/PIN..." class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold" />
+                <input id="mgrAuthPass_${m.id}" type="text" value="${esc(pVal)}" placeholder="Mã PIN..." class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-emerald-700 mb-1">Chữ cái đầu Mã KH</label>
+                <input id="mgrAuthPrefix_${m.id}" type="text" maxlength="6" value="${esc(prefixVal)}" oninput="this.value = normalizePrefix(this.value)" placeholder="VD: D" class="w-full px-3 py-2 rounded-xl bg-white border border-emerald-300 text-xs font-extrabold uppercase text-emerald-800" />
               </div>
             </div>
             <button type="button" onclick="saveManagerAuth(${m.id})" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition active:scale-95">
-              Lưu tài khoản ${esc(m.name)}
+              Lưu cấu hình ${esc(m.name)}
             </button>
           </div>`;
       }).join('');
@@ -1630,12 +1620,20 @@
     async function saveManagerAuth(managerId) {
       const u = (document.getElementById(`mgrAuthUser_${managerId}`).value || '').trim();
       const p = (document.getElementById(`mgrAuthPass_${managerId}`).value || '').trim();
+      const prefixEl = document.getElementById(`mgrAuthPrefix_${managerId}`);
+      const codePrefix = normalizePrefix(prefixEl ? prefixEl.value : getManagerCodePrefix(managerId));
       if (!u || !p) {
         showToast('Vui lòng nhập đầy đủ Tài khoản và Mật khẩu!', 'warning');
         return;
       }
-      authConfig.managerOverrides[managerId] = { username: u, password: p };
+      authConfig.managerOverrides[managerId] = {
+        ...(authConfig.managerOverrides[managerId] || {}),
+        username: u,
+        password: p,
+        codePrefix
+      };
       saveAuthConfig();
+      renderManagers();
 
       if (config.apiUrl) {
         try {
@@ -1645,22 +1643,23 @@
             username: u,
             phone: u,
             password: p,
-            pin_code: p
-          }, true, 'Đang lưu mật khẩu lên Supabase...');
+            pin_code: p,
+            code_prefix: codePrefix
+          }, true, 'Đang lưu cấu hình lên Supabase...');
           const result = (Array.isArray(res) ? res[0]?.result || res[0] : res?.result || res) || {};
           if (result.ok === false) {
-            showToast(result.error || 'Không thể lưu mật khẩu Quản lý!', 'error');
+            showToast(result.error || 'Không thể lưu cấu hình Quản lý!', 'error');
             return;
           }
           await syncAllData(false);
-          showToast('Đã lưu mật khẩu Quản lý vào Supabase!');
+          showToast(`Đã lưu tài khoản & tiền tố "${codePrefix || 'KH'}" cho Quản lý!`);
           return;
         } catch (err) {
           showToast('Đã lưu cục bộ (kiểm tra lại nhánh update_manager_auth trên n8n).', 'warning');
           return;
         }
       }
-      showToast('Đã lưu tài khoản & mật khẩu Quản lý!');
+      showToast('Đã lưu tài khoản & tiền tố Quản lý!');
     }
 
     async function handleSaveConfig(e) {
@@ -1707,7 +1706,6 @@
       const start = normDate(leg.start_date);
       if (start && start > dateStr) return false;
       if (leg.status !== 'completed') return true;
-      // Nếu đã mãn hụi nhưng có giao dịch đúng ngày đang chọn thì vẫn hiện lịch sử
       return Boolean(getLegPaymentOnDate(leg.id, dateStr) || isLegChauOnDate(leg, dateStr));
     }
 
@@ -1760,24 +1758,29 @@
     // =========================================================================
     // 5. NAVIGATION, ROLE & DATE CONTROLS
     // =========================================================================
-    function onRoleChange(val) {
-      currentRole = val;
-      renderAll();
+    function persistSelectedDate() {
+      try {
+        sessionStorage.setItem(SELECTED_DATE_KEY, selectedDate);
+        localStorage.setItem(SELECTED_DATE_KEY, selectedDate);
+      } catch (e) {}
     }
 
     function shiftDate(delta) {
       selectedDate = addDaysISO(selectedDate, delta);
+      persistSelectedDate();
       renderAll();
     }
 
     function onDateChange(val) {
       if (!val) return;
       selectedDate = val;
+      persistSelectedDate();
       renderAll();
     }
 
     function goToday() {
       selectedDate = getTodayVN();
+      persistSelectedDate();
       renderAll();
     }
 
@@ -1913,7 +1916,6 @@
       document.getElementById('statPercentText').textContent = `Tiến độ: ${pct}%`;
       document.getElementById('statChauCount').textContent = `${totalChau} chân`;
 
-      // Filter pills
       const pills = [
         { k: 'all', id: 'dfAll', label: `Tất cả (${counts.all})` },
         { k: 'unpaid', id: 'dfUnpaid', label: `Chưa đóng (${counts.unpaid})` },
@@ -1944,11 +1946,10 @@
         }
         return true;
       }).sort((a, b) => {
-        // Ưu tiên đẩy khách nợ xấu & chưa đóng lên đầu
-        if (a.s.missedDays >= 2 && b.s.missedDays < 2) return -1;
-        if (b.s.missedDays >= 2 && a.s.missedDays < 2) return 1;
-        const order = { unpaid: 0, partial: 1, chau: 2, paid: 3 };
-        return (order[a.s.status] ?? 9) - (order[b.s.status] ?? 9);
+        // Cố định vị trí theo Mã KH (A-Z, số tự nhiên: D01 -> D02 -> D10 -> KH01...), không nhảy vị trí khi thu tiền
+        const cmp = compareCustomerCode(a.customer.code, b.customer.code);
+        if (cmp !== 0) return cmp;
+        return Number(a.customer.id) - Number(b.customer.id);
       });
 
       const listEl = document.getElementById('dailyList');
@@ -2042,12 +2043,10 @@
       }).join('');
     }
 
-    // Pay Cash / Wallet Modal (Thông minh theo số tiền + Giữ nguyên gạch từng chân + Hỗ trợ đóng trước/nạp ví)
     function getSmartCashPlan(customerId, inputAmount) {
       const c = getCustomerById(customerId);
       if (!c) return { legsToPay: [], surplus: 0, totalMatched: 0 };
       const s = getCustomerDailySummary(c, selectedDate);
-      // Ưu tiên gạch chân sắp mãn hụi trước
       const sortedUnpaid = [...s.unpaidLegs].sort((a, b) => {
         const remA = (Number(a.total_days) || 0) - (Number(a.paid_days) || 0);
         const remB = (Number(b.total_days) || 0) - (Number(b.paid_days) || 0);
@@ -2155,7 +2154,6 @@
 
       document.getElementById('actionModalTitle').textContent = isWallet ? `Dùng Ví Đóng Trước - ${c.name}` : `Thu Tiền Mặt - ${c.name}`;
 
-      // Khối nhập số tiền thông minh cho Thu tiền mặt (hoạt động cả khi đã đóng đủ để nạp Ví đóng trước)
       const defaultCashVal = s.remaining > 0 ? s.remaining : '';
       const quickAmounts = [...new Set([s.remaining, 200000, 500000, 1000000].filter(v => v > 0))].slice(0, 4);
       const smartCashHtml = !isWallet ? `
@@ -2234,7 +2232,6 @@
       }
     }
 
-    // Mark / Unmark Chầu Modal
     function openChauModal(customerId) {
       const c = getCustomerById(customerId);
       if (!c) return;
@@ -2274,7 +2271,6 @@
       }
     }
 
-    // Copy Zalo Reminder (Ghi rõ từng chân Đã đóng / Chưa đóng / Chầu)
     function copyReminder(customerId) {
       const c = getCustomerById(customerId);
       if (!c) return;
@@ -2284,28 +2280,30 @@
         `Chào ${c.name}, thông báo đóng hụi ngày ${formatDateVN(selectedDate)}:`,
         ...s.legs.map(l => {
           const g = getGroupById(l.group_id);
+          const groupLabel = `${g ? g.name : 'Dây #' + l.group_id} (${l.paid_days}/${l.total_days})`;
           const isChau = isLegChauOnDate(l, selectedDate);
+          if (isChau) {
+            return `- ${groupLabel}: 🎉 CHẦU (Miễn đóng 0đ)`;
+          }
           const pay = getLegPaymentOnDate(l.id, selectedDate);
-          const methodTxt = pay ? (pay.method === 'bank' ? 'CK' : pay.method === 'wallet' ? 'Ví' : 'TM') : '';
-          const statusStr = isChau
-            ? '🎉 CHẦU (0đ)'
-            : pay
-              ? `✅ Đã đóng ${formatVND(pay.amount)} (${methodTxt})`
-              : `⏳ Chưa đóng ${formatVND(l.daily_amount)}`;
-          return `- ${g ? g.name : 'Dây #' + l.group_id} (${l.paid_days}/${l.total_days}): ${statusStr}`;
+          if (pay) {
+            const methodLabel = pay.method === 'bank' ? 'CK' : pay.method === 'wallet' ? 'Ví' : 'TM';
+            return `- ${groupLabel}: ✅ Đã đóng ${formatVND(pay.amount)} (${methodLabel})`;
+          }
+          return `- ${groupLabel}: ⏳ Chưa đóng ${formatVND(l.daily_amount)}`;
         }),
-        s.collected > 0 ? `✅ Đã đóng: ${formatVND(s.collected)} / ${formatVND(s.totalDue)}` : '',
-        `👉 Còn cần đóng: ${formatVND(s.remaining)}`,
+        ...(s.collected > 0 ? [`✔️ Đã đóng hôm nay: ${formatVND(s.collected)}`] : []),
+        `👉 Tổng còn cần đóng: ${formatVND(s.remaining)}`,
         ...(s.remaining > 0 ? [
           mgr ? `🏦 CK: ${mgr.bank_code} - ${mgr.account_no} (${mgr.account_name})` : '',
           `📝 Nội dung CK: ${c.code} (hoặc quét lại Thẻ QR cũ giúp em nhé!)`
-        ] : ['🙏 Cảm ơn anh/chị đã hoàn thành đủ hụi ngày hôm nay!'])
+        ] : ['Cảm ơn anh/chị đã đóng đủ hụi hôm nay nhé!'])
       ].filter(Boolean);
       copyText(lines.join('\n'), 'Đã copy tin nhắn nhắc nợ gửi Zalo!');
     }
 
     // =========================================================================
-    // 7. THẺ QR CỐ ĐỊNH & PHIẾU THU PNG (HTML5 CANVAS)
+    // 7. THẺ QR CỐ ĐỊNH & PHIẾU THU PNG
     // =========================================================================
     function buildVietQrUrl(bankCode, accountNo, addInfo, accountName, template = 'compact') {
       const cleanBank = String(bankCode || '').trim().toUpperCase().replace(/\s+/g, '');
@@ -2349,7 +2347,6 @@
 
       const s = getCustomerDailySummary(c, selectedDate);
       qrFallbackTried = false;
-      // Dùng mẫu 'compact' sạch (không hiện dòng "Số tiền: 0đ" của VietQR) và không khóa amount để khách tự nhập khi quét
       const qrUrl = buildVietQrUrl(mgr.bank_code, mgr.account_no, c.code, mgr.account_name, 'compact');
       activeQrData = { customer: c, manager: mgr, qrUrl, summary: s, dateStr: selectedDate };
 
@@ -2360,7 +2357,6 @@
       document.getElementById('qrAccNo').textContent = mgr.account_no;
       document.getElementById('qrAddInfo').textContent = c.code;
 
-      // Hiển thị chính xác số tiền CÒN PHẢI THU (đã trừ Chầu & trừ phần đã thu)
       document.getElementById('qrRemainingLabel').textContent = `CẦN ĐÓNG NGÀY ${formatDateVN(selectedDate)} (ĐÃ TRỪ CHẦU & ĐÃ THU)`;
       document.getElementById('qrRemainingAmount').textContent = formatVND(s.remaining);
       document.getElementById('qrInfoAmount').textContent = formatVND(s.remaining);
@@ -2398,7 +2394,6 @@
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, 600, 860);
 
-          // Header Banner
           ctx.fillStyle = '#059669';
           ctx.fillRect(0, 0, 600, 120);
           ctx.fillStyle = '#ffffff';
@@ -2410,7 +2405,6 @@
 
           ctx.drawImage(corsImg, 110, 140, 380, 440);
 
-          // Footer info
           ctx.fillStyle = '#f8fafc';
           ctx.fillRect(40, 600, 520, 220);
           ctx.strokeStyle = '#e2e8f0';
@@ -2697,24 +2691,36 @@
       document.getElementById('alPaidDays').value = 0;
       document.getElementById('alStartDate').value = selectedDate;
 
-      // Chuẩn bị form tạo khách mới ngay trong dây
-      document.getElementById('alNewCode').value = getNextCustomerCode();
-      document.getElementById('alNewName').value = '';
-      document.getElementById('alNewPhone').value = '';
       const mgrSel = document.getElementById('alNewManagerId');
       mgrSel.innerHTML = db.managers
-        .map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.bank_code)})</option>`).join('');
+        .map(m => {
+          const pfx = getManagerCodePrefix(m.id);
+          return `<option value="${m.id}">${esc(m.name)}${pfx ? ` [Mã ${esc(pfx)}..]` : ''} (${esc(m.bank_code)})</option>`;
+        }).join('');
       if (currentRole !== 'admin') {
         mgrSel.value = currentRole;
         mgrSel.disabled = true;
       } else {
         mgrSel.disabled = false;
       }
+      const newCodeInp = document.getElementById('alNewCode');
+      newCodeInp.dataset.manual = '';
+      newCodeInp.value = getNextCustomerCode(mgrSel.value);
+      document.getElementById('alNewName').value = '';
+      document.getElementById('alNewPhone').value = '';
 
       const visibleCustomers = getVisibleCustomers();
       setAddLegMode(visibleCustomers.length > 0 ? 'existing' : 'new');
       renderAddLegCustomerList();
       openModal('addLegModal');
+    }
+
+    function onAddLegNewManagerChange() {
+      const newCodeInp = document.getElementById('alNewCode');
+      const mgrId = document.getElementById('alNewManagerId').value;
+      if (newCodeInp && !newCodeInp.dataset.manual) {
+        newCodeInp.value = getNextCustomerCode(mgrId);
+      }
     }
 
     function setAddLegMode(mode) {
@@ -2731,7 +2737,11 @@
       document.getElementById('alSubmitBtn').textContent = isNew ? 'Tạo khách & Thêm vào dây' : 'Thêm vào dây';
       if (isNew) {
         document.getElementById('alBadDebtWarn').classList.add('hidden');
-        document.getElementById('alNewCode').value = getNextCustomerCode();
+        const mgrId = document.getElementById('alNewManagerId').value;
+        const newCodeInp = document.getElementById('alNewCode');
+        if (!newCodeInp.dataset.manual) {
+          newCodeInp.value = getNextCustomerCode(mgrId);
+        }
       } else {
         checkBadDebtForAddLeg();
       }
@@ -2888,7 +2898,13 @@
     function renderCustomers() {
       const visible = getVisibleCustomers();
       const q = (document.getElementById('customerSearch').value || '').trim().toLowerCase();
-      const filtered = visible.filter(c => !q || (`${c.code} ${c.name} ${c.phone || ''} ${c.cccd || ''}`).toLowerCase().includes(q));
+      const filtered = visible
+        .filter(c => !q || (`${c.code} ${c.name} ${c.phone || ''} ${c.cccd || ''}`).toLowerCase().includes(q))
+        .sort((a, b) => {
+          const cmp = compareCustomerCode(a.code, b.code);
+          if (cmp !== 0) return cmp;
+          return Number(a.id) - Number(b.id);
+        });
 
       document.getElementById('customersSub').textContent = `Đang hiển thị ${filtered.length}/${visible.length} khách hàng`;
       const grid = document.getElementById('customersGrid');
@@ -2897,7 +2913,7 @@
         grid.innerHTML = `
           <div class="md:col-span-2 lg:col-span-3 bg-white rounded-2xl p-8 text-center border border-slate-200 space-y-2">
             <p class="text-sm font-bold text-slate-700">Chưa có khách hàng nào</p>
-            <p class="text-xs text-slate-500">Bấm "+ Thêm khách hàng" để tạo hồ sơ (hỗ trợ quét QR CCCD).</p>
+            <p class="text-xs text-slate-500">Bấm "+ Thêm khách hàng" để tạo mới hoặc quét QR CCCD.</p>
           </div>`;
         return;
       }
@@ -2905,44 +2921,89 @@
       grid.innerHTML = filtered.map(c => {
         const mgr = getManagerById(c.manager_id);
         const legs = db.legs.filter(l => Number(l.customer_id) === Number(c.id));
-        const activeCount = legs.filter(l => l.status !== 'completed').length;
-        const doneCount = legs.filter(l => l.status === 'completed').length;
+        const activeLegs = legs.filter(l => l.status !== 'completed');
+        const wallet = Number(c.wallet_balance) || 0;
         return `
-          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2.5 flex flex-col justify-between">
-            <div class="space-y-1.5">
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-extrabold">${esc(c.code)}</span>
-                  <h3 class="text-sm font-extrabold text-slate-900 truncate">${esc(c.name)}</h3>
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3 flex flex-col justify-between">
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-extrabold">${esc(c.code)}</span>
+                    <h3 class="text-sm font-extrabold text-slate-900 truncate">${esc(c.name)}</h3>
+                  </div>
+                  <p class="text-xs text-slate-500 mt-1">${esc(c.phone || 'Chưa có SĐT')} ${c.cccd ? `• CCCD: ${esc(c.cccd)}` : ''}</p>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
-                  <button onclick="openEditCustomerModal(${c.id})" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                  <button onclick="openEditCustomerModal(${c.id})" title="Chỉnh sửa thông tin khách hàng" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
                     ✏️ Sửa
                   </button>
-                  <button onclick="openQrCardModal(${c.id})" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition">
+                  <button onclick="openQrCardModal(${c.id})" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold">
                     Thẻ QR
                   </button>
                 </div>
               </div>
-              <p class="text-xs text-slate-500">SĐT: <strong>${esc(c.phone || '-')}</strong> ${c.cccd ? `• CCCD: ${esc(c.cccd)}` : ''}</p>
-              ${c.address ? `<p class="text-[11px] text-slate-400 truncate">Đ/C: ${esc(c.address)}</p>` : ''}
-              <p class="text-xs text-slate-500">Quản lý: <strong>${esc(mgr ? mgr.name : 'Chưa gắn')}</strong></p>
+              ${c.address ? `<p class="text-[11px] text-slate-500 truncate">📍 ${esc(c.address)}</p>` : ''}
+              <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] pt-1 border-t border-slate-100">
+                <span class="text-slate-500">QL: <strong class="text-slate-800">${esc(mgr ? mgr.name : '-')}</strong></span>
+                <span class="text-slate-500">Đang chạy: <strong class="text-emerald-700">${activeLegs.length} chân</strong></span>
+              </div>
+              ${wallet > 0 ? `<p class="text-[11px] font-bold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">💰 Ví đóng trước: ${formatVND(wallet)}</p>` : ''}
             </div>
-            <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span class="text-slate-600">Chạy: <strong>${activeCount}</strong> • Mãn: <strong>${doneCount}</strong></span>
-              <span class="font-bold text-teal-700">Ví: ${formatVND(c.wallet_balance)}</span>
+            <div class="flex gap-1.5 pt-1">
+              <button onclick="openReceiptModal(${c.id})" class="flex-1 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                🧾 Phiếu thu
+              </button>
+              <button onclick="copyText('${esc(c.code)}', 'Đã copy mã ${esc(c.code)}!')" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                📋 Mã KH
+              </button>
             </div>
           </div>`;
       }).join('');
     }
 
-    function getNextCustomerCode() {
+    function normalizePrefix(val) {
+      return String(val || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    }
+
+    function getManagerCodePrefix(managerId) {
+      const m = getManagerById(managerId);
+      const ov = managerId ? (authConfig.managerOverrides[managerId] || {}) : {};
+      const dbPfx = m && m.code_prefix ? normalizePrefix(m.code_prefix) : '';
+      if (dbPfx) return dbPfx;
+      return ov.codePrefix ? normalizePrefix(ov.codePrefix) : '';
+    }
+
+    function getNextCustomerCode(managerId = null) {
+      const effectiveMgrId = managerId || (currentRole !== 'admin' ? currentRole : (db.managers[0] ? db.managers[0].id : null));
+      const prefix = getManagerCodePrefix(effectiveMgrId) || 'KH';
+      const usedCodes = new Set(db.customers.map(c => String(c.code || '').trim().toUpperCase()));
+
       let max = 0;
+      const re = new RegExp(`^${prefix}(\\d+)$`, 'i');
       db.customers.forEach(c => {
-        const m = String(c.code || '').match(/\d+/);
-        if (m) max = Math.max(max, parseInt(m[0], 10));
+        const match = String(c.code || '').trim().match(re);
+        if (match) {
+          max = Math.max(max, parseInt(match[1], 10));
+        }
       });
-      return 'KH' + String(max + 1).padStart(2, '0');
+
+      let nextNum = max + 1;
+      let candidate = `${prefix}${String(nextNum).padStart(2, '0')}`;
+      while (usedCodes.has(candidate)) {
+        nextNum++;
+        candidate = `${prefix}${String(nextNum).padStart(2, '0')}`;
+      }
+      return candidate;
+    }
+
+    function onCustomerManagerSelectChange() {
+      const editId = document.getElementById('acEditId').value;
+      const codeInp = document.getElementById('acCode');
+      const mgrId = document.getElementById('acManagerId').value;
+      if (!editId && codeInp && !codeInp.dataset.manual) {
+        codeInp.value = getNextCustomerCode(mgrId);
+      }
     }
 
     function openAddCustomerModal() {
@@ -2954,8 +3015,6 @@
       document.getElementById('acEditId').value = '';
       document.getElementById('addCustomerModalTitle').textContent = '+ Thêm Khách Hàng Mới';
       document.getElementById('addCustomerSubmitBtn').textContent = 'Lưu khách hàng';
-      document.getElementById('acCode').value = getNextCustomerCode();
-      document.getElementById('acCode').readOnly = false;
       document.getElementById('acName').value = '';
       document.getElementById('acPhone').value = '';
       document.getElementById('acCccd').value = '';
@@ -2964,13 +3023,20 @@
       document.getElementById('cccdPasteInput').value = '';
       const mgrSel = document.getElementById('acManagerId');
       mgrSel.innerHTML = db.managers
-        .map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.bank_code)} - ${esc(m.account_no)})</option>`).join('');
+        .map(m => {
+          const pfx = getManagerCodePrefix(m.id);
+          return `<option value="${m.id}">${esc(m.name)}${pfx ? ` [Mã ${esc(pfx)}..]` : ''} (${esc(m.bank_code)} - ${esc(m.account_no)})</option>`;
+        }).join('');
       if (currentRole !== 'admin') {
         mgrSel.value = currentRole;
         mgrSel.disabled = true;
       } else {
         mgrSel.disabled = false;
       }
+      const codeInp = document.getElementById('acCode');
+      codeInp.dataset.manual = '';
+      codeInp.value = getNextCustomerCode(mgrSel.value);
+      codeInp.readOnly = false;
       openModal('addCustomerModal');
     }
 
@@ -2980,8 +3046,10 @@
       document.getElementById('acEditId').value = c.id;
       document.getElementById('addCustomerModalTitle').textContent = `✏️ Chỉnh Sửa Khách Hàng (${c.code})`;
       document.getElementById('addCustomerSubmitBtn').textContent = 'Cập nhật khách hàng';
-      document.getElementById('acCode').value = c.code || '';
-      document.getElementById('acCode').readOnly = false;
+      const codeInp = document.getElementById('acCode');
+      codeInp.dataset.manual = '1';
+      codeInp.value = c.code || '';
+      codeInp.readOnly = false;
       document.getElementById('acName').value = c.name || '';
       document.getElementById('acPhone').value = c.phone || '';
       document.getElementById('acCccd').value = c.cccd || '';
@@ -2990,7 +3058,10 @@
       document.getElementById('cccdPasteInput').value = '';
       const mgrSel = document.getElementById('acManagerId');
       mgrSel.innerHTML = db.managers
-        .map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.bank_code)} - ${esc(m.account_no)})</option>`).join('');
+        .map(m => {
+          const pfx = getManagerCodePrefix(m.id);
+          return `<option value="${m.id}">${esc(m.name)}${pfx ? ` [Mã ${esc(pfx)}..]` : ''} (${esc(m.bank_code)} - ${esc(m.account_no)})</option>`;
+        }).join('');
       mgrSel.value = c.manager_id || '';
       mgrSel.disabled = (currentRole !== 'admin');
       openModal('addCustomerModal');
@@ -3069,7 +3140,6 @@
           });
         }
 
-        // Bật lấy nét tự động liên tục nếu camera hỗ trợ
         const track = cccdStream.getVideoTracks()[0];
         if (track && track.applyConstraints) {
           track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
@@ -3096,7 +3166,6 @@
           const vh = videoEl.videoHeight;
           const ctx = canvasEl.getContext('2d', { willReadFrequently: true });
 
-          // Quét vùng trung tâm (nơi người dùng căn khung) ở độ phân giải gốc để đọc mã QR nhỏ trên CCCD cực nét
           const cropSize = Math.min(vw, vh);
           const sx = Math.floor((vw - cropSize) / 2);
           const sy = Math.floor((vh - cropSize) / 2);
@@ -3245,14 +3314,12 @@
     }
 
     function renderBankTx() {
-      // Populate Test Webhook Manager dropdown
       const twm = document.getElementById('testWhManager');
       const prevTwm = twm.value;
       twm.innerHTML = `<option value="">-- Tự tách từ nội dung --</option>` +
         db.managers.map(m => `<option value="${m.id}">${esc(m.bank_code)} - ${esc(m.account_no)} (${esc(m.name)})</option>`).join('');
       if (prevTwm) twm.value = prevTwm;
 
-      // Populate Bank Filter
       const bf = document.getElementById('txBankFilter');
       const prevBf = bf.value || 'all';
       const codes = [...new Set([...db.managers.map(m => m.bank_code), ...db.bank_txs.map(t => t.bank_code)].filter(Boolean))];
@@ -3426,30 +3493,53 @@
 
       grid.innerHTML = db.managers.map(m => {
         const custCount = db.customers.filter(c => Number(c.manager_id) === Number(m.id)).length;
+        const pfx = getManagerCodePrefix(m.id);
         return `
-          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2.5">
             <div class="flex items-start justify-between gap-2">
-              <div>
+              <div class="min-w-0">
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-xs font-extrabold">${esc(m.bank_code)}</span>
-                  <h3 class="text-sm font-extrabold text-slate-900">${esc(m.name)}</h3>
+                  <h3 class="text-sm font-extrabold text-slate-900 truncate">${esc(m.name)}</h3>
                 </div>
                 <p class="text-xs text-slate-500 mt-1">${esc(m.phone || 'Chưa có SĐT')}</p>
               </div>
-              <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-bold">${m.role === 'admin' ? 'Admin' : 'Quản lý'}</span>
+              <div class="flex items-center gap-1 shrink-0">
+                <button onclick="openEditManagerModal(${m.id})" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                  ✏️ Sửa
+                </button>
+                <span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold">${m.role === 'admin' ? 'Admin' : 'Quản lý'}</span>
+              </div>
+            </div>
+            <div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs">
+              <span class="text-emerald-800 font-semibold">Chữ cái đầu Mã KH:</span>
+              <strong class="text-emerald-900 font-extrabold">${pfx ? `${esc(pfx)} (${esc(pfx)}01, ${esc(pfx)}02...)` : 'Mặc định (KH01...)'}</strong>
             </div>
             <div class="bg-slate-50 rounded-xl p-2.5 text-xs space-y-0.5 border border-slate-100">
               <p class="font-extrabold text-slate-800">${esc(m.account_no)}</p>
               <p class="text-slate-500 uppercase text-[11px]">${esc(m.account_name)}</p>
             </div>
-            <p class="text-[11px] text-slate-500 pt-1">Phụ trách: <strong>${custCount} khách hàng</strong></p>
+            <p class="text-[11px] text-slate-500 pt-0.5">Phụ trách: <strong>${custCount} khách hàng</strong></p>
           </div>`;
       }).join('');
     }
 
+    function updateManagerPrefixPreview() {
+      const pfx = normalizePrefix(document.getElementById('amCodePrefix')?.value || '');
+      const el = document.getElementById('amPrefixPreview');
+      if (!el) return;
+      const showPfx = pfx || 'KH';
+      el.innerHTML = `→ Mã khách sẽ sinh: <strong>${esc(showPfx)}01, ${esc(showPfx)}02...</strong>`;
+    }
+
     function openAddManagerModal() {
+      document.getElementById('amEditId').value = '';
+      document.getElementById('addManagerModalTitle').textContent = '+ Thêm Quản Lý & TK Ngân Hàng';
+      document.getElementById('addManagerSubmitBtn').textContent = 'Lưu Quản lý';
       document.getElementById('amName').value = '';
       document.getElementById('amPhone').value = '';
+      document.getElementById('amCodePrefix').value = '';
+      updateManagerPrefixPreview();
       document.getElementById('amBankCode').value = 'VCB';
       document.getElementById('amRole').value = 'manager';
       document.getElementById('amAccNo').value = '';
@@ -3458,26 +3548,97 @@
       openModal('addManagerModal');
     }
 
+    function openEditManagerModal(managerId) {
+      const m = getManagerById(managerId);
+      if (!m) return;
+      const ov = authConfig.managerOverrides[m.id] || {};
+      document.getElementById('amEditId').value = m.id;
+      document.getElementById('addManagerModalTitle').textContent = `✏️ Sửa Quản Lý (${m.name})`;
+      document.getElementById('addManagerSubmitBtn').textContent = 'Cập nhật Quản lý';
+      document.getElementById('amName').value = m.name || '';
+      document.getElementById('amPhone').value = m.phone || '';
+      document.getElementById('amCodePrefix').value = getManagerCodePrefix(m.id);
+      updateManagerPrefixPreview();
+      document.getElementById('amBankCode').value = m.bank_code || 'VCB';
+      document.getElementById('amRole').value = m.role || 'manager';
+      document.getElementById('amAccNo').value = m.account_no || '';
+      document.getElementById('amAccName').value = m.account_name || '';
+      document.getElementById('amPinCode').value = ov.password || m.pin_code || '1234';
+      openModal('addManagerModal');
+    }
+
     async function handleAddManager(e) {
       e.preventDefault();
+      const editId = document.getElementById('amEditId').value;
+      const isEdit = Boolean(editId);
       const bankSel = document.getElementById('amBankCode');
+      const codePrefix = normalizePrefix(document.getElementById('amCodePrefix').value);
+      const name = document.getElementById('amName').value.trim();
+      const phone = document.getElementById('amPhone').value.trim();
+      const pinCode = (document.getElementById('amPinCode').value || '1234').trim();
+
+      const payload = {
+        action: isEdit ? 'update_manager' : 'add_manager',
+        name,
+        phone,
+        code_prefix: codePrefix,
+        bank_code: bankSel.value,
+        bank_name: bankSel.options[bankSel.selectedIndex].text,
+        account_no: document.getElementById('amAccNo').value.trim(),
+        account_name: document.getElementById('amAccName').value.trim().toUpperCase(),
+        role: document.getElementById('amRole').value,
+        pin_code: pinCode
+      };
+      if (isEdit) payload.manager_id = Number(editId);
+
       try {
         closeModal('addManagerModal');
-        await callApi({
-          action: 'add_manager',
-          name: document.getElementById('amName').value.trim(),
-          phone: document.getElementById('amPhone').value.trim(),
-          bank_code: bankSel.value,
-          bank_name: bankSel.options[bankSel.selectedIndex].text,
-          account_no: document.getElementById('amAccNo').value.trim(),
-          account_name: document.getElementById('amAccName').value.trim().toUpperCase(),
-          role: document.getElementById('amRole').value,
-          pin_code: (document.getElementById('amPinCode').value || '1234').trim()
-        }, true, 'Đang lưu Quản lý & TK Bank...');
+        if (isEdit) {
+          const existing = getManagerById(editId);
+          authConfig.managerOverrides[editId] = {
+            ...(authConfig.managerOverrides[editId] || {}),
+            username: (authConfig.managerOverrides[editId]?.username) || (existing && existing.username) || phone,
+            password: pinCode,
+            codePrefix
+          };
+          saveAuthConfig();
+          if (existing) {
+            Object.assign(existing, {
+              name,
+              phone,
+              code_prefix: codePrefix,
+              bank_code: payload.bank_code,
+              bank_name: payload.bank_name,
+              account_no: payload.account_no,
+              account_name: payload.account_name,
+              role: payload.role,
+              pin_code: pinCode
+            });
+          }
+          renderAll();
+        }
+
+        const res = await callApi(payload, true, isEdit ? 'Đang cập nhật Quản lý...' : 'Đang lưu Quản lý & TK Bank...');
+        if (!isEdit && codePrefix) {
+          const created = (Array.isArray(res) ? res[0]?.item || res[0] : res?.item || res) || {};
+          if (created.id) {
+            authConfig.managerOverrides[created.id] = {
+              ...(authConfig.managerOverrides[created.id] || {}),
+              username: phone,
+              password: pinCode,
+              codePrefix
+            };
+            saveAuthConfig();
+          }
+        }
         await syncAllData(false);
-        showToast('Đã thêm Quản lý & Tài khoản ngân hàng!');
+        showToast(isEdit ? `Đã cập nhật Quản lý${codePrefix ? ` (Tiền tố: ${codePrefix})` : ''}!` : 'Đã thêm Quản lý & Tài khoản ngân hàng!');
       } catch (err) {
-        showToast('Lỗi thêm Quản lý: ' + err.message, 'error');
+        if (isEdit) {
+          showToast(`Đã lưu chữ cái đầu "${codePrefix || 'KH'}" trên máy (kiểm tra thêm nhánh update_manager trên n8n để đồng bộ DB).`, 'warning');
+        } else {
+          showToast('Lỗi thêm Quản lý: ' + err.message, 'error');
+        }
       }
     }
 
