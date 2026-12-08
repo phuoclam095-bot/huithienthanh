@@ -81,8 +81,8 @@
           <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Nhập mật khẩu hoặc mã PIN..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
         </div>
         <div id="loginKeyBox" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
-          <label class="block text-xs font-bold text-amber-900">🔑 Mã kết nối hệ thống (x-api-key)</label>
-          <input id="loginApiKey" type="password" placeholder="Nhập mã x-api-key do Chủ hụi cấp..." class="w-full px-3 py-2 rounded-xl bg-white border border-amber-300 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
+          <label class="block text-xs font-bold text-amber-900">🔑 Mã kết nối hệ thống</label>
+          <input id="loginApiKey" type="password" placeholder="Nhập mã kết nối do Chủ hụi cấp..." class="w-full px-3 py-2 rounded-xl bg-white border border-amber-300 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
           <p class="text-[10px] text-amber-700">Chỉ cần nhập 1 lần duy nhất, máy sẽ tự ghi nhớ cho các lần sau.</p>
         </div>
         <div id="loginError" class="hidden px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"></div>
@@ -91,7 +91,7 @@
         </button>
         <div class="text-center">
           <button type="button" onclick="toggleLoginKeyBox()" class="text-[11px] font-bold text-slate-500 hover:text-emerald-700 underline">
-            🔑 Nhập / Đổi mã kết nối (x-api-key)
+            🔑 Nhập / Đổi mã kết nối
           </button>
         </div>
       </form>
@@ -107,7 +107,7 @@
   <div id="loadingOverlay" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-900/35 backdrop-blur-[1px]">
     <div class="bg-white rounded-2xl px-5 py-4 shadow-xl border border-slate-200 flex items-center gap-3">
       <div class="w-5 h-5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin"></div>
-      <span id="loadingText" class="text-sm font-semibold text-slate-700">Đang đồng bộ dữ liệu...</span>
+      <span id="loadingText" class="text-sm font-semibold text-slate-700">Đang tải dữ liệu...</span>
     </div>
   </div>
 
@@ -138,7 +138,7 @@
             <span id="userDisplayName" class="max-w-[110px] sm:max-w-[150px] truncate">Admin</span>
           </div>
 
-          <button onclick="syncAllData(true)" title="Đồng bộ dữ liệu từ Supabase" class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1 transition active:scale-95">
+          <button onclick="syncAllData(true)" title="Làm mới dữ liệu" class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1 transition active:scale-95">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
             </svg>
@@ -209,9 +209,9 @@
           <p id="statPercentText" class="text-[11px] text-blue-600/90 mt-0.5">Tiến độ: 0%</p>
         </div>
         <div class="bg-white rounded-2xl p-3.5 border border-purple-200 shadow-xs">
-          <p class="text-[11px] font-bold text-purple-700 uppercase">Số Chầu hôm nay</p>
-          <p id="statChauCount" class="text-lg sm:text-xl font-extrabold text-purple-700 mt-1">0 chân</p>
-          <p class="text-[11px] text-purple-600/90 mt-0.5">Miễn đóng ngày lấy tiền</p>
+          <p class="text-[11px] font-bold text-purple-700 uppercase">Tiền ra Chầu</p>
+          <p id="statChauOut" class="text-lg sm:text-xl font-extrabold text-purple-700 mt-1 truncate">0đ</p>
+          <p id="statChauCount" class="text-[11px] text-purple-600/90 mt-0.5">0 chân • Miễn đóng ngày lấy</p>
         </div>
       </div>
 
@@ -320,11 +320,11 @@
 
     <!-- ==================== TAB 4: GIAO DỊCH BANK ==================== -->
     <section id="viewBankTx" class="hidden space-y-4">
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      <div id="testBankTxCard" class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <button onclick="toggleTestWebhookPanel()" class="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-50 transition">
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-            <span class="text-sm font-bold text-slate-900">Test Webhook Bank (Gửi POST thật về n8n)</span>
+            <span class="text-sm font-bold text-slate-900">Kiểm tra nhận giao dịch ngân hàng</span>
           </div>
           <span id="testWebhookChevron" class="text-xs font-bold text-slate-500">Mở rộng ▼</span>
         </button>
@@ -344,21 +344,38 @@
             <textarea id="testWhText" rows="2" placeholder="VD: VCB: TK 0121000888999 +200,000 VND. ND: D01 dong hui" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-mono"></textarea>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <p class="text-[11px] text-slate-500">Gửi POST thật tới <strong>Bank Webhook URL</strong> đã cấu hình.</p>
+            <p class="text-[11px] text-slate-500">Gửi thử tin nhắn biến động số dư để kiểm tra tự động gạch nợ.</p>
             <button onclick="sendRealTestBankWebhook()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition active:scale-95 shrink-0">
-              Gửi Webhook thật →
+              Gửi kiểm tra
             </button>
           </div>
         </div>
       </div>
 
-      <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
         <div class="relative">
           <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
           <input id="txSearch" type="text" oninput="renderBankTx()" placeholder="Tìm Bank, Mã KH, Nội dung, Tiền..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
         </div>
+
+        <!-- Dropdown chọn ngày tích hợp lịch ngay bên trong -->
+        <div class="relative" id="txDateDropdownWrap">
+          <button type="button" id="txDateDropdownBtn" onclick="toggleTxDateMenu(event)" class="w-full px-3 py-2 rounded-xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-300 text-xs sm:text-sm font-bold text-emerald-900 flex items-center justify-between gap-2 transition">
+            <span id="txDateDropdownLabel" class="truncate">Hôm nay</span>
+            <svg class="w-4 h-4 text-emerald-700 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" /></svg>
+          </button>
+          <div id="txDateDropdownMenu" class="hidden absolute left-0 right-0 sm:min-w-[260px] mt-1.5 z-40 bg-white rounded-2xl shadow-xl border border-slate-200 p-2 space-y-1">
+            <button type="button" onclick="selectTxDateMode('today')" id="txOptToday" class="w-full px-3 py-2 rounded-xl text-left text-xs font-bold hover:bg-emerald-50 text-slate-800 flex items-center justify-between transition"></button>
+            <button type="button" onclick="selectTxDateMode('all')" id="txOptAll" class="w-full px-3 py-2 rounded-xl text-left text-xs font-semibold hover:bg-slate-50 text-slate-700 flex items-center justify-between transition"></button>
+            <div class="pt-2 mt-1 border-t border-slate-100 px-1.5 pb-1 space-y-1.5">
+              <label for="txDatePicker" class="block text-[11px] font-bold text-slate-500">📅 Chọn ngày bất kỳ trên lịch:</label>
+              <input id="txDatePicker" type="date" onchange="selectTxCustomDate(this.value)" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 cursor-pointer" />
+            </div>
+          </div>
+        </div>
+
         <select id="txBankFilter" onchange="renderBankTx()" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-medium text-slate-700">
           <option value="all">Tất cả ngân hàng</option>
         </select>
@@ -398,7 +415,7 @@
       <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 class="text-base font-extrabold text-slate-900">Chốt Sổ Cuối Ngày Theo Người Quản Lý</h2>
-          <p id="settlementSub" class="text-xs text-slate-500 mt-0.5">Đối chiếu tiền mặt, chuyển khoản Bank, Ví đóng trước &amp; Chầu</p>
+          <p id="settlementSub" class="text-xs text-slate-500 mt-0.5">Đối chiếu tiền mặt, chuyển khoản Bank, Ví đóng trước &amp; Tiền ra Chầu</p>
         </div>
         <span id="settlementDateBadge" class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">-</span>
       </div>
@@ -511,7 +528,7 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: CÀI ĐẶT (TÀI KHOẢN & X-API-KEY) ==================== -->
+  <!-- ==================== MODAL: CÀI ĐẶT (TÀI KHOẢN & MÃ KẾT NỐI) ==================== -->
   <div id="configModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
     <div class="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up max-h-[92vh] flex flex-col">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
@@ -529,22 +546,22 @@
           🔐 Tài khoản &amp; Mật khẩu
         </button>
         <button type="button" id="cfgTabBtnApi" onclick="switchConfigTab('api')" class="px-3.5 py-2 rounded-t-xl text-xs font-bold border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition">
-          🔑 Bảo mật (x-api-key)
+          🔑 Bảo mật &amp; Đồng bộ
         </button>
       </div>
 
       <div id="cfgPanelAuth" class="p-5 overflow-y-auto space-y-5">
         <div id="cfgKeyWarning" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-2 text-xs text-amber-800">
-          <span>⚠️ Chưa kết nối được n8n (có thể chưa nhập <strong>x-api-key</strong>).</span>
+          <span>⚠️ Chưa kết nối được máy chủ (có thể chưa nhập <strong>mã kết nối</strong>).</span>
           <button type="button" onclick="switchConfigTab('api')" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold shrink-0">
-            Nhập Key →
+            Nhập mã →
           </button>
         </div>
 
         <form onsubmit="handleSaveAdminAuth(event)" class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
           <div class="flex items-center justify-between">
             <h4 class="text-xs font-extrabold text-slate-900 uppercase">👑 Tài khoản Chủ hụi (Admin)</h4>
-            <span class="text-[11px] text-emerald-700 font-semibold">Đồng bộ Supabase + Cục bộ</span>
+            <span class="text-[11px] text-emerald-700 font-semibold">Lưu trực tuyến</span>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
@@ -557,14 +574,14 @@
             </div>
           </div>
           <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition active:scale-95">
-            Lưu tài khoản Chủ hụi vào Database
+            Lưu tài khoản Chủ hụi
           </button>
         </form>
 
         <div class="space-y-2.5">
           <div class="flex items-center justify-between">
             <h4 class="text-xs font-extrabold text-slate-900 uppercase">👤 Tài khoản &amp; Tiền tố Mã KH Quản lý</h4>
-            <span class="text-[11px] text-slate-500">Đồng bộ Supabase</span>
+            <span class="text-[11px] text-slate-500">Lưu trực tuyến</span>
           </div>
           <div id="cfgManagersAuthList" class="space-y-2.5"></div>
         </div>
@@ -572,27 +589,27 @@
 
       <form id="cfgPanelApi" onsubmit="handleSaveConfig(event)" class="hidden p-5 overflow-y-auto space-y-4">
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">API Key bảo mật (Header: x-api-key)</label>
-          <input id="cfgApiKey" type="password" placeholder="Nhập chuỗi x-api-key khớp với n8n (để trống nếu không dùng)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
-          <p class="text-[11px] text-slate-400 mt-1">Hệ thống đã tích hợp sẵn máy chủ n8n, chỉ cần nhập khóa bảo mật nếu n8n có bật kiểm tra.</p>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Mã kết nối bảo mật</label>
+          <input id="cfgApiKey" type="password" placeholder="Nhập mã kết nối bảo mật (để trống nếu không dùng)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+          <p class="text-[11px] text-slate-400 mt-1">Hệ thống đã kết nối sẵn máy chủ, chỉ cần nhập mã bảo mật nếu có bật kiểm tra.</p>
         </div>
         <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
-          <p class="text-xs font-extrabold text-emerald-900">🔗 Link đăng nhập nhanh cho Quản lý (Tự nạp Key)</p>
-          <p class="text-[11px] text-emerald-700">Gửi link này qua Zalo cho nhân viên quản lý mới. Khi bấm vào, điện thoại nhân viên tự lưu sẵn <strong>x-api-key</strong> và chỉ việc nhập SĐT + mã PIN.</p>
+          <p class="text-xs font-extrabold text-emerald-900">🔗 Link đăng nhập nhanh cho Quản lý</p>
+          <p class="text-[11px] text-emerald-700">Gửi link này qua Zalo cho nhân viên quản lý mới. Khi bấm vào, điện thoại nhân viên tự lưu sẵn mã kết nối và chỉ việc nhập SĐT + mã PIN.</p>
           <button type="button" onclick="copyMagicLoginLink()" class="w-full py-2 rounded-xl bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold transition active:scale-95">
-            📋 Copy Link gửi Quản lý (kèm x-api-key)
+            📋 Copy Link gửi Quản lý
           </button>
         </div>
         <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
           <div>
-            <p class="text-xs font-bold text-slate-800">Tự động đồng bộ mỗi 15 giây</p>
+            <p class="text-xs font-bold text-slate-800">Tự động cập nhật mỗi 10 giây</p>
             <p class="text-[11px] text-slate-500">Phát tiếng ting-ting ngay khi có giao dịch QR tự khớp mới</p>
           </div>
           <input id="cfgAutoSync" type="checkbox" class="w-5 h-5 accent-emerald-600 rounded" />
         </label>
         <div class="flex gap-2.5 pt-1">
           <button type="button" onclick="closeModal('configModal')" class="flex-1 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm">Đóng</button>
-          <button type="submit" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm">Lưu &amp; Đồng bộ ngay</button>
+          <button type="submit" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm">Lưu &amp; Cập nhật ngay</button>
         </div>
       </form>
     </div>
@@ -940,7 +957,7 @@
   <!-- ==================== JAVASCRIPT ==================== -->
   <script>
     // =========================================================================
-    // 1. STATE & CONFIG (ZERO MOCK DATA - FIXED N8N ENDPOINTS)
+    // 1. STATE & CONFIG
     // =========================================================================
     const FIXED_API_URL = 'https://wsm.congtubaclieu.com.vn/webhook/hui-ngay-api';
     const FIXED_BANK_WEBHOOK_URL = 'https://wsm.congtubaclieu.com.vn/webhook/hui-ngay-bank';
@@ -949,6 +966,7 @@
     const AUTH_CFG_KEY = 'so_hui_ngay_auth_cfg_v1';
     const SESSION_KEY = 'so_hui_ngay_session_v1';
     const SELECTED_DATE_KEY = 'so_hui_ngay_selected_date_v1';
+    const CHAU_AMOUNTS_KEY = 'so_hui_ngay_chau_amounts_v1';
 
     let config = {
       apiUrl: FIXED_API_URL,
@@ -963,6 +981,7 @@
       managerOverrides: {}
     };
 
+    let chauAmountOverrides = {};
     let currentUser = null;
 
     let db = {
@@ -984,6 +1003,8 @@
       return getTodayVN();
     })();
     let dailyFilter = 'all';
+    let txDateMode = 'today';
+    let txFilterDate = getTodayVN();
     let activeGroupId = null;
     let connStatus = 'idle';
     let pollTimer = null;
@@ -1011,16 +1032,17 @@
 
     function normDate(d) {
       if (!d) return '';
-      const s = String(d);
-      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+      const s = String(d).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
       try {
         const dt = new Date(s);
-        if (isNaN(dt.getTime())) return '';
-        const vn = new Date(dt.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
-        return `${vn.getFullYear()}-${String(vn.getMonth() + 1).padStart(2, '0')}-${String(vn.getDate()).padStart(2, '0')}`;
-      } catch (e) {
-        return '';
-      }
+        if (!isNaN(dt.getTime())) {
+          const vn = new Date(dt.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+          return `${vn.getFullYear()}-${String(vn.getMonth() + 1).padStart(2, '0')}-${String(vn.getDate()).padStart(2, '0')}`;
+        }
+      } catch (e) {}
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+      return '';
     }
 
     function addDaysISO(dateStr, days) {
@@ -1074,7 +1096,61 @@
       });
     }
 
-    function setLoading(show, text = 'Đang đồng bộ dữ liệu...') {
+    function loadChauOverrides() {
+      try {
+        const raw = localStorage.getItem(CHAU_AMOUNTS_KEY);
+        if (raw) chauAmountOverrides = JSON.parse(raw) || {};
+      } catch (e) {
+        chauAmountOverrides = {};
+      }
+    }
+
+    function saveChauOverrides() {
+      try {
+        localStorage.setItem(CHAU_AMOUNTS_KEY, JSON.stringify(chauAmountOverrides));
+      } catch (e) {}
+    }
+
+    function getLegChauOutAmount(leg) {
+      if (!leg) return 0;
+      const key = String(leg.id);
+      if (chauAmountOverrides[key] !== undefined && chauAmountOverrides[key] !== null && chauAmountOverrides[key] !== '') {
+        return Number(chauAmountOverrides[key]) || 0;
+      }
+      if (leg.chau_amount !== undefined && leg.chau_amount !== null && Number(leg.chau_amount) > 0) {
+        return Number(leg.chau_amount);
+      }
+      const grp = getGroupById(leg.group_id);
+      const daily = Number(leg.daily_amount || grp?.daily_amount || 0);
+      const totalDays = Number(leg.total_days || grp?.total_days || 0);
+      return daily * totalDays;
+    }
+
+    function setLegChauOutAmount(legId, amount) {
+      chauAmountOverrides[String(legId)] = Number(amount) || 0;
+      saveChauOverrides();
+    }
+
+    function removeLegChauOutAmount(legId) {
+      delete chauAmountOverrides[String(legId)];
+      saveChauOverrides();
+    }
+
+    function isTxVisibleToCurrentUser(tx) {
+      if (currentRole === 'admin') return true;
+      const myMgr = getManagerById(currentRole);
+      if (!myMgr) return false;
+      const myAcc = String(myMgr.account_no || myMgr.bank_account_no || '').replace(/\s+/g, '');
+      const txAcc = String(tx.account_no || '').replace(/\s+/g, '');
+      if (myAcc && txAcc) return myAcc === txAcc;
+      if (tx.manager_id && Number(tx.manager_id) === Number(currentRole)) return true;
+      const myBank = String(myMgr.bank_code || '').toUpperCase().trim();
+      const txBank = String(tx.bank_code || '').toUpperCase().trim();
+      if (myBank && txBank && myBank === txBank && !txAcc) return true;
+      return false;
+    }
+
+    function setLoading(show, text = 'Đang tải dữ liệu...') {
       const overlay = document.getElementById('loadingOverlay');
       const txt = document.getElementById('loadingText');
       if (txt) txt.textContent = text;
@@ -1156,7 +1232,7 @@
     }
 
     // =========================================================================
-    // 3. N8N API LAYER, AUTH & AUTO-SYNC POLLING
+    // 3. API LAYER, AUTH & AUTO-SYNC POLLING
     // =========================================================================
     function loadConfig() {
       try {
@@ -1226,6 +1302,7 @@
       const dispName = document.getElementById('userDisplayName');
       const btnCfg = document.getElementById('btnHeaderConfig');
       const btnLogout = document.getElementById('btnHeaderLogout');
+      const testBankCard = document.getElementById('testBankTxCard');
 
       if (!currentUser) {
         overlay.classList.remove('hidden');
@@ -1256,6 +1333,7 @@
 
       btnCfg.classList.toggle('hidden', !isAdmin);
       btnCfg.classList.toggle('flex', isAdmin);
+      if (testBankCard) testBankCard.classList.toggle('hidden', !isAdmin);
 
       const dNavMgr = document.getElementById('dNavManagers');
       const mNavMgr = document.getElementById('mNavManagers');
@@ -1289,14 +1367,14 @@
     function copyMagicLoginLink() {
       const keyVal = (document.getElementById('cfgApiKey').value || config.apiKey || '').trim();
       if (!keyVal) {
-        showToast('Bạn chưa nhập x-api-key nên không cần tạo link kèm key.', 'info');
+        showToast('Bạn chưa nhập mã kết nối nên không cần tạo link kèm mã.', 'info');
         return;
       }
       const baseUrl = window.location.origin && window.location.origin !== 'null'
         ? `${window.location.origin}${window.location.pathname}`
         : window.location.href.split('?')[0];
       const magicUrl = `${baseUrl}?key=${encodeURIComponent(keyVal)}`;
-      copyText(magicUrl, 'Đã copy Link đăng nhập kèm x-api-key! Gửi qua Zalo cho Quản lý nhé.');
+      copyText(magicUrl, 'Đã copy Link đăng nhập nhanh! Gửi qua Zalo cho Quản lý nhé.');
     }
 
     async function handleLogin(e) {
@@ -1314,7 +1392,7 @@
 
       if (config.apiUrl) {
         try {
-          const res = await callApi({ action: 'login', username: u, password: p }, true, 'Đang xác thực qua Supabase...');
+          const res = await callApi({ action: 'login', username: u, password: p }, true, 'Đang kiểm tra tài khoản...');
           const result = (Array.isArray(res) ? res[0]?.result || res[0] : res?.result || res) || {};
           if (result.ok === true && result.user) {
             currentUser = {
@@ -1331,8 +1409,7 @@
             saveSession();
             applyAuthStateUI();
             setupPolling();
-            await syncAllData(true);
-            showToast(`Đăng nhập thành công (${currentUser.role === 'admin' ? 'Chủ hụi' : currentUser.name})!`);
+            await syncAllData(false);
             return;
           }
           if (result.ok === false) {
@@ -1343,10 +1420,23 @@
         } catch (err) {
           if (String(err.message || '').includes('401')) {
             toggleLoginKeyBox(true);
-            errEl.textContent = 'Sai hoặc chưa có mã kết nối (x-api-key)! Hãy nhập mã kết nối bên trên hoặc mở bằng Link Chủ hụi gửi.';
+            errEl.textContent = 'Sai hoặc chưa có mã kết nối! Hãy nhập mã kết nối bên trên hoặc mở bằng Link Chủ hụi gửi.';
             errEl.classList.remove('hidden');
             return;
           }
+        }
+
+        // Dự phòng: Nếu nhánh login chưa trả về chuẩn, tự kéo danh sách managers từ máy chủ để đối chiếu
+        if (db.managers.length === 0) {
+          try {
+            const allRes = await callApi({ action: 'get_all' }, true, 'Đang tải danh sách tài khoản...');
+            const dataObj = (Array.isArray(allRes) ? allRes[0]?.data : allRes?.data) || allRes || {};
+            if (Array.isArray(dataObj.managers)) db.managers = dataObj.managers;
+            if (dataObj.admin_username) {
+              authConfig.adminUsername = dataObj.admin_username;
+              saveAuthConfig();
+            }
+          } catch (e2) {}
         }
       }
 
@@ -1360,16 +1450,15 @@
         saveSession();
         applyAuthStateUI();
         setupPolling();
-        renderAll();
-        showToast('Đăng nhập Chủ hụi thành công!');
+        await syncAllData(false);
         return;
       }
 
       const matchedMgr = db.managers.find(m => {
         const ov = authConfig.managerOverrides[m.id] || {};
-        const validUser = (ov.username || m.username || m.phone || '').toLowerCase();
-        const validPass = ov.password || m.pin_code || '1234';
-        return validUser && u.toLowerCase() === validUser && p === validPass;
+        const candidates = [ov.username, m.username, m.phone].filter(Boolean).map(v => String(v).trim().toLowerCase());
+        const validPass = String(ov.password || m.pin_code || '1234').trim();
+        return candidates.includes(u.toLowerCase()) && p === validPass;
       });
 
       if (matchedMgr) {
@@ -1382,8 +1471,7 @@
         saveSession();
         applyAuthStateUI();
         setupPolling();
-        renderAll();
-        showToast(`Xin chào ${matchedMgr.name} (Quản lý)!`);
+        await syncAllData(false);
         return;
       }
 
@@ -1398,7 +1486,6 @@
       if (pollTimer) clearInterval(pollTimer);
       document.getElementById('loginPassword').value = '';
       applyAuthStateUI();
-      showToast('Đã đăng xuất!', 'info');
     }
 
     function updateConnStatusUI() {
@@ -1428,7 +1515,7 @@
     async function callApi(payload, showOverlay = true, loadingMsg = 'Đang xử lý...') {
       if (!config.apiUrl) {
         openConfigModal();
-        showToast('Vui lòng cấu hình API URL n8n trước!', 'warning');
+        showToast('Vui lòng cấu hình kết nối máy chủ trước!', 'warning');
         throw new Error('Missing API URL');
       }
       if (showOverlay) setLoading(true, loadingMsg);
@@ -1442,7 +1529,7 @@
           headers,
           body: JSON.stringify(payload)
         });
-        if (res.status === 401) throw new Error('Sai hoặc chưa nhập x-api-key (HTTP 401)');
+        if (res.status === 401) throw new Error('Sai hoặc chưa nhập mã kết nối (HTTP 401)');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         connStatus = 'connected';
@@ -1464,12 +1551,12 @@
         return;
       }
       try {
-        const res = await callApi({ action: 'get_all' }, showOverlay, 'Đang đồng bộ từ Supabase...');
+        const res = await callApi({ action: 'get_all' }, showOverlay, 'Đang tải dữ liệu...');
         const dataObj = (Array.isArray(res) ? res[0]?.data : res?.data) || res || {};
 
         const newTxs = Array.isArray(dataObj.bank_txs) ? dataObj.bank_txs : [];
         if (hasInitialSynced) {
-          const freshAuto = newTxs.filter(t => t.status === 'auto_matched' && !knownAutoTxIds.has(t.id));
+          const freshAuto = newTxs.filter(t => t.status === 'auto_matched' && !knownAutoTxIds.has(t.id) && isTxVisibleToCurrentUser(t));
           if (freshAuto.length > 0) {
             playTingTing();
             freshAuto.forEach(t => {
@@ -1495,9 +1582,8 @@
         };
 
         renderAll();
-        if (showOverlay) showToast('Đồng bộ dữ liệu thành công!', 'success');
       } catch (err) {
-        if (showOverlay) showToast('Lỗi kết nối API n8n: ' + err.message, 'error');
+        if (showOverlay) showToast('Lỗi kết nối máy chủ: ' + err.message, 'error');
       }
     }
 
@@ -1506,7 +1592,7 @@
       if (config.autoSync && config.apiUrl) {
         pollTimer = setInterval(() => {
           syncAllData(false);
-        }, 15000);
+        }, 10000);
       }
     }
 
@@ -1597,7 +1683,7 @@
             action: 'update_admin_auth',
             username: newUser,
             password: newPass
-          }, true, 'Đang lưu tài khoản Chủ hụi lên Supabase...');
+          }, true, 'Đang lưu tài khoản Chủ hụi...');
           const result = (Array.isArray(res) ? res[0]?.result || res[0] : res?.result || res) || {};
           if (result.ok === false) {
             showToast(result.error || 'Không thể lưu tài khoản Chủ hụi!', 'error');
@@ -1607,10 +1693,10 @@
             currentUser.username = newUser;
             saveSession();
           }
-          showToast('Đã lưu tài khoản & mật khẩu Chủ hụi vào Supabase!');
+          showToast('Đã lưu tài khoản & mật khẩu Chủ hụi!');
           return;
         } catch (err) {
-          showToast('Đã lưu cục bộ (kiểm tra lại nhánh update_admin_auth trên n8n).', 'warning');
+          showToast('Đã lưu tài khoản trên thiết bị này.', 'warning');
           return;
         }
       }
@@ -1645,7 +1731,7 @@
             password: p,
             pin_code: p,
             code_prefix: codePrefix
-          }, true, 'Đang lưu cấu hình lên Supabase...');
+          }, true, 'Đang lưu cấu hình...');
           const result = (Array.isArray(res) ? res[0]?.result || res[0] : res?.result || res) || {};
           if (result.ok === false) {
             showToast(result.error || 'Không thể lưu cấu hình Quản lý!', 'error');
@@ -1655,7 +1741,7 @@
           showToast(`Đã lưu tài khoản & tiền tố "${codePrefix || 'KH'}" cho Quản lý!`);
           return;
         } catch (err) {
-          showToast('Đã lưu cục bộ (kiểm tra lại nhánh update_manager_auth trên n8n).', 'warning');
+          showToast('Đã lưu cấu hình trên thiết bị này.', 'warning');
           return;
         }
       }
@@ -1671,7 +1757,7 @@
       saveConfig();
       closeModal('configModal');
       setupPolling();
-      await syncAllData(true);
+      await syncAllData(false);
     }
 
     // =========================================================================
@@ -1727,6 +1813,7 @@
       let totalDue = 0;
       let collected = 0;
       let chauCount = 0;
+      let chauOutAmount = 0;
       const unpaidLegs = [];
 
       legs.forEach(leg => {
@@ -1734,6 +1821,7 @@
         const pay = getLegPaymentOnDate(leg.id, dateStr);
         if (isChau) {
           chauCount++;
+          chauOutAmount += getLegChauOutAmount(leg);
         } else {
           const amt = Number(leg.daily_amount) || 0;
           totalDue += amt;
@@ -1752,7 +1840,7 @@
       else if (totalDue > 0 && remaining === 0) status = 'paid';
       else if (collected > 0 && remaining > 0) status = 'partial';
 
-      return { legs, unpaidLegs, totalDue, collected, remaining, chauCount, status, missedDays };
+      return { legs, unpaidLegs, totalDue, collected, remaining, chauCount, chauOutAmount, status, missedDays };
     }
 
     // =========================================================================
@@ -1813,7 +1901,7 @@
 
     function renderDesktopNav() {
       const isAdmin = !currentUser || currentUser.role === 'admin';
-      const unmatched = db.bank_txs.filter(t => t.status === 'unmatched').length;
+      const unmatched = db.bank_txs.filter(t => isTxVisibleToCurrentUser(t) && t.status === 'unmatched').length;
       const items = [
         { k: 'daily', id: 'dNavDaily', label: 'Thu hàng ngày' },
         { k: 'groups', id: 'dNavGroups', label: 'Dây hụi' },
@@ -1880,7 +1968,7 @@
       const visibleCustomers = getVisibleCustomers();
       const q = (document.getElementById('dailySearch').value || '').trim().toLowerCase();
 
-      let totalDue = 0, collectedCash = 0, collectedBankWallet = 0, totalChau = 0;
+      let totalDue = 0, collectedCash = 0, collectedBankWallet = 0, totalChau = 0, totalChauOut = 0;
       const counts = { all: 0, unpaid: 0, paid: 0, partial: 0, chau: 0, bad_debt: 0 };
 
       const rows = visibleCustomers.map(c => ({ customer: c, s: getCustomerDailySummary(c, selectedDate) }))
@@ -1889,6 +1977,7 @@
       rows.forEach(({ customer, s }) => {
         totalDue += s.totalDue;
         totalChau += s.chauCount;
+        totalChauOut += s.chauOutAmount;
         s.legs.forEach(leg => {
           const pay = getLegPaymentOnDate(leg.id, selectedDate);
           if (pay) {
@@ -1914,7 +2003,8 @@
       document.getElementById('statCollectedSplit').textContent = `TM: ${formatVND(collectedCash)} • CK/Ví: ${formatVND(collectedBankWallet)}`;
       document.getElementById('statRemaining').textContent = formatVND(remaining);
       document.getElementById('statPercentText').textContent = `Tiến độ: ${pct}%`;
-      document.getElementById('statChauCount').textContent = `${totalChau} chân`;
+      document.getElementById('statChauOut').textContent = formatVND(totalChauOut);
+      document.getElementById('statChauCount').textContent = `${totalChau} chân • Miễn đóng ngày lấy`;
 
       const pills = [
         { k: 'all', id: 'dfAll', label: `Tất cả (${counts.all})` },
@@ -1970,7 +2060,7 @@
         let statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">Chưa đóng</span>`;
         if (s.status === 'paid') statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold">✓ Đã đóng đủ</span>`;
         else if (s.status === 'partial') statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-bold">Thu 1 phần</span>`;
-        else if (s.status === 'chau') statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-purple-100 text-purple-800 text-[11px] font-bold">🎉 CHẦU (0đ)</span>`;
+        else if (s.status === 'chau') statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-purple-100 text-purple-800 text-[11px] font-bold">🎉 CHẦU (-${formatVND(s.chauOutAmount)})</span>`;
 
         const legsHtml = s.legs.map(leg => {
           const g = getGroupById(leg.group_id);
@@ -1984,7 +2074,7 @@
                 <span class="text-[11px] text-slate-400">(${leg.paid_days}/${leg.total_days})</span>
               </span>
               <span class="shrink-0 font-bold ${isChau ? 'text-purple-700' : pay ? 'text-emerald-700' : 'text-slate-800'}">
-                ${isChau ? 'CHẦU (0đ)' : pay ? `✓ ${formatVND(pay.amount)} (${methodTxt})` : formatVND(leg.daily_amount)}
+                ${isChau ? `CHẦU (-${formatVND(getLegChauOutAmount(leg))})` : pay ? `✓ ${formatVND(pay.amount)} (${methodTxt})` : formatVND(leg.daily_amount)}
               </span>
             </div>`;
         }).join('');
@@ -2005,8 +2095,8 @@
                 </div>
                 <div class="text-right shrink-0 space-y-1">
                   ${statusBadge}
-                  <p class="text-sm font-extrabold ${s.remaining > 0 ? 'text-slate-900' : 'text-emerald-700'}">
-                    ${s.remaining > 0 ? formatVND(s.remaining) : formatVND(s.collected)}
+                  <p class="text-sm font-extrabold ${s.status === 'chau' ? 'text-purple-700' : s.remaining > 0 ? 'text-slate-900' : 'text-emerald-700'}">
+                    ${s.status === 'chau' ? `-${formatVND(s.chauOutAmount)}` : s.remaining > 0 ? formatVND(s.remaining) : formatVND(s.collected)}
                   </p>
                 </div>
               </div>
@@ -2224,7 +2314,7 @@
           amount: Number(amount),
           method,
           note: method === 'wallet' ? 'Trừ ví đóng trước' : 'Thu tiền mặt'
-        }, true, 'Đang gạch nợ lên Supabase...');
+        }, true, 'Đang gạch nợ...');
         await syncAllData(false);
         showToast(`Đã gạch nợ ${formatVND(amount)} (${method === 'wallet' ? 'Ví' : 'Tiền mặt'})!`);
       } catch (err) {
@@ -2239,19 +2329,26 @@
       document.getElementById('actionModalTitle').textContent = `Đánh Dấu Chầu - ${c.name}`;
       document.getElementById('actionModalBody').innerHTML = `
         <p class="text-xs text-slate-600">Ngày <strong>${formatDateVN(selectedDate)}</strong>: Khách lấy tiền Chầu sẽ được miễn đóng (0đ) trong ngày này.</p>
-        <div class="space-y-2">
+        <div class="space-y-2.5">
           ${s.legs.map(leg => {
             const g = getGroupById(leg.group_id);
             const isChau = isLegChauOnDate(leg, selectedDate);
+            const chauVal = getLegChauOutAmount(leg);
             return `
-              <div class="p-2.5 rounded-xl border ${isChau ? 'border-purple-300 bg-purple-50/50' : 'border-slate-200'} flex items-center justify-between gap-2 text-xs">
-                <div>
-                  <p class="font-bold text-slate-900">${esc(g ? g.name : 'Dây #' + leg.group_id)}</p>
-                  <p class="text-[11px] text-slate-500">${formatVND(leg.daily_amount)}/ngày</p>
+              <div class="p-3 rounded-xl border ${isChau ? 'border-purple-300 bg-purple-50/50' : 'border-slate-200'} space-y-2 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <p class="font-bold text-slate-900">${esc(g ? g.name : 'Dây #' + leg.group_id)}</p>
+                    <p class="text-[11px] text-slate-500">${formatVND(leg.daily_amount)}/ngày × ${leg.total_days} ngày</p>
+                  </div>
+                  <button onclick="executeMarkChau(${leg.id}, ${isChau ? 'null' : `'${selectedDate}'`})" class="px-3 py-1.5 rounded-lg font-bold shrink-0 ${isChau ? 'bg-slate-200 text-slate-700' : 'bg-purple-600 hover:bg-purple-700 text-white'}">
+                    ${isChau ? 'Bỏ Chầu' : 'Đặt là Chầu'}
+                  </button>
                 </div>
-                <button onclick="executeMarkChau(${leg.id}, ${isChau ? 'null' : `'${selectedDate}'`})" class="px-3 py-1.5 rounded-lg font-bold ${isChau ? 'bg-slate-200 text-slate-700' : 'bg-purple-600 hover:bg-purple-700 text-white'}">
-                  ${isChau ? 'Bỏ Chầu' : 'Đặt là Chầu'}
-                </button>
+                <div class="flex items-center gap-2 pt-1 border-t border-slate-100">
+                  <label class="text-[11px] font-bold text-purple-800 shrink-0">Tiền ra Chầu:</label>
+                  <input id="chauOutInput_${leg.id}" type="number" min="0" step="1000" value="${chauVal}" class="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-purple-200 text-xs font-extrabold text-purple-900" />
+                </div>
               </div>`;
           }).join('')}
         </div>
@@ -2261,11 +2358,18 @@
     }
 
     async function executeMarkChau(legId, payDate) {
+      const inp = document.getElementById(`chauOutInput_${legId}`);
+      const chauAmount = inp ? Number(inp.value || 0) : 0;
+      if (payDate) {
+        setLegChauOutAmount(legId, chauAmount);
+      } else {
+        removeLegChauOutAmount(legId);
+      }
       try {
         closeModal('actionModal');
-        await callApi({ action: 'mark_chau', leg_id: Number(legId), pay_date: payDate }, true, 'Đang cập nhật Chầu...');
+        await callApi({ action: 'mark_chau', leg_id: Number(legId), pay_date: payDate, chau_amount: chauAmount }, true, 'Đang cập nhật Chầu...');
         await syncAllData(false);
-        showToast(payDate ? 'Đã đánh dấu CHẦU cho ngày ' + formatDateVN(payDate) : 'Đã hủy trạng thái Chầu');
+        showToast(payDate ? `Đã đánh dấu CHẦU (-${formatVND(chauAmount)}) ngày ${formatDateVN(payDate)}` : 'Đã hủy trạng thái Chầu');
       } catch (err) {
         showToast('Lỗi cập nhật Chầu: ' + err.message, 'error');
       }
@@ -2635,7 +2739,7 @@
             </td>
             <td class="py-3 px-3 text-right">
               ${isChau
-                ? `<span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 text-xs font-bold">CHẦU</span>`
+                ? `<span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 text-xs font-bold">CHẦU (-${formatVND(getLegChauOutAmount(leg))})</span>`
                 : pay
                   ? `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-bold">✓ Đã đóng</span>`
                   : `<span class="text-xs text-slate-400">Chưa đóng</span>`}
@@ -3269,18 +3373,20 @@
     }
 
     // =========================================================================
-    // 10. TAB 4: GIAO DỊCH BANK & TEST WEBHOOK THẬT
+    // 10. TAB 4: GIAO DỊCH BANK (LỌC NGÀY SỔ XUỐNG + PHÂN QUYỀN TÀI KHOẢN)
     // =========================================================================
     function toggleTestWebhookPanel() {
+      if (currentRole !== 'admin') return;
       const p = document.getElementById('testWebhookPanel');
       const hidden = p.classList.toggle('hidden');
       document.getElementById('testWebhookChevron').textContent = hidden ? 'Mở rộng ▼' : 'Thu gọn ▲';
     }
 
     async function sendRealTestBankWebhook() {
+      if (currentRole !== 'admin') return;
       if (!config.bankWebhookUrl) {
         openConfigModal();
-        showToast('Vui lòng nhập Bank Webhook URL trong Cấu hình API!', 'warning');
+        showToast('Chưa cấu hình kênh nhận giao dịch ngân hàng!', 'warning');
         return;
       }
       const text = document.getElementById('testWhText').value.trim();
@@ -3293,7 +3399,7 @@
       const bankCode = document.getElementById('testWhBankCode').value.trim().toUpperCase() || (mgr ? mgr.bank_code : 'BANK');
       const accountNo = mgr ? mgr.account_no : '';
 
-      setLoading(true, 'Đang gửi Webhook Bank thật tới n8n...');
+      setLoading(true, 'Đang gửi dữ liệu ngân hàng...');
       try {
         const headers = { 'Content-Type': 'application/json' };
         if (config.apiKey && config.apiKey.trim()) headers['x-api-key'] = config.apiKey.trim();
@@ -3304,34 +3410,99 @@
         });
         const data = await res.json().catch(() => ({}));
         setLoading(false);
-        showToast(`n8n phản hồi: ${data.status || 'OK'} ${data.message ? '- ' + data.message : ''}`, data.status === 'unmatched' ? 'warning' : 'success');
+        showToast(`Đã gửi dữ liệu ngân hàng: ${data.status || 'OK'} ${data.message ? '- ' + data.message : ''}`, data.status === 'unmatched' ? 'warning' : 'success');
         document.getElementById('testWhText').value = '';
         await syncAllData(false);
       } catch (err) {
         setLoading(false);
-        showToast('Lỗi gửi Bank Webhook: ' + err.message, 'error');
+        showToast('Lỗi gửi dữ liệu ngân hàng: ' + err.message, 'error');
       }
+    }
+
+    function toggleTxDateMenu(e) {
+      if (e) e.stopPropagation();
+      const menu = document.getElementById('txDateDropdownMenu');
+      if (menu) menu.classList.toggle('hidden');
+    }
+
+    function closeTxDateMenu() {
+      const menu = document.getElementById('txDateDropdownMenu');
+      if (menu) menu.classList.add('hidden');
+    }
+
+    function selectTxDateMode(mode) {
+      txDateMode = mode;
+      const todayStr = getTodayVN();
+      if (mode === 'today') txFilterDate = todayStr;
+      closeTxDateMenu();
+      renderBankTx();
+    }
+
+    function selectTxCustomDate(val) {
+      if (!val || !/^\d{4}-\d{2}-\d{2}$/.test(val)) return;
+      txFilterDate = val;
+      txDateMode = val === getTodayVN() ? 'today' : 'custom';
+      closeTxDateMenu();
+      renderBankTx();
     }
 
     function renderBankTx() {
       const twm = document.getElementById('testWhManager');
-      const prevTwm = twm.value;
-      twm.innerHTML = `<option value="">-- Tự tách từ nội dung --</option>` +
-        db.managers.map(m => `<option value="${m.id}">${esc(m.bank_code)} - ${esc(m.account_no)} (${esc(m.name)})</option>`).join('');
-      if (prevTwm) twm.value = prevTwm;
+      if (twm) {
+        const prevTwm = twm.value;
+        twm.innerHTML = `<option value="">-- Tự tách từ nội dung --</option>` +
+          db.managers.map(m => `<option value="${m.id}">${esc(m.bank_code)} - ${esc(m.account_no)} (${esc(m.name)})</option>`).join('');
+        if (prevTwm) twm.value = prevTwm;
+      }
+
+      const visibleTxs = db.bank_txs.filter(tx => isTxVisibleToCurrentUser(tx));
+
+      const todayStr = getTodayVN();
+
+      const labelEl = document.getElementById('txDateDropdownLabel');
+      const pickerEl = document.getElementById('txDatePicker');
+      const optToday = document.getElementById('txOptToday');
+      const optAll = document.getElementById('txOptAll');
+
+      let currentLabel = `Hôm nay (${formatDateVN(todayStr)})`;
+      if (txDateMode === 'all') currentLabel = 'Tất cả các ngày';
+      else if (txDateMode === 'custom' && txFilterDate) currentLabel = `Ngày ${formatDateVN(txFilterDate)}`;
+
+      if (labelEl) labelEl.textContent = currentLabel;
+      if (pickerEl && document.activeElement !== pickerEl) {
+        const targetVal = (txDateMode === 'custom' || txDateMode === 'today') ? (txFilterDate || todayStr) : '';
+        if (pickerEl.value !== targetVal) pickerEl.value = targetVal;
+      }
+
+      const activeOptClass = 'w-full px-3 py-2 rounded-xl text-left text-xs font-extrabold bg-emerald-50 text-emerald-800 flex items-center justify-between transition';
+      const normalOptClass = 'w-full px-3 py-2 rounded-xl text-left text-xs font-semibold hover:bg-slate-50 text-slate-700 flex items-center justify-between transition';
+
+      if (optToday) {
+        optToday.className = txDateMode === 'today' ? activeOptClass : normalOptClass;
+        optToday.innerHTML = `<span>Hôm nay (${formatDateVN(todayStr)})</span>${txDateMode === 'today' ? '<span>✓</span>' : ''}`;
+      }
+      if (optAll) {
+        optAll.className = txDateMode === 'all' ? activeOptClass : normalOptClass;
+        optAll.innerHTML = `<span>Tất cả các ngày</span>${txDateMode === 'all' ? '<span>✓</span>' : ''}`;
+      }
 
       const bf = document.getElementById('txBankFilter');
       const prevBf = bf.value || 'all';
-      const codes = [...new Set([...db.managers.map(m => m.bank_code), ...db.bank_txs.map(t => t.bank_code)].filter(Boolean))];
-      bf.innerHTML = `<option value="all">Tất cả ngân hàng</option>` + codes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      const allowedMgrs = currentRole === 'admin'
+        ? db.managers
+        : db.managers.filter(m => String(m.id) === String(currentRole));
+      const codes = [...new Set([...allowedMgrs.map(m => m.bank_code), ...visibleTxs.map(t => t.bank_code)].filter(Boolean))];
+      bf.innerHTML = `<option value="all">${currentRole !== 'admin' ? 'Tài khoản của tôi' : 'Tất cả ngân hàng'}</option>` + codes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
       bf.value = codes.includes(prevBf) ? prevBf : 'all';
 
       const q = (document.getElementById('txSearch').value || '').trim().toLowerCase();
       const bankF = bf.value;
       const stF = document.getElementById('txStatusFilter').value;
 
-      const list = db.bank_txs.filter(tx => {
-        if (currentRole !== 'admin' && tx.manager_id && Number(tx.manager_id) !== Number(currentRole)) return false;
+      const list = visibleTxs.filter(tx => {
+        const txDate = normDate(tx.created_at || tx.tx_date || '');
+        if (txDateMode === 'today' && txDate !== todayStr) return false;
+        if (txDateMode === 'custom' && txFilterDate && txDate !== txFilterDate) return false;
         if (bankF !== 'all' && tx.bank_code !== bankF) return false;
         if (stF !== 'all' && tx.status !== stF) return false;
         if (q) {
@@ -3344,7 +3515,10 @@
       document.getElementById('txCountLabel').textContent = `${list.length} giao dịch`;
       const tbody = document.getElementById('txTableBody');
       if (list.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Chưa có giao dịch ngân hàng nào.</td></tr>`;
+        let dateNote = '';
+        if (txDateMode === 'today') dateNote = ` trong ngày ${formatDateVN(todayStr)}`;
+        else if (txDateMode === 'custom' && txFilterDate) dateNote = ` trong ngày ${formatDateVN(txFilterDate)}`;
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Chưa có giao dịch ngân hàng nào${dateNote}.</td></tr>`;
         return;
       }
 
@@ -3439,8 +3613,11 @@
           else if (p.method === 'wallet') wallet += amt;
         });
 
-        const chauCount = db.legs.filter(l => custIds.has(Number(l.customer_id)) && isLegChauOnDate(l, selectedDate)).length;
+        const chauLegs = db.legs.filter(l => custIds.has(Number(l.customer_id)) && isLegChauOnDate(l, selectedDate));
+        const chauCount = chauLegs.length;
+        const chauOutSum = chauLegs.reduce((sum, l) => sum + getLegChauOutAmount(l), 0);
         const total = cash + bank + wallet;
+        const netDailyBalance = (cash + bank) - chauOutSum;
 
         return `
           <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
@@ -3450,7 +3627,7 @@
                 <p class="text-xs text-slate-500">${esc(m.bank_code)} • ${esc(m.account_no)}</p>
               </div>
               <span class="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-extrabold">
-                Tổng: ${formatVND(total)}
+                Tổng thu: ${formatVND(total)}
               </span>
             </div>
             <div class="grid grid-cols-2 gap-2 text-xs">
@@ -3466,10 +3643,16 @@
                 <p class="text-teal-700">Thu từ Ví đóng trước</p>
                 <p class="text-sm font-extrabold text-teal-700 mt-0.5">${formatVND(wallet)}</p>
               </div>
-              <div class="bg-purple-50/60 rounded-xl p-2.5">
-                <p class="text-purple-700">Số Chầu trong ngày</p>
-                <p class="text-sm font-extrabold text-purple-700 mt-0.5">${chauCount} chân</p>
+              <div class="bg-purple-50/60 rounded-xl p-2.5 border border-purple-200/70">
+                <p class="text-purple-700">Tiền ra Chầu (${chauCount} chân)</p>
+                <p class="text-sm font-extrabold text-purple-700 mt-0.5">-${formatVND(chauOutSum)}</p>
               </div>
+            </div>
+            <div class="flex items-center justify-between text-xs pt-1 border-t border-slate-100">
+              <span class="text-slate-500 font-semibold">Cân đối thu thực tế / chi Chầu:</span>
+              <span class="font-extrabold ${netDailyBalance >= 0 ? 'text-emerald-700' : 'text-purple-700'}">
+                ${netDailyBalance >= 0 ? '+' : ''}${formatVND(netDailyBalance)}
+              </span>
             </div>
           </div>`;
       }).join('');
@@ -3635,7 +3818,7 @@
         showToast(isEdit ? `Đã cập nhật Quản lý${codePrefix ? ` (Tiền tố: ${codePrefix})` : ''}!` : 'Đã thêm Quản lý & Tài khoản ngân hàng!');
       } catch (err) {
         if (isEdit) {
-          showToast(`Đã lưu chữ cái đầu "${codePrefix || 'KH'}" trên máy (kiểm tra thêm nhánh update_manager trên n8n để đồng bộ DB).`, 'warning');
+          showToast(`Đã lưu chữ cái đầu "${codePrefix || 'KH'}" trên thiết bị này.`, 'warning');
         } else {
           showToast('Lỗi thêm Quản lý: ' + err.message, 'error');
         }
@@ -3646,12 +3829,19 @@
     // 13. INIT
     // =========================================================================
     window.addEventListener('DOMContentLoaded', () => {
+      document.addEventListener('click', (evt) => {
+        const wrap = document.getElementById('txDateDropdownWrap');
+        if (wrap && !wrap.contains(evt.target)) {
+          closeTxDateMenu();
+        }
+      });
       loadConfig();
+      loadChauOverrides();
       applyAuthStateUI();
       switchTab('daily');
       if (currentUser && config.apiUrl) {
         setupPolling();
-        syncAllData(true);
+        syncAllData(false);
       } else {
         updateConnStatusUI();
       }
