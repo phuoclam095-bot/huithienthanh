@@ -2,8 +2,18 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Sổ Hụi Ngày - Quản Lý & Gạch Nợ QR</title>
+  <!-- Cấu hình App di động (PWA - Android & iOS) -->
+  <meta name="application-name" content="Sổ Hụi Ngày" />
+  <meta name="apple-mobile-web-app-title" content="Sổ Hụi Ngày" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#059669" />
+  <link id="dynamicAppIcon" rel="icon" type="image/png" />
+  <link id="dynamicAppleIcon" rel="apple-touch-icon" />
+  <link id="dynamicManifest" rel="manifest" />
   <!-- Google Font: Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -148,6 +158,11 @@
           <button id="btnHeaderConfig" onclick="openConfigModal()" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold flex items-center gap-1 transition active:scale-95">
             <span>⚙️</span>
             <span class="hidden sm:inline">Cài đặt</span>
+          </button>
+
+          <button id="btnInstallApp" onclick="triggerInstallApp()" title="Cài đặt App vào màn hình chính điện thoại" class="px-2.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center gap-1 shadow-xs transition active:scale-95">
+            <span>📲</span>
+            <span>Cài App</span>
           </button>
 
           <button id="btnHeaderLogout" onclick="handleLogout()" title="Đăng xuất" class="hidden px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold items-center gap-1 transition active:scale-95">
@@ -958,6 +973,54 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: HƯỚNG DẪN CÀI APP VÀO ĐIỆN THOẠI ==================== -->
+  <div id="installAppModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up max-h-[92vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white flex items-center justify-center font-extrabold text-sm shadow-xs">📲</div>
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">Cài App Sổ Hụi Ngày</h3>
+            <p class="text-xs text-slate-500">Mở toàn màn hình như ứng dụng thật, không cần tải CH Play/App Store</p>
+          </div>
+        </div>
+        <button onclick="closeModal('installAppModal')" class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-3.5 text-xs text-slate-700">
+        <div id="installDirectPromptBox" class="hidden p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2 text-center">
+          <p class="font-extrabold text-emerald-900 text-sm">Thiết bị của bạn hỗ trợ cài 1 chạm!</p>
+          <button type="button" onclick="confirmDirectInstall()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-sm transition active:scale-95">
+            ⚡ Cài đặt ngay vào màn hình chính
+          </button>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <p class="font-extrabold text-slate-900 flex items-center gap-1.5">🤖 Trên điện thoại Android (Chrome):</p>
+          <ol class="list-decimal pl-4 space-y-1 text-slate-600">
+            <li>Mở link web này bằng trình duyệt <strong>Google Chrome</strong>.</li>
+            <li>Bấm vào biểu tượng <strong>3 chấm (⋮)</strong> ở góc trên cùng bên phải.</li>
+            <li>Chọn <strong>"Thêm vào màn hình chính"</strong> hoặc <strong>"Cài đặt ứng dụng"</strong> → bấm <strong>Cài đặt</strong>.</li>
+          </ol>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+          <p class="font-extrabold text-slate-900 flex items-center gap-1.5">🍎 Trên iPhone / iPad (Safari):</p>
+          <ol class="list-decimal pl-4 space-y-1 text-slate-600">
+            <li>Mở link web này bằng trình duyệt <strong>Safari</strong>.</li>
+            <li>Bấm vào nút <strong>Chia sẻ (biểu tượng ô vuông có mũi tên lên ⬆️)</strong> ở thanh dưới cùng.</li>
+            <li>Kéo xuống chọn <strong>"Thêm vào MH chính" (Add to Home Screen)</strong> → bấm <strong>Thêm</strong> ở góc phải.</li>
+          </ol>
+        </div>
+
+        <button type="button" onclick="closeModal('installAppModal')" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm">
+          Đã hiểu
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== TOAST CONTAINER ==================== -->
   <div id="toastContainer" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-[80] pointer-events-none flex flex-col gap-2"></div>
 
@@ -1025,6 +1088,141 @@
     let cccdScanTimer = null;
     let addLegMode = 'existing';
     let qrFallbackTried = false;
+    let deferredInstallPrompt = null;
+
+    // =========================================================================
+    // 1.5 PWA APP ICON & MANIFEST GENERATOR (ĐÓNG GÓI THÀNH APP DI ĐỘNG)
+    // =========================================================================
+    function generateAppIconDataUrl(size = 512) {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      const r = Math.round(size * 0.22);
+      const grad = ctx.createLinearGradient(0, 0, size, size);
+      grad.addColorStop(0, '#059669');
+      grad.addColorStop(1, '#0d9488');
+
+      ctx.beginPath();
+      ctx.moveTo(r, 0);
+      ctx.lineTo(size - r, 0);
+      ctx.quadraticCurveTo(size, 0, size, r);
+      ctx.lineTo(size, size - r);
+      ctx.quadraticCurveTo(size, size, size - r, size);
+      ctx.lineTo(r, size);
+      ctx.quadraticCurveTo(0, size, 0, size - r);
+      ctx.lineTo(0, r);
+      ctx.quadraticCurveTo(0, 0, r, 0);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Vẽ biểu tượng quyển sổ + dấu tích thu tiền
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(4, Math.round(size * 0.045));
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      const padX = size * 0.24;
+      const padY = size * 0.22;
+      const w = size - padX * 2;
+      const h = size - padY * 2;
+      ctx.strokeRect(padX, padY, w, h);
+
+      // Gáy sổ bên trái
+      ctx.beginPath();
+      ctx.moveTo(padX + w * 0.22, padY);
+      ctx.lineTo(padX + w * 0.22, padY + h);
+      ctx.stroke();
+
+      // Dấu tích xanh/trắng ở giữa trang sổ
+      ctx.beginPath();
+      ctx.moveTo(padX + w * 0.38, padY + h * 0.52);
+      ctx.lineTo(padX + w * 0.54, padY + h * 0.68);
+      ctx.lineTo(padX + w * 0.80, padY + h * 0.36);
+      ctx.stroke();
+
+      return canvas.toDataURL('image/png');
+    }
+
+    function initPwaApp() {
+      try {
+        const icon192 = generateAppIconDataUrl(192);
+        const icon512 = generateAppIconDataUrl(512);
+        const fav = document.getElementById('dynamicAppIcon');
+        const apple = document.getElementById('dynamicAppleIcon');
+        if (fav) fav.href = icon192;
+        if (apple) apple.href = icon512;
+
+        const manifestObj = {
+          name: 'Sổ Hụi Ngày - Quản Lý & Gạch Nợ QR',
+          short_name: 'Sổ Hụi Ngày',
+          description: 'Ứng dụng quản lý dây hụi ngày, gạch nợ tự động QR và chốt sổ.',
+          start_url: window.location.href,
+          scope: window.location.origin + '/',
+          display: 'standalone',
+          orientation: 'portrait',
+          background_color: '#f8fafc',
+          theme_color: '#059669',
+          icons: [
+            { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+            { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+          ]
+        };
+        const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const manifestUrl = URL.createObjectURL(blob);
+        const manifestLink = document.getElementById('dynamicManifest');
+        if (manifestLink) manifestLink.href = manifestUrl;
+
+        // Ẩn nút Cài App nếu người dùng đang mở từ App đã cài trên màn hình chính
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        const btnInstall = document.getElementById('btnInstallApp');
+        if (btnInstall && isStandalone) {
+          btnInstall.classList.add('hidden');
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+          e.preventDefault();
+          deferredInstallPrompt = e;
+          const directBox = document.getElementById('installDirectPromptBox');
+          if (directBox) directBox.classList.remove('hidden');
+        });
+
+        window.addEventListener('appinstalled', () => {
+          deferredInstallPrompt = null;
+          closeModal('installAppModal');
+          if (btnInstall) btnInstall.classList.add('hidden');
+          showToast('🎉 Đã cài đặt App Sổ Hụi Ngày vào màn hình chính!');
+        });
+      } catch (e) {}
+    }
+
+    async function triggerInstallApp() {
+      if (deferredInstallPrompt) {
+        try {
+          deferredInstallPrompt.prompt();
+          const choice = await deferredInstallPrompt.userChoice;
+          if (choice && choice.outcome === 'accepted') {
+            deferredInstallPrompt = null;
+            return;
+          }
+        } catch (e) {}
+      }
+      const directBox = document.getElementById('installDirectPromptBox');
+      if (directBox) directBox.classList.toggle('hidden', !deferredInstallPrompt);
+      openModal('installAppModal');
+    }
+
+    async function confirmDirectInstall() {
+      if (!deferredInstallPrompt) return;
+      try {
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        closeModal('installAppModal');
+      } catch (e) {}
+    }
 
     // =========================================================================
     // 2. HELPER UTILITIES
@@ -3882,6 +4080,7 @@
     // 13. INIT
     // =========================================================================
     window.addEventListener('DOMContentLoaded', () => {
+      initPwaApp();
       document.addEventListener('click', (evt) => {
         const wrap = document.getElementById('txDateDropdownWrap');
         if (wrap && !wrap.contains(evt.target)) {
