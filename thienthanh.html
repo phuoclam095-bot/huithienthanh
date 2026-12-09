@@ -225,11 +225,18 @@
           <button onclick="setDailyFilter('bad_debt')" id="dfBadDebt" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition"></button>
         </div>
 
-        <div class="relative">
-          <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-          <input id="dailySearch" type="text" oninput="renderDaily()" placeholder="Tìm nhanh theo Tên khách, Mã KH (VD: D01, KH01), Số điện thoại..." class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+        <div class="flex flex-col sm:flex-row gap-2">
+          <div id="dailyManagerFilterWrap" class="hidden sm:w-64 shrink-0">
+            <select id="dailyManagerFilter" onchange="onDailyManagerFilterChange(this.value)" class="w-full px-3 py-2.5 rounded-xl bg-emerald-50/70 border border-emerald-300 text-xs sm:text-sm font-bold text-emerald-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+              <option value="all">👤 Tất cả Quản lý</option>
+            </select>
+          </div>
+          <div class="relative flex-1">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input id="dailySearch" type="text" oninput="renderDaily()" placeholder="Tìm nhanh theo Tên khách, Mã KH (VD: D01, KH01), Số điện thoại..." class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+          </div>
         </div>
       </div>
 
@@ -1003,6 +1010,7 @@
       return getTodayVN();
     })();
     let dailyFilter = 'all';
+    let dailyManagerFilter = 'all';
     let txDateMode = 'today';
     let txFilterDate = getTodayVN();
     let activeGroupId = null;
@@ -1136,17 +1144,27 @@
       saveChauOverrides();
     }
 
+    function normalizeBankCode(code) {
+      const c = String(code || '').toUpperCase().replace(/\s+/g, '').trim();
+      if (c === 'ICB' || c === 'CTG' || c.includes('VIETIN') || c.includes('VIETTIN')) return 'ICB';
+      if (c.includes('VIETCOM') || c === 'VCB') return 'VCB';
+      if (c.includes('SACOM') || c === 'STB') return 'STB';
+      if (c.includes('OCB')) return 'OCB';
+      if (c === 'MB' || c.includes('MBBANK')) return 'MB';
+      return c;
+    }
+
     function isTxVisibleToCurrentUser(tx) {
       if (currentRole === 'admin') return true;
       const myMgr = getManagerById(currentRole);
       if (!myMgr) return false;
-      const myAcc = String(myMgr.account_no || myMgr.bank_account_no || '').replace(/\s+/g, '');
-      const txAcc = String(tx.account_no || '').replace(/\s+/g, '');
-      if (myAcc && txAcc) return myAcc === txAcc;
+
+      // Lọc trực tiếp theo Ngân hàng của Quản lý (không khóa cứng số tài khoản tránh bị ẩn khi MB che số hoặc nhập lệch số TK)
+      const myBank = normalizeBankCode(myMgr.bank_code);
+      const txBank = normalizeBankCode(tx.bank_code);
+      if (myBank && txBank) return myBank === txBank;
+
       if (tx.manager_id && Number(tx.manager_id) === Number(currentRole)) return true;
-      const myBank = String(myMgr.bank_code || '').toUpperCase().trim();
-      const txBank = String(tx.bank_code || '').toUpperCase().trim();
-      if (myBank && txBank && myBank === txBank && !txAcc) return true;
       return false;
     }
 
@@ -1319,6 +1337,7 @@
 
       const isAdmin = currentUser.role === 'admin';
       currentRole = isAdmin ? 'admin' : String(currentUser.managerId || '');
+      if (!isAdmin) dailyManagerFilter = 'all';
 
       badgeBox.classList.remove('hidden');
       badgeBox.classList.add('flex');
@@ -1482,6 +1501,7 @@
     function handleLogout() {
       currentUser = null;
       currentRole = 'admin';
+      dailyManagerFilter = 'all';
       saveSession();
       if (pollTimer) clearInterval(pollTimer);
       document.getElementById('loginPassword').value = '';
@@ -1964,8 +1984,38 @@
       renderDaily();
     }
 
+    function onDailyManagerFilterChange(val) {
+      dailyManagerFilter = val || 'all';
+      renderDaily();
+    }
+
     function renderDaily() {
-      const visibleCustomers = getVisibleCustomers();
+      const isAdmin = currentRole === 'admin';
+      const mgrWrap = document.getElementById('dailyManagerFilterWrap');
+      const mgrSel = document.getElementById('dailyManagerFilter');
+
+      if (mgrWrap && mgrSel) {
+        if (isAdmin) {
+          mgrWrap.classList.remove('hidden');
+          const validIds = new Set(db.managers.map(m => String(m.id)));
+          if (dailyManagerFilter !== 'all' && !validIds.has(String(dailyManagerFilter))) {
+            dailyManagerFilter = 'all';
+          }
+          mgrSel.innerHTML = `<option value="all">👤 Tất cả Quản lý (${db.managers.length})</option>` +
+            db.managers.map(m => {
+              const pfx = getManagerCodePrefix(m.id);
+              return `<option value="${m.id}">${esc(m.name)}${pfx ? ` [${esc(pfx)}..]` : ''} (${esc(m.bank_code)})</option>`;
+            }).join('');
+          mgrSel.value = dailyManagerFilter;
+        } else {
+          mgrWrap.classList.add('hidden');
+        }
+      }
+
+      let visibleCustomers = getVisibleCustomers();
+      if (isAdmin && dailyManagerFilter !== 'all') {
+        visibleCustomers = visibleCustomers.filter(c => Number(c.manager_id) === Number(dailyManagerFilter));
+      }
       const q = (document.getElementById('dailySearch').value || '').trim().toLowerCase();
 
       let totalDue = 0, collectedCash = 0, collectedBankWallet = 0, totalChau = 0, totalChauOut = 0;
@@ -1996,9 +2046,12 @@
       const collected = collectedCash + collectedBankWallet;
       const remaining = Math.max(0, totalDue - collected);
       const pct = totalDue > 0 ? Math.round((collected / totalDue) * 100) : 0;
+      const selectedMgrObj = (isAdmin && dailyManagerFilter !== 'all') ? getManagerById(dailyManagerFilter) : null;
 
       document.getElementById('statTotalDue').textContent = formatVND(totalDue);
-      document.getElementById('statDateSub').textContent = `Ngày ${formatDateVN(selectedDate)}`;
+      document.getElementById('statDateSub').textContent = selectedMgrObj
+        ? `Ngày ${formatDateVN(selectedDate)} • QL: ${selectedMgrObj.name}`
+        : `Ngày ${formatDateVN(selectedDate)}`;
       document.getElementById('statCollected').textContent = formatVND(collected);
       document.getElementById('statCollectedSplit').textContent = `TM: ${formatVND(collectedCash)} • CK/Ví: ${formatVND(collectedBankWallet)}`;
       document.getElementById('statRemaining').textContent = formatVND(remaining);
@@ -2047,7 +2100,7 @@
         listEl.innerHTML = `
           <div class="md:col-span-2 bg-white rounded-2xl p-8 text-center border border-slate-200 space-y-2">
             <p class="text-sm font-bold text-slate-700">Không có khoản thu nào phù hợp cho ngày ${formatDateVN(selectedDate)}</p>
-            <p class="text-xs text-slate-500">Thử đổi bộ lọc trạng thái hoặc thêm thành viên vào Dây hụi.</p>
+            <p class="text-xs text-slate-500">Thử đổi bộ lọc trạng thái, chọn Quản lý khác hoặc thêm thành viên vào Dây hụi.</p>
           </div>`;
         return;
       }
@@ -3492,7 +3545,7 @@
         ? db.managers
         : db.managers.filter(m => String(m.id) === String(currentRole));
       const codes = [...new Set([...allowedMgrs.map(m => m.bank_code), ...visibleTxs.map(t => t.bank_code)].filter(Boolean))];
-      bf.innerHTML = `<option value="all">${currentRole !== 'admin' ? 'Tài khoản của tôi' : 'Tất cả ngân hàng'}</option>` + codes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      bf.innerHTML = `<option value="all">${currentRole !== 'admin' ? 'Ngân hàng của tôi' : 'Tất cả ngân hàng'}</option>` + codes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
       bf.value = codes.includes(prevBf) ? prevBf : 'all';
 
       const q = (document.getElementById('txSearch').value || '').trim().toLowerCase();
@@ -3503,7 +3556,7 @@
         const txDate = normDate(tx.created_at || tx.tx_date || '');
         if (txDateMode === 'today' && txDate !== todayStr) return false;
         if (txDateMode === 'custom' && txFilterDate && txDate !== txFilterDate) return false;
-        if (bankF !== 'all' && tx.bank_code !== bankF) return false;
+        if (bankF !== 'all' && normalizeBankCode(tx.bank_code) !== normalizeBankCode(bankF)) return false;
         if (stF !== 'all' && tx.status !== stF) return false;
         if (q) {
           const hay = `${tx.bank_code || ''} ${tx.account_no || ''} ${tx.customer_code || ''} ${tx.content || ''} ${tx.raw_text || ''} ${tx.amount}`.toLowerCase();
