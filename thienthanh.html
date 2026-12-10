@@ -2,25 +2,21 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Sổ Hụi Ngày - Quản Lý & Gạch Nợ QR</title>
-  <!-- Cấu hình App di động (PWA - Android & iOS) -->
-  <meta name="application-name" content="Sổ Hụi Ngày" />
-  <meta name="apple-mobile-web-app-title" content="Sổ Hụi Ngày" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Sổ Hụi Ngày" />
+  <meta name="application-name" content="Sổ Hụi Ngày" />
   <meta name="theme-color" content="#059669" />
-  <link id="dynamicAppIcon" rel="icon" type="image/png" />
-  <link id="dynamicAppleIcon" rel="apple-touch-icon" />
-  <link id="dynamicManifest" rel="manifest" />
-  <!-- Google Font: Inter -->
+  <link id="pwaAppIcon" rel="apple-touch-icon" href="" />
+  <link id="pwaFavicon" rel="icon" type="image/png" href="" />
+  <link id="pwaManifestLink" rel="manifest" href="" />
+  <title>Sổ Hụi Ngày - Quản Lý & Gạch Nợ QR</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Bộ giải mã QR mật độ cao cho CCCD -->
   <script src="https://cdn.jsdelivr.net/npm/zxing-wasm@3.0.2/dist/iife/reader/index.js"></script>
   <script>
     tailwind.config = {
@@ -148,6 +144,11 @@
             <span id="userDisplayName" class="max-w-[110px] sm:max-w-[150px] truncate">Admin</span>
           </div>
 
+          <button id="btnInstallApp" onclick="triggerInstallApp()" title="Thêm ứng dụng ra màn hình chính điện thoại" class="px-2.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white border border-teal-700 text-xs font-bold flex items-center gap-1 shadow-xs transition active:scale-95">
+            <span>📲</span>
+            <span>Cài App</span>
+          </button>
+
           <button onclick="syncAllData(true)" title="Làm mới dữ liệu" class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1 transition active:scale-95">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -158,11 +159,6 @@
           <button id="btnHeaderConfig" onclick="openConfigModal()" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold flex items-center gap-1 transition active:scale-95">
             <span>⚙️</span>
             <span class="hidden sm:inline">Cài đặt</span>
-          </button>
-
-          <button id="btnInstallApp" onclick="triggerInstallApp()" title="Cài đặt App vào màn hình chính điện thoại" class="px-2.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center gap-1 shadow-xs transition active:scale-95">
-            <span>📲</span>
-            <span>Cài App</span>
           </button>
 
           <button id="btnHeaderLogout" onclick="handleLogout()" title="Đăng xuất" class="hidden px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold items-center gap-1 transition active:scale-95">
@@ -223,9 +219,9 @@
           <p id="statPercentText" class="text-[11px] text-blue-600/90 mt-0.5">Tiến độ: 0%</p>
         </div>
         <div class="bg-white rounded-2xl p-3.5 border border-purple-200 shadow-xs">
-          <p class="text-[11px] font-bold text-purple-700 uppercase">Tiền ra Chầu</p>
-          <p id="statChauOut" class="text-lg sm:text-xl font-extrabold text-purple-700 mt-1 truncate">0đ</p>
-          <p id="statChauCount" class="text-[11px] text-purple-600/90 mt-0.5">0 chân • Miễn đóng ngày lấy</p>
+          <p class="text-[11px] font-bold text-purple-700 uppercase">Ngày Chầu</p>
+          <p id="statChauCount" class="text-lg sm:text-xl font-extrabold text-purple-700 mt-1 truncate">0 khách</p>
+          <p class="text-[11px] text-purple-600/90 mt-0.5">Miễn đóng ngày lấy Chầu</p>
         </div>
       </div>
 
@@ -240,16 +236,16 @@
         </div>
 
         <div class="flex flex-col sm:flex-row gap-2">
-          <div id="dailyManagerFilterWrap" class="hidden sm:w-64 shrink-0">
-            <select id="dailyManagerFilter" onchange="onDailyManagerFilterChange(this.value)" class="w-full px-3 py-2.5 rounded-xl bg-emerald-50/70 border border-emerald-300 text-xs sm:text-sm font-bold text-emerald-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
-              <option value="all">👤 Tất cả Quản lý</option>
-            </select>
-          </div>
           <div class="relative flex-1">
             <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
             <input id="dailySearch" type="text" oninput="renderDaily()" placeholder="Tìm nhanh theo Tên khách, Mã KH (VD: D01, KH01), Số điện thoại..." class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+          </div>
+          <div id="dailyManagerFilterWrap" class="hidden sm:w-64 shrink-0">
+            <select id="dailyManagerFilter" onchange="onDailyManagerFilterChange(this.value)" class="w-full px-3 py-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs sm:text-sm font-bold text-emerald-950 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30">
+              <option value="all">Tất cả Quản lý</option>
+            </select>
           </div>
         </div>
       </div>
@@ -262,8 +258,8 @@
       <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
         <div class="flex items-center justify-between gap-3">
           <div>
-            <h2 class="text-base font-extrabold text-slate-900">Danh Sách Khách Hàng &amp; Khoản Lấy</h2>
-            <p id="customersSub" class="text-xs text-slate-500 mt-0.5">Theo dõi tổng tiền lấy, số tiền đã góp &amp; số dư còn nợ của từng khách</p>
+            <h2 class="text-base font-extrabold text-slate-900">Danh Sách Khách Hàng</h2>
+            <p id="customersSub" class="text-xs text-slate-500 mt-0.5">Thêm khách kèm số tiền lấy &amp; mức đóng mỗi ngày — đóng bao nhiêu trừ thẳng vào tổng nợ</p>
           </div>
           <button onclick="openAddCustomerModal()" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition active:scale-95 shrink-0">
             + Thêm khách hàng
@@ -297,12 +293,12 @@
             </div>
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">Hoặc nhập nhanh Mã Bank</label>
-              <input id="testWhBankCode" type="text" placeholder="VD: VCB, ICB, ACB..." class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm uppercase" />
+              <input id="testWhBankCode" type="text" placeholder="VD: VCB, VietinBank, ACB..." class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm uppercase" />
             </div>
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Nội dung tin nhắn / thông báo ngân hàng *</label>
-            <textarea id="testWhText" rows="2" placeholder="VD: VCB: TK 0121000888999 +200,000 VND. ND: D01 dong hui" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-mono"></textarea>
+            <textarea id="testWhText" rows="2" placeholder="VD: VCB: TK 0121000888999 +200,000 VND. ND: D01 dong tien" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-mono"></textarea>
           </div>
           <div class="flex items-center justify-between gap-2">
             <p class="text-[11px] text-slate-500">Gửi thử tin nhắn biến động số dư để kiểm tra tự động gạch nợ.</p>
@@ -321,7 +317,6 @@
           <input id="txSearch" type="text" oninput="renderBankTx()" placeholder="Tìm Bank, Mã KH, Nội dung, Tiền..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
         </div>
 
-        <!-- Dropdown chọn ngày tích hợp lịch ngay bên trong -->
         <div class="relative" id="txDateDropdownWrap">
           <button type="button" id="txDateDropdownBtn" onclick="toggleTxDateMenu(event)" class="w-full px-3 py-2 rounded-xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-300 text-xs sm:text-sm font-bold text-emerald-900 flex items-center justify-between gap-2 transition">
             <span id="txDateDropdownLabel" class="truncate">Hôm nay</span>
@@ -371,7 +366,7 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 5: CHỐT SỔ ==================== -->
+    <!-- ==================== TAB 4: CHỐT SỔ ==================== -->
     <section id="viewSettlement" class="hidden space-y-4">
       <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -383,7 +378,7 @@
       <div id="settlementList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
     </section>
 
-    <!-- ==================== TAB 6: QUẢN LÝ & BANK ==================== -->
+    <!-- ==================== TAB 5: QUẢN LÝ & BANK ==================== -->
     <section id="viewManagers" class="hidden space-y-4">
       <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center justify-between gap-3">
         <div>
@@ -398,7 +393,7 @@
     </section>
   </main>
 
-  <!-- ==================== MOBILE BOTTOM NAVIGATION ==================== -->
+  <!-- ==================== MOBILE BOTTOM NAVIGATION (5 MỤC GỌN GÀNG) ==================== -->
   <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 shadow-[0_-2px_12px_rgba(0,0,0,0.06)]">
     <div id="mobileNavGrid" class="grid grid-cols-5 h-16">
       <button onclick="switchTab('daily')" id="mNavDaily" class="flex flex-col items-center justify-center gap-0.5 transition">
@@ -432,7 +427,7 @@
     <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up max-h-[92vh] flex flex-col">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
         <div>
-          <h3 class="text-base font-extrabold text-slate-900">Thẻ QR Hụi Viên Cố Định</h3>
+          <h3 class="text-base font-extrabold text-slate-900">Thẻ QR Khách Hàng Cố Định</h3>
           <p class="text-xs text-slate-500">Gửi 1 lần dùng trọn đời (khách tự nhập số tiền)</p>
         </div>
         <button onclick="closeModal('qrModal')" class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">
@@ -485,7 +480,7 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: CÀI ĐẶT (TÀI KHOẢN & MÃ KẾT NỐI) ==================== -->
+  <!-- ==================== MODAL: CÀI ĐẶT ==================== -->
   <div id="configModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
     <div class="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up max-h-[92vh] flex flex-col">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
@@ -577,8 +572,8 @@
     <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up max-h-[92vh] flex flex-col">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
         <div>
-          <h3 class="text-base font-extrabold text-slate-900">🧾 Phiếu Thu &amp; Lịch Sử Đóng Hụi</h3>
-          <p class="text-xs text-slate-500">Tải ảnh PNG gửi Zalo cho hụi viên đối chiếu</p>
+          <h3 class="text-base font-extrabold text-slate-900">🧾 Phiếu Thu &amp; Lịch Sử Đóng Tiền</h3>
+          <p class="text-xs text-slate-500">Tải ảnh PNG gửi Zalo cho khách hàng đối chiếu</p>
         </div>
         <button onclick="closeModal('receiptModal')" class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -606,102 +601,44 @@
     </div>
   </div>
 
-  <!-- ==================== MODAL: TẠO DÂY HỤI ==================== -->
-  <div id="addGroupModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
+  <!-- ==================== MODAL: THÊM KHOẢN LẤY MỚI CHO KHÁCH CÓ SẴN ==================== -->
+  <div id="addLoanModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
     <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-        <h3 class="text-base font-extrabold text-slate-900">+ Tạo Dây Hụi Mới</h3>
-        <button onclick="closeModal('addGroupModal')" class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-        </button>
-      </div>
-      <form onsubmit="handleAddGroup(event)" class="p-5 space-y-3.5">
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">Tên dây hụi *</label>
-          <input id="agName" type="text" required placeholder="VD: Dây 200k - 40 ngày (T12)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold" />
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Tiền mỗi ngày (VNĐ) *</label>
-            <input id="agDaily" type="number" required min="1000" value="200000" oninput="updateGroupCalc()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Tổng số ngày *</label>
-            <input id="agDays" type="number" required min="1" max="365" value="30" oninput="updateGroupCalc()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold" />
-          </div>
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">Ngày bắt đầu *</label>
-          <input id="agStart" type="date" required onchange="updateGroupCalc()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold" />
-        </div>
-        <div class="bg-emerald-50 rounded-xl p-3 border border-emerald-200 text-xs space-y-1">
-          <div class="flex justify-between"><span class="text-emerald-800">Tổng giá trị 1 chân:</span><strong id="agCalcTotal" class="text-emerald-900">6.000.000đ</strong></div>
-          <div class="flex justify-between"><span class="text-emerald-800">Dự kiến mãn hụi:</span><strong id="agCalcEnd" class="text-emerald-900">-</strong></div>
-        </div>
-        <div class="flex gap-2.5 pt-1">
-          <button type="button" onclick="closeModal('addGroupModal')" class="flex-1 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm">Hủy</button>
-          <button type="submit" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Tạo dây hụi</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ==================== MODAL: THÊM KHOẢN LẤY THÊM CHO KHÁCH ==================== -->
-  <div id="addLegModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
-    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up max-h-[92vh] flex flex-col">
-      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
         <div>
           <h3 class="text-base font-extrabold text-slate-900">+ Thêm Khoản Lấy Mới</h3>
-          <p id="alGroupLabel" class="text-xs text-slate-500">-</p>
+          <p id="alCustLabel" class="text-xs text-slate-500">-</p>
         </div>
-        <button onclick="closeModal('addLegModal')" class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">
+        <button onclick="closeModal('addLoanModal')" class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
       </div>
-      <form onsubmit="handleAddLeg(event)" class="p-5 overflow-y-auto space-y-3.5">
-        <input type="hidden" id="alCustomerId" />
-
-        <div id="alBadDebtWarn" class="hidden p-3 rounded-xl bg-rose-50 border-2 border-rose-300 text-rose-800 text-xs space-y-1">
-          <p class="font-extrabold flex items-center gap-1">⚠️ CẢNH BÁO NỢ CŨ / TRỄ HẠN</p>
-          <p id="alBadDebtText">Khách hàng này hiện đang còn dư nợ cũ. Cân nhắc trước khi cho lấy thêm!</p>
-        </div>
-
+      <form onsubmit="handleAddLoanForCustomer(event)" class="p-5 space-y-3.5">
+        <input type="hidden" id="alLoanCustomerId" />
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">Số tiền khách lấy (VNĐ) *</label>
-            <input id="alTotalLoan" type="number" required min="10000" step="10000" value="20000000" oninput="updateAddLegPreview()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-extrabold text-slate-900" />
+            <input id="alLoanTotal" type="number" required min="10000" step="10000" value="20000000" oninput="updateLoanCalcPreview('alLoan')" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-extrabold text-slate-900" />
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Tiền đóng mỗi ngày (VNĐ) *</label>
-            <input id="alDailyAmount" type="number" required min="1000" step="1000" value="200000" oninput="updateAddLegPreview()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-extrabold text-emerald-700" />
+            <label class="block text-xs font-bold text-slate-600 mb-1">Đóng mỗi ngày (VNĐ) *</label>
+            <input id="alLoanDaily" type="number" required min="1000" step="1000" value="200000" oninput="updateLoanCalcPreview('alLoan')" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-extrabold text-emerald-700" />
           </div>
         </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Đã trả trước (VNĐ)</label>
-            <input id="alInitialPaid" type="number" min="0" step="1000" value="0" oninput="updateAddLegPreview()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Ngày bắt đầu góp *</label>
-            <input id="alStartDate" type="date" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold" />
-          </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Ngày bắt đầu góp *</label>
+          <input id="alLoanStartDate" type="date" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold" />
         </div>
-
-        <div class="bg-emerald-50 rounded-xl p-3 border border-emerald-200 text-xs flex items-center justify-between">
-          <span class="text-emerald-800 font-semibold">Còn nợ sau khi tạo:</span>
-          <strong id="alRemainingPreview" class="text-sm font-extrabold text-emerald-900">20.000.000đ</strong>
-        </div>
-
+        <div id="alLoanCalcBox" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-semibold"></div>
         <div class="flex gap-2.5 pt-1">
-          <button type="button" onclick="closeModal('addLegModal')" class="flex-1 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm">Hủy</button>
-          <button type="submit" id="alSubmitBtn" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Lưu khoản lấy</button>
+          <button type="button" onclick="closeModal('addLoanModal')" class="flex-1 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm">Hủy</button>
+          <button type="submit" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Xác nhận thêm</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- ==================== MODAL: THÊM / SỬA KHÁCH HÀNG + KHOẢN LẤY + QUÉT QR CCCD ==================== -->
+  <!-- ==================== MODAL: THÊM / SỬA KHÁCH HÀNG + KHOẢN TIỀN LẤY ==================== -->
   <div id="addCustomerModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
     <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up max-h-[92vh] flex flex-col">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
@@ -765,25 +702,30 @@
           <select id="acManagerId" required onchange="onCustomerManagerSelectChange()" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold"></select>
         </div>
 
-        <!-- PHẦN NHẬP KHOẢN LẤY TIỀN & MỨC ĐÓNG HÀNG NGÀY -->
-        <div id="acLoanSection" class="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
+        <!-- PHẦN KHOẢN LẤY TIỀN & MỨC ĐÓNG HẰNG NGÀY (HIỆN KHI TẠO KHÁCH MỚI) -->
+        <div id="acLoanSetupBox" class="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-2.5">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-extrabold text-emerald-900">💵 Khoản tiền khách lấy &amp; mức đóng ngày</span>
-            <span class="text-[10px] font-bold text-emerald-700">Đóng nhiêu trừ bấy nhiêu</span>
+            <p class="text-xs font-extrabold text-emerald-900">💰 Thông tin khoản lấy &amp; đóng mỗi ngày</p>
+            <span class="text-[10px] font-bold text-emerald-700">Đóng nhiêu trừ nợ bấy nhiêu</span>
           </div>
           <div class="grid grid-cols-2 gap-2.5">
             <div>
               <label class="block text-[11px] font-bold text-slate-700 mb-1">Tổng tiền khách lấy (VNĐ) *</label>
-              <input id="acLoanTotal" type="number" min="0" step="10000" value="20000000" placeholder="VD: 20000000" class="w-full px-3 py-2 rounded-xl bg-white border border-emerald-300 text-sm font-extrabold text-slate-900" />
+              <input id="acLoanTotal" type="number" min="0" step="10000" value="20000000" oninput="updateLoanCalcPreview('acLoan')" placeholder="VD: 20000000" class="w-full px-3 py-2 rounded-xl bg-white border border-emerald-300 text-sm font-extrabold text-slate-900" />
             </div>
             <div>
               <label class="block text-[11px] font-bold text-slate-700 mb-1">Đóng mỗi ngày (VNĐ) *</label>
-              <input id="acDailyAmount" type="number" min="0" step="1000" value="200000" placeholder="VD: 200000" class="w-full px-3 py-2 rounded-xl bg-white border border-emerald-300 text-sm font-extrabold text-emerald-700" />
+              <input id="acLoanDaily" type="number" min="0" step="1000" value="200000" oninput="updateLoanCalcPreview('acLoan')" placeholder="VD: 200000" class="w-full px-3 py-2 rounded-xl bg-white border border-emerald-300 text-sm font-extrabold text-emerald-700" />
             </div>
           </div>
-          <div>
-            <label class="block text-[11px] font-bold text-slate-700 mb-1">Ngày bắt đầu góp *</label>
-            <input id="acLoanStartDate" type="date" class="w-full px-3 py-2 rounded-xl bg-white border border-emerald-300 text-xs sm:text-sm font-bold text-slate-800" />
+          <div class="grid grid-cols-2 gap-2.5 items-center">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-700 mb-1">Ngày bắt đầu góp</label>
+              <input id="acLoanStartDate" type="date" class="w-full px-3 py-2 rounded-xl bg-white border border-emerald-300 text-xs font-bold" />
+            </div>
+            <div id="acLoanCalcBox" class="text-[11px] font-semibold text-emerald-800 pt-4">
+              Lấy <strong>20.000.000đ</strong> • Góp <strong>200.000đ/ngày</strong>
+            </div>
           </div>
         </div>
 
@@ -849,7 +791,7 @@
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">Vai trò</label>
             <select id="amRole" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold">
-              <option value="manager">Quản lý thu hụi</option>
+              <option value="manager">Quản lý thu tiền</option>
               <option value="admin">Chủ tổng (Admin)</option>
             </select>
           </div>
@@ -878,7 +820,7 @@
   <div id="assignTxModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
     <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up">
       <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-        <h3 class="text-base font-extrabold text-slate-900">Gán Khách &amp; Cộng Ví Đóng Trước</h3>
+        <h3 class="text-base font-extrabold text-slate-900">Gán Khách &amp; Trừ Nợ / Cộng Ví</h3>
         <button onclick="closeModal('assignTxModal')" class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
@@ -898,54 +840,6 @@
           <button type="submit" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Xác nhận gán &amp; Cộng ví</button>
         </div>
       </form>
-    </div>
-  </div>
-
-  <!-- ==================== MODAL: HƯỚNG DẪN CÀI APP VÀO ĐIỆN THOẠI ==================== -->
-  <div id="installAppModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
-    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up max-h-[92vh] flex flex-col">
-      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-        <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-600 to-teal-600 text-white flex items-center justify-center font-extrabold text-sm shadow-xs">📲</div>
-          <div>
-            <h3 class="text-base font-extrabold text-slate-900">Cài App Sổ Hụi Ngày</h3>
-            <p class="text-xs text-slate-500">Mở toàn màn hình như ứng dụng thật, không cần tải CH Play/App Store</p>
-          </div>
-        </div>
-        <button onclick="closeModal('installAppModal')" class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-        </button>
-      </div>
-      <div class="p-5 overflow-y-auto space-y-3.5 text-xs text-slate-700">
-        <div id="installDirectPromptBox" class="hidden p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2 text-center">
-          <p class="font-extrabold text-emerald-900 text-sm">Thiết bị của bạn hỗ trợ cài 1 chạm!</p>
-          <button type="button" onclick="confirmDirectInstall()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-sm transition active:scale-95">
-            ⚡ Cài đặt ngay vào màn hình chính
-          </button>
-        </div>
-
-        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
-          <p class="font-extrabold text-slate-900 flex items-center gap-1.5">🤖 Trên điện thoại Android (Chrome):</p>
-          <ol class="list-decimal pl-4 space-y-1 text-slate-600">
-            <li>Mở link web này bằng trình duyệt <strong>Google Chrome</strong>.</li>
-            <li>Bấm vào biểu tượng <strong>3 chấm (⋮)</strong> ở góc trên cùng bên phải → chọn <strong>"Thêm vào màn hình chính"</strong> → nếu có hỏi thì chọn <strong>"Tạo lối tắt"</strong> (hoặc <em>Cài đặt</em>).</li>
-            <li>Nếu máy báo đã cài xong mà chưa thấy ngoài màn hình chính: hãy <strong>vuốt từ dưới lên</strong> để mở <strong>Danh sách ứng dụng</strong> (hoặc vuốt sang trang cuối màn hình), tìm icon <strong>Sổ Hụi Ngày</strong> và nhấn giữ kéo ra ngoài.</li>
-          </ol>
-        </div>
-
-        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
-          <p class="font-extrabold text-slate-900 flex items-center gap-1.5">🍎 Trên iPhone / iPad (Safari):</p>
-          <ol class="list-decimal pl-4 space-y-1 text-slate-600">
-            <li>Mở link web này bằng trình duyệt <strong>Safari</strong>.</li>
-            <li>Bấm vào nút <strong>Chia sẻ (biểu tượng ô vuông có mũi tên lên ⬆️)</strong> ở thanh dưới cùng.</li>
-            <li>Kéo xuống chọn <strong>"Thêm vào MH chính" (Add to Home Screen)</strong> → bấm <strong>Thêm</strong> ở góc phải.</li>
-          </ol>
-        </div>
-
-        <button type="button" onclick="closeModal('installAppModal')" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm">
-          Đã hiểu
-        </button>
-      </div>
     </div>
   </div>
 
@@ -1017,137 +911,182 @@
     let deferredInstallPrompt = null;
 
     // =========================================================================
-    // 1.5 PWA APP ICON & MANIFEST GENERATOR (ĐÓNG GÓI THÀNH APP DI ĐỘNG)
+    // 1B. PWA APP ICON & MANIFEST
     // =========================================================================
-    function generateAppIconDataUrl(size = 512) {
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
+    function generatePwaAppIconDataUrl(size = 512) {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
 
-      const r = Math.round(size * 0.22);
-      const grad = ctx.createLinearGradient(0, 0, size, size);
-      grad.addColorStop(0, '#059669');
-      grad.addColorStop(1, '#0d9488');
+        const r = Math.round(size * 0.22);
+        const grad = ctx.createLinearGradient(0, 0, size, size);
+        grad.addColorStop(0, '#059669');
+        grad.addColorStop(1, '#0d9488');
 
-      ctx.beginPath();
-      ctx.moveTo(r, 0);
-      ctx.lineTo(size - r, 0);
-      ctx.quadraticCurveTo(size, 0, size, r);
-      ctx.lineTo(size, size - r);
-      ctx.quadraticCurveTo(size, size, size - r, size);
-      ctx.lineTo(r, size);
-      ctx.quadraticCurveTo(0, size, 0, size - r);
-      ctx.lineTo(0, r);
-      ctx.quadraticCurveTo(0, 0, r, 0);
-      ctx.closePath();
-      ctx.fillStyle = grad;
-      ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.lineTo(size - r, 0);
+        ctx.quadraticCurveTo(size, 0, size, r);
+        ctx.lineTo(size, size - r);
+        ctx.quadraticCurveTo(size, size, size - r, size);
+        ctx.lineTo(r, size);
+        ctx.quadraticCurveTo(0, size, 0, size - r);
+        ctx.lineTo(0, r);
+        ctx.quadraticCurveTo(0, 0, r, 0);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
 
-      // Vẽ biểu tượng quyển sổ + dấu tích thu tiền
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(4, Math.round(size * 0.045));
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
+        const bx = size * 0.22;
+        const by = size * 0.2;
+        const bw = size * 0.56;
+        const bh = size * 0.6;
+        const br = size * 0.06;
 
-      const padX = size * 0.24;
-      const padY = size * 0.22;
-      const w = size - padX * 2;
-      const h = size - padY * 2;
-      ctx.strokeRect(padX, padY, w, h);
+        ctx.fillStyle = 'rgba(255,255,255,0.96)';
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, br) : ctx.fillRect(bx, by, bw, bh);
+        ctx.fill();
 
-      // Gáy sổ bên trái
-      ctx.beginPath();
-      ctx.moveTo(padX + w * 0.22, padY);
-      ctx.lineTo(padX + w * 0.22, padY + h);
-      ctx.stroke();
+        ctx.fillStyle = '#059669';
+        ctx.fillRect(bx + bw * 0.14, by, bw * 0.07, bh);
 
-      // Dấu tích xanh/trắng ở giữa trang sổ
-      ctx.beginPath();
-      ctx.moveTo(padX + w * 0.38, padY + h * 0.52);
-      ctx.lineTo(padX + w * 0.54, padY + h * 0.68);
-      ctx.lineTo(padX + w * 0.80, padY + h * 0.36);
-      ctx.stroke();
+        ctx.fillStyle = '#047857';
+        ctx.font = `800 ${Math.round(size * 0.24)}px Inter, system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('₫', size * 0.54, size * 0.52);
 
-      return canvas.toDataURL('image/png');
+        return canvas.toDataURL('image/png');
+      } catch (e) {
+        return '';
+      }
     }
 
     function initPwaApp() {
-      try {
-        const icon192 = generateAppIconDataUrl(192);
-        const icon512 = generateAppIconDataUrl(512);
-        const fav = document.getElementById('dynamicAppIcon');
-        const apple = document.getElementById('dynamicAppleIcon');
-        if (fav) fav.href = icon192;
-        if (apple) apple.href = icon512;
+      const icon192 = generatePwaAppIconDataUrl(192);
+      const icon512 = generatePwaAppIconDataUrl(512);
+      if (icon192) {
+        const appleIcon = document.getElementById('pwaAppIcon');
+        const favIcon = document.getElementById('pwaFavicon');
+        if (appleIcon) appleIcon.href = icon192;
+        if (favIcon) favIcon.href = icon192;
+      }
 
+      try {
+        const startUrl = window.location.href.split('#')[0];
         const manifestObj = {
           name: 'Sổ Hụi Ngày - Quản Lý & Gạch Nợ QR',
           short_name: 'Sổ Hụi Ngày',
-          description: 'Ứng dụng quản lý dây hụi ngày, gạch nợ tự động QR và chốt sổ.',
-          start_url: window.location.href,
-          scope: window.location.origin + '/',
+          description: 'Ứng dụng quản lý thu góp hằng ngày và tự động gạch nợ chuyển khoản QR',
+          start_url: startUrl,
+          scope: './',
           display: 'standalone',
           orientation: 'portrait',
           background_color: '#f8fafc',
           theme_color: '#059669',
           icons: [
-            { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
-            { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+            ...(icon192 ? [{ src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' }] : []),
+            ...(icon512 ? [{ src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] : [])
           ]
         };
         const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
         const manifestUrl = URL.createObjectURL(blob);
-        const manifestLink = document.getElementById('dynamicManifest');
-        if (manifestLink) manifestLink.href = manifestUrl;
-
-        // Ẩn nút Cài App nếu người dùng đang mở từ App đã cài trên màn hình chính
-        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-        const btnInstall = document.getElementById('btnInstallApp');
-        if (btnInstall && isStandalone) {
-          btnInstall.classList.add('hidden');
-        }
-
-        window.addEventListener('beforeinstallprompt', (e) => {
-          e.preventDefault();
-          deferredInstallPrompt = e;
-          const directBox = document.getElementById('installDirectPromptBox');
-          if (directBox) directBox.classList.remove('hidden');
-        });
-
-        window.addEventListener('appinstalled', () => {
-          deferredInstallPrompt = null;
-          closeModal('installAppModal');
-          if (btnInstall) btnInstall.classList.add('hidden');
-          showToast('🎉 Đã cài đặt App Sổ Hụi Ngày vào màn hình chính!');
-        });
+        const linkEl = document.getElementById('pwaManifestLink');
+        if (linkEl) linkEl.href = manifestUrl;
       } catch (e) {}
+
+      if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+        const swCode = `
+          self.addEventListener('install', (e) => self.skipWaiting());
+          self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+          self.addEventListener('fetch', (e) => {});
+        `;
+        try {
+          const swBlob = new Blob([swCode], { type: 'application/javascript' });
+          const swUrl = URL.createObjectURL(swBlob);
+          navigator.serviceWorker.register(swUrl).catch(() => {});
+        } catch (e) {}
+      }
+
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      const installBtn = document.getElementById('btnInstallApp');
+      if (isStandalone && installBtn) {
+        installBtn.classList.add('hidden');
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        if (installBtn && !isStandalone) installBtn.classList.remove('hidden');
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        if (installBtn) installBtn.classList.add('hidden');
+        showToast('🎉 Đã cài xong! Mở ngăn kéo ứng dụng (vuốt lên) để thấy icon Sổ Hụi Ngày.');
+      });
     }
 
     async function triggerInstallApp() {
       if (deferredInstallPrompt) {
-        try {
-          deferredInstallPrompt.prompt();
-          const choice = await deferredInstallPrompt.userChoice;
-          if (choice && choice.outcome === 'accepted') {
-            deferredInstallPrompt = null;
-            return;
-          }
-        } catch (e) {}
-      }
-      const directBox = document.getElementById('installDirectPromptBox');
-      if (directBox) directBox.classList.toggle('hidden', !deferredInstallPrompt);
-      openModal('installAppModal');
-    }
-
-    async function confirmDirectInstall() {
-      if (!deferredInstallPrompt) return;
-      try {
         deferredInstallPrompt.prompt();
-        await deferredInstallPrompt.userChoice;
-        deferredInstallPrompt = null;
-        closeModal('installAppModal');
-      } catch (e) {}
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          deferredInstallPrompt = null;
+        }
+        return;
+      }
+
+      const ua = navigator.userAgent || '';
+      const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isAndroid = /Android/i.test(ua);
+
+      let guideHtml = '';
+      if (isIOS) {
+        guideHtml = `
+          <div class="space-y-2.5 text-xs text-slate-700 leading-relaxed">
+            <p class="font-extrabold text-emerald-800 text-sm">📱 Cách thêm App vào màn hình iPhone / iPad:</p>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <p><strong>Bước 1:</strong> Mở trang này bằng trình duyệt <strong>Safari</strong>.</p>
+              <p><strong>Bước 2:</strong> Bấm vào biểu tượng <strong>Chia sẻ (Share ⬆️)</strong> ở thanh công cụ phía dưới màn hình.</p>
+              <p><strong>Bước 3:</strong> Kéo xuống chọn <strong>"Thêm vào MH chính" (Add to Home Screen)</strong> → Bấm <strong>Thêm</strong>.</p>
+            </div>
+          </div>`;
+      } else if (isAndroid) {
+        guideHtml = `
+          <div class="space-y-2.5 text-xs text-slate-700 leading-relaxed">
+            <p class="font-extrabold text-emerald-800 text-sm">📱 Cách cài &amp; đưa App ra màn hình chính Android:</p>
+            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5 text-amber-950">
+              <p class="font-extrabold">💡 Nếu máy báo "Đã cài đặt" nhưng chưa thấy ngoài màn hình:</p>
+              <p>Chrome cài app vào <strong>Ngăn kéo ứng dụng (Danh sách tất cả app)</strong>. Bạn chỉ cần <strong>vuốt từ dưới lên</strong> trên màn hình chính → tìm chữ <strong>"Sổ Hụi Ngày"</strong> → nhấn giữ icon và kéo ra màn hình chính!</p>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <p><strong>Hoặc tạo lối tắt trực tiếp ra màn hình chính:</strong></p>
+              <p><strong>Bước 1:</strong> Bấm dấu <strong>3 chấm (⋮)</strong> ở góc trên bên phải trình duyệt <strong>Chrome</strong>.</p>
+              <p><strong>Bước 2:</strong> Chọn <strong>"Thêm vào màn hình chính"</strong> → Nếu hỏi chọn kiểu, bấm <strong>"Tạo lối tắt (Create shortcut)"</strong> để ghim thẳng icon ra màn hình ngoài cùng.</p>
+            </div>
+          </div>`;
+      } else {
+        guideHtml = `
+          <div class="space-y-2.5 text-xs text-slate-700 leading-relaxed">
+            <p class="font-extrabold text-emerald-800 text-sm">💻 Cài đặt App trên Máy tính / Điện thoại:</p>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <p>• <strong>Trên máy tính (Chrome / Edge):</strong> Bấm vào biểu tượng <strong>Cài đặt (⊕)</strong> ở góc phải thanh địa chỉ URL.</p>
+              <p>• <strong>Trên điện thoại Android:</strong> Mở bằng Chrome → bấm dấu <strong>3 chấm (⋮)</strong> → <strong>Thêm vào màn hình chính</strong> (sau đó vuốt lên mở danh sách ứng dụng nếu icon chưa tự ghim ra ngoài).</p>
+              <p>• <strong>Trên iPhone:</strong> Mở bằng Safari → bấm nút <strong>Chia sẻ (⬆️)</strong> → <strong>Thêm vào MH chính</strong>.</p>
+            </div>
+          </div>`;
+      }
+
+      document.getElementById('actionModalTitle').textContent = '📲 Cài App Sổ Hụi Ngày';
+      document.getElementById('actionModalBody').innerHTML = `
+        ${guideHtml}
+        <button onclick="closeModal('actionModal')" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs">Đã hiểu</button>
+      `;
+      openModal('actionModal');
     }
 
     // =========================================================================
@@ -1243,6 +1182,44 @@
       } catch (e) {}
     }
 
+    function getLegLoanTotal(leg) {
+      if (!leg) return 0;
+      const daily = Number(leg.daily_amount) || 0;
+      const totalDays = Number(leg.total_days) || 0;
+      if (daily > 0 && totalDays > 0) return daily * totalDays;
+      const grp = getGroupById(leg.group_id);
+      if (grp) {
+        const gDaily = Number(grp.daily_amount) || daily;
+        const gDays = Number(grp.total_days) || totalDays;
+        if (gDaily > 0 && gDays > 0) return gDaily * gDays;
+      }
+      return Number(leg.chau_amount) || 0;
+    }
+
+    function getLegPaidTotal(leg) {
+      if (!leg) return 0;
+      const legPays = db.payments.filter(p => Number(p.leg_id) === Number(leg.id));
+      const sumFromPays = legPays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const sumFromDays = (Number(leg.paid_days) || 0) * (Number(leg.daily_amount) || 0);
+      return Math.max(sumFromPays, sumFromDays);
+    }
+
+    function getCustomerDebtSummary(customerId) {
+      const custLegs = db.legs.filter(l => Number(l.customer_id) === Number(customerId));
+      let totalLoan = 0;
+      let totalPaid = 0;
+      let activeCount = 0;
+      custLegs.forEach(l => {
+        const loan = getLegLoanTotal(l);
+        const paid = getLegPaidTotal(l);
+        totalLoan += loan;
+        totalPaid += paid;
+        if (l.status !== 'completed' && Math.max(0, loan - paid) > 0) activeCount++;
+      });
+      const remainingDebt = Math.max(0, totalLoan - totalPaid);
+      return { totalLoan, totalPaid, remainingDebt, activeCount, totalCount: custLegs.length };
+    }
+
     function getLegChauOutAmount(leg) {
       if (!leg) return 0;
       const key = String(leg.id);
@@ -1252,10 +1229,7 @@
       if (leg.chau_amount !== undefined && leg.chau_amount !== null && Number(leg.chau_amount) > 0) {
         return Number(leg.chau_amount);
       }
-      const grp = getGroupById(leg.group_id);
-      const daily = Number(leg.daily_amount || grp?.daily_amount || 0);
-      const totalDays = Number(leg.total_days || grp?.total_days || 0);
-      return daily * totalDays;
+      return getLegLoanTotal(leg);
     }
 
     function setLegChauOutAmount(legId, amount) {
@@ -1268,26 +1242,24 @@
       saveChauOverrides();
     }
 
-    function normalizeBankCode(code) {
-      const c = String(code || '').toUpperCase().replace(/\s+/g, '').trim();
-      if (c === 'ICB' || c === 'CTG' || c.includes('VIETIN') || c.includes('VIETTIN')) return 'ICB';
-      if (c.includes('VIETCOM') || c === 'VCB') return 'VCB';
-      if (c.includes('SACOM') || c === 'STB') return 'STB';
-      if (c.includes('OCB')) return 'OCB';
-      if (c === 'MB' || c.includes('MBBANK')) return 'MB';
-      return c;
+    function normalizeBankKey(code) {
+      const s = String(code || '').toUpperCase().replace(/\s+/g, '').trim();
+      if (!s) return '';
+      if (s === 'ICB' || s === 'CTG' || s.includes('VIETIN') || s.includes('IPAY')) return 'ICB';
+      if (s === 'VCB' || s.includes('VIETCOM')) return 'VCB';
+      if (s === 'STB' || s.includes('SACOM')) return 'STB';
+      if (s === 'OCB') return 'OCB';
+      if (s === 'MB' || s.includes('MBBANK')) return 'MB';
+      return s;
     }
 
     function isTxVisibleToCurrentUser(tx) {
       if (currentRole === 'admin') return true;
       const myMgr = getManagerById(currentRole);
       if (!myMgr) return false;
-
-      // Lọc trực tiếp theo Ngân hàng của Quản lý (không khóa cứng số tài khoản tránh bị ẩn khi MB che số hoặc nhập lệch số TK)
-      const myBank = normalizeBankCode(myMgr.bank_code);
-      const txBank = normalizeBankCode(tx.bank_code);
-      if (myBank && txBank) return myBank === txBank;
-
+      const myBankKey = normalizeBankKey(myMgr.bank_code);
+      const txBankKey = normalizeBankKey(tx.bank_code);
+      if (myBankKey && txBankKey) return myBankKey === txBankKey;
       if (tx.manager_id && Number(tx.manager_id) === Number(currentRole)) return true;
       return false;
     }
@@ -1569,7 +1541,6 @@
           }
         }
 
-        // Dự phòng: Nếu nhánh login chưa trả về chuẩn, tự kéo danh sách managers từ máy chủ để đối chiếu
         if (db.managers.length === 0) {
           try {
             const allRes = await callApi({ action: 'get_all' }, true, 'Đang tải danh sách tài khoản...');
@@ -1625,7 +1596,6 @@
     function handleLogout() {
       currentUser = null;
       currentRole = 'admin';
-      dailyManagerFilter = 'all';
       saveSession();
       if (pollTimer) clearInterval(pollTimer);
       document.getElementById('loginPassword').value = '';
@@ -1905,7 +1875,7 @@
     }
 
     // =========================================================================
-    // 4. BUSINESS LOGIC & DATA SELECTORS
+    // 4. BUSINESS LOGIC & DATA SELECTORS (BỎ DÂY HỤI & BỎ SỐ KỲ)
     // =========================================================================
     function getManagerById(id) {
       return db.managers.find(m => Number(m.id) === Number(id));
@@ -1935,7 +1905,10 @@
     function isLegActiveOnDate(leg, dateStr) {
       const start = normDate(leg.start_date);
       if (start && start > dateStr) return false;
-      if (leg.status !== 'completed') return true;
+      const loan = getLegLoanTotal(leg);
+      const paid = getLegPaidTotal(leg);
+      const hasDebtLeft = loan > 0 ? paid < loan : leg.status !== 'completed';
+      if (leg.status !== 'completed' && hasDebtLeft) return true;
       return Boolean(getLegPaymentOnDate(leg.id, dateStr) || isLegChauOnDate(leg, dateStr));
     }
 
@@ -1945,53 +1918,22 @@
       legs.forEach(l => {
         const start = normDate(l.start_date);
         if (!start || start > refDate) return;
-        const bal = getLegBalanceInfo(l);
-        if (bal.remainingDebt <= 0) return;
+        const loan = getLegLoanTotal(l);
         const daily = Number(l.daily_amount) || 0;
-        const expectedPaid = daily > 0 ? (diffDaysISO(start, refDate) + 1) * daily : 0;
-        const shortfall = Math.max(0, expectedPaid - bal.totalPaid);
-        const missed = daily > 0 ? Math.floor(shortfall / daily) : 0;
+        const paid = getLegPaidTotal(l);
+        if (loan > 0 && paid >= loan) return;
+        const elapsedDays = diffDaysISO(start, refDate) + 1;
+        const expectedByNow = loan > 0 ? Math.min(loan, elapsedDays * daily) : elapsedDays * daily;
+        const missedAmt = Math.max(0, expectedByNow - paid);
+        const missed = daily > 0 ? Math.floor(missedAmt / daily) : 0;
         if (missed > maxMissed) maxMissed = missed;
       });
       return maxMissed;
     }
 
-    function getLegBalanceInfo(leg) {
-      const grp = getGroupById(leg.group_id);
-      const daily = Number(leg.daily_amount || grp?.daily_amount || 0);
-      const totalDays = Number(leg.total_days || grp?.total_days || 0);
-      const totalLoan = daily * totalDays;
-
-      const legPays = db.payments.filter(p => Number(p.leg_id) === Number(leg.id));
-      const recordedPaySum = legPays.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-      const daysPaidSum = (Number(leg.paid_days) || 0) * daily;
-      const totalPaid = Math.min(totalLoan, Math.max(recordedPaySum, daysPaidSum));
-      const remainingDebt = Math.max(0, totalLoan - totalPaid);
-
-      return { daily, totalLoan, totalPaid, remainingDebt };
-    }
-
-    function getCustomerTotalDebtInfo(customerId) {
-      const cust = getCustomerById(customerId);
-      const wallet = Number(cust?.wallet_balance) || 0;
-      const legs = db.legs.filter(l => Number(l.customer_id) === Number(customerId));
-      let totalLoan = 0;
-      let totalPaid = 0;
-      let remainingDebt = 0;
-      legs.forEach(l => {
-        const b = getLegBalanceInfo(l);
-        totalLoan += b.totalLoan;
-        totalPaid += b.totalPaid;
-        remainingDebt += b.remainingDebt;
-      });
-      // Nếu khách có số dư ví đóng trước chưa phân bổ vào ngày thu, tự động trừ vào công nợ thực tế
-      const effectivePaid = Math.min(totalLoan, totalPaid + wallet);
-      const netRemainingDebt = Math.max(0, totalLoan - effectivePaid);
-      return { totalLoan, totalPaid: effectivePaid, remainingDebt: netRemainingDebt, wallet };
-    }
-
     function getCustomerDailySummary(customer, dateStr) {
       const legs = db.legs.filter(l => Number(l.customer_id) === Number(customer.id) && isLegActiveOnDate(l, dateStr));
+      const debtInfo = getCustomerDebtSummary(customer.id);
       let totalDue = 0;
       let collected = 0;
       let chauCount = 0;
@@ -2001,16 +1943,18 @@
       legs.forEach(leg => {
         const isChau = isLegChauOnDate(leg, dateStr);
         const pay = getLegPaymentOnDate(leg.id, dateStr);
-        const bal = getLegBalanceInfo(leg);
         if (isChau) {
           chauCount++;
           chauOutAmount += getLegChauOutAmount(leg);
         } else {
-          const amt = bal.remainingDebt > 0 ? Math.min(Number(leg.daily_amount) || 0, bal.remainingDebt) : 0;
+          const loan = getLegLoanTotal(leg);
+          const paidBefore = getLegPaidTotal(leg) - (pay ? (Number(pay.amount) || 0) : 0);
+          const maxDue = loan > 0 ? Math.max(0, loan - Math.max(0, paidBefore)) : (Number(leg.daily_amount) || 0);
+          const amt = Math.min(Number(leg.daily_amount) || 0, maxDue > 0 ? maxDue : (Number(leg.daily_amount) || 0));
           totalDue += amt;
           if (pay) {
             collected += Number(pay.amount) || amt;
-          } else if (amt > 0) {
+          } else {
             unpaidLegs.push(leg);
           }
         }
@@ -2018,10 +1962,8 @@
 
       const remaining = Math.max(0, totalDue - collected);
       const missedDays = getCustomerMissedDays(customer.id, dateStr);
-      const debtInfo = getCustomerTotalDebtInfo(customer.id);
       let status = 'unpaid';
       if (legs.length > 0 && chauCount === legs.length) status = 'chau';
-      else if (debtInfo.totalLoan > 0 && debtInfo.remainingDebt === 0) status = 'paid';
       else if (totalDue > 0 && remaining === 0) status = 'paid';
       else if (collected > 0 && remaining > 0) status = 'partial';
 
@@ -2058,7 +2000,6 @@
     }
 
     function switchTab(tab) {
-      if (tab === 'groups') tab = 'customers';
       if (tab === 'managers' && currentUser && currentUser.role !== 'admin') {
         tab = 'daily';
       }
@@ -2068,8 +2009,8 @@
 
       tabs.forEach(t => {
         const cap = map[t];
-        const viewEl = document.getElementById('view' + cap);
-        if (viewEl) viewEl.classList.toggle('hidden', t !== tab);
+        const vEl = document.getElementById('view' + cap);
+        if (vEl) vEl.classList.toggle('hidden', t !== tab);
         const mBtn = document.getElementById('mNav' + cap);
         if (mBtn) {
           const isHiddenMgr = (t === 'managers' && currentUser && currentUser.role !== 'admin');
@@ -2137,7 +2078,7 @@
     }
 
     // =========================================================================
-    // 6. TAB 1: THU HÀNG NGÀY
+    // 6. TAB 1: THU HÀNG NGÀY (KHÔNG SỐ KỲ - ĐÓNG NHIÊU TRỪ NỢ BẤY NHIÊU)
     // =========================================================================
     function setDailyFilter(f) {
       dailyFilter = f;
@@ -2151,30 +2092,27 @@
 
     function renderDaily() {
       const isAdmin = currentRole === 'admin';
-      const mgrWrap = document.getElementById('dailyManagerFilterWrap');
-      const mgrSel = document.getElementById('dailyManagerFilter');
-
-      if (mgrWrap && mgrSel) {
+      const mgrFilterWrap = document.getElementById('dailyManagerFilterWrap');
+      const mgrFilterSel = document.getElementById('dailyManagerFilter');
+      if (mgrFilterWrap && mgrFilterSel) {
+        mgrFilterWrap.classList.toggle('hidden', !isAdmin);
         if (isAdmin) {
-          mgrWrap.classList.remove('hidden');
           const validIds = new Set(db.managers.map(m => String(m.id)));
           if (dailyManagerFilter !== 'all' && !validIds.has(String(dailyManagerFilter))) {
             dailyManagerFilter = 'all';
           }
-          mgrSel.innerHTML = `<option value="all">👤 Tất cả Quản lý (${db.managers.length})</option>` +
+          mgrFilterSel.innerHTML = `<option value="all">Tất cả Quản lý (${db.managers.length})</option>` +
             db.managers.map(m => {
               const pfx = getManagerCodePrefix(m.id);
-              return `<option value="${m.id}">${esc(m.name)}${pfx ? ` [${esc(pfx)}..]` : ''} (${esc(m.bank_code)})</option>`;
+              return `<option value="${m.id}">QL: ${esc(m.name)}${pfx ? ` [${esc(pfx)}]` : ''}</option>`;
             }).join('');
-          mgrSel.value = dailyManagerFilter;
-        } else {
-          mgrWrap.classList.add('hidden');
+          mgrFilterSel.value = dailyManagerFilter;
         }
       }
 
       let visibleCustomers = getVisibleCustomers();
       if (isAdmin && dailyManagerFilter !== 'all') {
-        visibleCustomers = visibleCustomers.filter(c => Number(c.manager_id) === Number(dailyManagerFilter));
+        visibleCustomers = visibleCustomers.filter(c => String(c.manager_id) === String(dailyManagerFilter));
       }
       const q = (document.getElementById('dailySearch').value || '').trim().toLowerCase();
 
@@ -2206,18 +2144,14 @@
       const collected = collectedCash + collectedBankWallet;
       const remaining = Math.max(0, totalDue - collected);
       const pct = totalDue > 0 ? Math.round((collected / totalDue) * 100) : 0;
-      const selectedMgrObj = (isAdmin && dailyManagerFilter !== 'all') ? getManagerById(dailyManagerFilter) : null;
 
       document.getElementById('statTotalDue').textContent = formatVND(totalDue);
-      document.getElementById('statDateSub').textContent = selectedMgrObj
-        ? `Ngày ${formatDateVN(selectedDate)} • QL: ${selectedMgrObj.name}`
-        : `Ngày ${formatDateVN(selectedDate)}`;
+      document.getElementById('statDateSub').textContent = `Ngày ${formatDateVN(selectedDate)}`;
       document.getElementById('statCollected').textContent = formatVND(collected);
       document.getElementById('statCollectedSplit').textContent = `TM: ${formatVND(collectedCash)} • CK/Ví: ${formatVND(collectedBankWallet)}`;
       document.getElementById('statRemaining').textContent = formatVND(remaining);
       document.getElementById('statPercentText').textContent = `Tiến độ: ${pct}%`;
-      document.getElementById('statChauOut').textContent = formatVND(totalChauOut);
-      document.getElementById('statChauCount').textContent = `${totalChau} chân • Miễn đóng ngày lấy`;
+      document.getElementById('statChauCount').textContent = `${totalChau} khoản`;
 
       const pills = [
         { k: 'all', id: 'dfAll', label: `Tất cả (${counts.all})` },
@@ -2225,7 +2159,7 @@
         { k: 'paid', id: 'dfPaid', label: `Đã đóng (${counts.paid})` },
         { k: 'partial', id: 'dfPartial', label: `1 phần (${counts.partial})` },
         { k: 'chau', id: 'dfChau', label: `Chầu (${counts.chau})` },
-        { k: 'bad_debt', id: 'dfBadDebt', label: `Nợ xấu (${counts.bad_debt})` }
+        { k: 'bad_debt', id: 'dfBadDebt', label: `Trễ hạn (${counts.bad_debt})` }
       ];
       pills.forEach(p => {
         const btn = document.getElementById(p.id);
@@ -2249,7 +2183,6 @@
         }
         return true;
       }).sort((a, b) => {
-        // Cố định vị trí theo Mã KH (A-Z, số tự nhiên: D01 -> D02 -> D10 -> KH01...), không nhảy vị trí khi thu tiền
         const cmp = compareCustomerCode(a.customer.code, b.customer.code);
         if (cmp !== 0) return cmp;
         return Number(a.customer.id) - Number(b.customer.id);
@@ -2260,7 +2193,7 @@
         listEl.innerHTML = `
           <div class="md:col-span-2 bg-white rounded-2xl p-8 text-center border border-slate-200 space-y-2">
             <p class="text-sm font-bold text-slate-700">Không có khoản thu nào phù hợp cho ngày ${formatDateVN(selectedDate)}</p>
-            <p class="text-xs text-slate-500">Thử đổi bộ lọc trạng thái, chọn Quản lý khác hoặc thêm Khách hàng mới kèm số tiền lấy.</p>
+            <p class="text-xs text-slate-500">Thử đổi bộ lọc trạng thái hoặc thêm khách hàng mới ở tab Khách hàng.</p>
           </div>`;
         return;
       }
@@ -2272,25 +2205,26 @@
         const debt = s.debtInfo;
 
         let statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">Chưa đóng</span>`;
-        if (debt.totalLoan > 0 && debt.remainingDebt === 0) statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold">🎉 Đã trả hết</span>`;
-        else if (s.status === 'paid') statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold">✓ Đã đóng hôm nay</span>`;
+        if (s.status === 'paid') statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold">✓ Đã đóng đủ</span>`;
         else if (s.status === 'partial') statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-bold">Thu 1 phần</span>`;
-        else if (s.status === 'chau') statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-purple-100 text-purple-800 text-[11px] font-bold">🎉 LẤY THÊM (-${formatVND(s.chauOutAmount)})</span>`;
+        else if (s.status === 'chau') statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-purple-100 text-purple-800 text-[11px] font-bold">🎉 CHẦU</span>`;
 
         const legsHtml = s.legs.map((leg, idx) => {
           const isChau = isLegChauOnDate(leg, selectedDate);
           const pay = getLegPaymentOnDate(leg.id, selectedDate);
-          const bal = getLegBalanceInfo(leg);
           const methodTxt = pay ? (pay.method === 'bank' ? 'CK' : pay.method === 'wallet' ? 'Ví' : 'TM') : '';
-          const label = s.legs.length > 1 ? `Khoản #${idx + 1} (Lấy ${formatVND(bal.totalLoan)})` : `Lấy ${formatVND(bal.totalLoan)}`;
+          const loan = getLegLoanTotal(leg);
+          const paid = getLegPaidTotal(leg);
+          const remDebt = Math.max(0, loan - paid);
+          const label = s.legs.length > 1 ? `Khoản #${idx + 1} (${formatVND(loan)})` : `Lấy ${formatVND(loan)}`;
           return `
             <div class="flex items-center justify-between text-xs py-1 border-b border-slate-100 last:border-0 gap-2">
               <span class="text-slate-700 font-medium truncate">
-                ${esc(label)}
-                <span class="text-[11px] text-slate-400">• Còn nợ ${formatVND(bal.remainingDebt)}</span>
+                ${label}
+                <span class="text-[11px] text-slate-400">• Còn nợ: <strong class="text-slate-600">${formatVND(remDebt)}</strong></span>
               </span>
               <span class="shrink-0 font-bold ${isChau ? 'text-purple-700' : pay ? 'text-emerald-700' : 'text-slate-800'}">
-                ${isChau ? `MIỄN (-${formatVND(getLegChauOutAmount(leg))})` : pay ? `✓ ${formatVND(pay.amount)} (${methodTxt})` : `${formatVND(leg.daily_amount)}/ngày`}
+                ${isChau ? `🎉 CHẦU (Miễn đóng)` : pay ? `✓ ${formatVND(pay.amount)} (${methodTxt})` : `${formatVND(leg.daily_amount)}/ngày`}
               </span>
             </div>`;
         }).join('');
@@ -2312,23 +2246,23 @@
                 <div class="text-right shrink-0 space-y-1">
                   ${statusBadge}
                   <p class="text-sm font-extrabold ${s.status === 'chau' ? 'text-purple-700' : s.remaining > 0 ? 'text-slate-900' : 'text-emerald-700'}">
-                    ${s.status === 'chau' ? `-${formatVND(s.chauOutAmount)}` : s.remaining > 0 ? formatVND(s.remaining) : formatVND(s.collected)}
+                    ${s.status === 'chau' ? '0đ' : s.remaining > 0 ? formatVND(s.remaining) : formatVND(s.collected)}
                   </p>
                 </div>
               </div>
 
-              <!-- Tóm tắt Tổng lấy - Đã trả - Còn nợ -->
+              <!-- Tóm tắt Tổng lấy / Đã trả / Còn nợ lại -->
               <div class="grid grid-cols-3 gap-1.5 bg-slate-50 rounded-xl p-2 border border-slate-200/80 text-center">
                 <div>
-                  <p class="text-[10px] font-bold text-slate-400 uppercase">Tổng lấy</p>
+                  <p class="text-[10px] font-semibold text-slate-400 uppercase">Tổng lấy</p>
                   <p class="text-xs font-extrabold text-slate-800 mt-0.5">${formatVND(debt.totalLoan)}</p>
                 </div>
                 <div class="border-x border-slate-200">
-                  <p class="text-[10px] font-bold text-emerald-600 uppercase">Đã trả</p>
+                  <p class="text-[10px] font-semibold text-emerald-600 uppercase">Đã trả</p>
                   <p class="text-xs font-extrabold text-emerald-700 mt-0.5">${formatVND(debt.totalPaid)}</p>
                 </div>
                 <div>
-                  <p class="text-[10px] font-bold text-rose-600 uppercase">Còn nợ</p>
+                  <p class="text-[10px] font-semibold text-rose-600 uppercase">Còn nợ lại</p>
                   <p class="text-xs font-extrabold text-rose-700 mt-0.5">${formatVND(debt.remainingDebt)}</p>
                 </div>
               </div>
@@ -2352,7 +2286,7 @@
                 Thẻ QR
               </button>
               <button onclick="openChauModal(${c.id})" class="py-2 px-2.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-xs font-bold transition active:scale-95">
-                Miễn ngày
+                Chầu
               </button>
               <button onclick="copyReminder(${c.id})" title="Copy tin nhắn nhắc nợ Zalo" class="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition active:scale-95">
                 📋 Nhắc nợ
@@ -2369,11 +2303,7 @@
       const c = getCustomerById(customerId);
       if (!c) return { legsToPay: [], surplus: 0, totalMatched: 0 };
       const s = getCustomerDailySummary(c, selectedDate);
-      const sortedUnpaid = [...s.unpaidLegs].sort((a, b) => {
-        const remA = (Number(a.total_days) || 0) - (Number(a.paid_days) || 0);
-        const remB = (Number(b.total_days) || 0) - (Number(b.paid_days) || 0);
-        return remA - remB || Number(a.id) - Number(b.id);
-      });
+      const sortedUnpaid = [...s.unpaidLegs].sort((a, b) => Number(a.id) - Number(b.id));
 
       let left = Math.max(0, Math.floor(Number(inputAmount) || 0));
       const legsToPay = [];
@@ -2396,21 +2326,18 @@
       if (!inp || !box) return;
       const amt = Math.max(0, Number(inp.value) || 0);
       if (amt <= 0) {
-        box.innerHTML = `<span class="text-slate-500">Nhập số tiền khách đưa để xem gợi ý tự động gạch nợ hoặc nạp ví đóng trước.</span>`;
+        box.innerHTML = `<span class="text-slate-500">Nhập số tiền khách đưa để tự động trừ nợ hôm nay hoặc nạp ví đóng trước.</span>`;
         return;
       }
       const plan = getSmartCashPlan(customerId, amt);
       const parts = [];
       if (plan.legsToPay.length > 0) {
-        const names = plan.legsToPay.map(l => {
-          const bal = getLegBalanceInfo(l);
-          return `Khoản lấy ${formatVND(bal.totalLoan)} (${formatVND(l.daily_amount)}/ngày)`;
-        }).join(', ');
-        parts.push(`<p class="text-emerald-800 font-bold">✓ Tự động trừ góp ngày: ${names}</p>`);
+        const names = plan.legsToPay.map((l, idx) => `Khoản #${idx + 1} (${formatVND(l.daily_amount)})`).join(', ');
+        parts.push(`<p class="text-emerald-800 font-bold">✓ Trừ nợ hôm nay: ${names}</p>`);
       }
       if (plan.surplus > 0) {
-        const prefix = plan.legsToPay.length > 0 ? 'Tiền đóng dư →' : 'Đóng thêm / Trừ nợ';
-        parts.push(`<p class="text-teal-700 font-bold">💰 ${prefix} <strong>${formatVND(plan.surplus)}</strong> (trừ thẳng vào tổng nợ)</p>`);
+        const prefix = plan.legsToPay.length > 0 ? 'Tiền dư →' : 'Đóng trước / Nạp';
+        parts.push(`<p class="text-teal-700 font-bold">💰 ${prefix} <strong>${formatVND(plan.surplus)}</strong> vào Ví đóng trước</p>`);
       }
       box.innerHTML = parts.join('');
     }
@@ -2435,7 +2362,7 @@
 
       try {
         closeModal('actionModal');
-        setLoading(true, 'Đang thu tiền & gạch nợ thông minh...');
+        setLoading(true, 'Đang thu tiền & trừ nợ...');
         for (const leg of plan.legsToPay) {
           await callApi({
             action: 'pay_manual',
@@ -2445,7 +2372,7 @@
             pay_date: selectedDate,
             amount: Number(leg.daily_amount),
             method: 'cash',
-            note: `Thu tiền mặt nhanh (${formatVND(amt)})`
+            note: `Thu tiền mặt (${formatVND(amt)})`
           }, false);
         }
         if (plan.surplus > 0) {
@@ -2458,12 +2385,12 @@
         setLoading(false);
         await syncAllData(false);
         const msg = plan.legsToPay.length > 0
-          ? `Đã gạch ${plan.legsToPay.length} chân (${formatVND(plan.totalMatched)})${plan.surplus > 0 ? ` + Nạp ví ${formatVND(plan.surplus)}` : ''}!`
+          ? `Đã trừ ${formatVND(plan.totalMatched)}${plan.surplus > 0 ? ` + Nạp ví ${formatVND(plan.surplus)}` : ''}!`
           : `Đã nạp ${formatVND(plan.surplus)} vào Ví đóng trước!`;
         showToast(msg);
       } catch (err) {
         setLoading(false);
-        showToast('Lỗi thu tiền thông minh: ' + err.message, 'error');
+        showToast('Lỗi thu tiền: ' + err.message, 'error');
       }
     }
 
@@ -2474,14 +2401,14 @@
       const isWallet = method === 'wallet';
       if (isWallet && s.unpaidLegs.length === 0) return;
 
-      document.getElementById('actionModalTitle').textContent = isWallet ? `Dùng Ví Đóng Trước - ${c.name}` : `Thu Tiền Mặt - ${c.name}`;
+      document.getElementById('actionModalTitle').textContent = isWallet ? `Dùng Ví Trừ Nợ - ${c.name}` : `Thu Tiền Mặt - ${c.name}`;
 
       const defaultCashVal = s.remaining > 0 ? s.remaining : '';
       const quickAmounts = [...new Set([s.remaining, 200000, 500000, 1000000].filter(v => v > 0))].slice(0, 4);
       const smartCashHtml = !isWallet ? `
         <div class="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-extrabold text-emerald-900">⚡ ${s.unpaidLegs.length > 0 ? 'Nhập số tiền khách đưa (Tự chia thông minh)' : 'Thu đóng trước (Cộng vào Ví đóng trước)'}</span>
+            <span class="text-xs font-extrabold text-emerald-900">⚡ ${s.unpaidLegs.length > 0 ? 'Nhập số tiền khách đưa (Đóng nhiêu trừ bấy nhiêu)' : 'Thu đóng trước (Cộng vào Ví đóng trước)'}</span>
           </div>
           <div class="flex gap-2">
             <input id="smartCashAmount" type="number" min="1000" step="1000" value="${defaultCashVal}" oninput="updateSmartCashPreview(${c.id})" placeholder="Nhập số tiền..." class="flex-1 px-3 py-2.5 rounded-xl bg-white border border-emerald-300 text-sm font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
@@ -2502,27 +2429,29 @@
 
       const perLegHtml = s.unpaidLegs.length > 0 ? `
         <div class="space-y-1.5">
-          <p class="font-bold text-slate-800 pt-1">Hoặc gạch đúng mức góp ngày của từng khoản:</p>
+          <p class="font-bold text-slate-800 pt-1">Hoặc trừ riêng từng khoản lấy:</p>
           ${s.unpaidLegs.map((leg, idx) => {
-            const bal = getLegBalanceInfo(leg);
+            const loan = getLegLoanTotal(leg);
+            const paid = getLegPaidTotal(leg);
+            const remDebt = Math.max(0, loan - paid);
             const canWallet = !isWallet || (Number(c.wallet_balance) || 0) >= (Number(leg.daily_amount) || 0);
             return `
               <div class="p-2.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2 bg-white">
                 <div class="min-w-0">
-                  <p class="font-bold text-slate-900 truncate">Khoản #${idx + 1} • Lấy ${formatVND(bal.totalLoan)}</p>
-                  <p class="text-[11px] text-slate-500">Đóng ngày: ${formatVND(leg.daily_amount)} • Còn nợ: ${formatVND(bal.remainingDebt)}</p>
+                  <p class="font-bold text-slate-900 truncate">Khoản #${idx + 1} (Lấy ${formatVND(loan)})</p>
+                  <p class="text-[11px] text-slate-500">Góp ${formatVND(leg.daily_amount)}/ngày • Còn nợ ${formatVND(remDebt)}</p>
                 </div>
                 <button ${canWallet ? '' : 'disabled'} onclick="executePayLeg(${c.id}, ${leg.id}, ${leg.daily_amount}, '${method}')" class="px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 ${canWallet ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
-                  ${canWallet ? 'Trừ ngày này' : 'Ví không đủ'}
+                  ${canWallet ? 'Trừ hôm nay' : 'Ví không đủ'}
                 </button>
               </div>`;
           }).join('')}
         </div>
-      ` : `<p class="p-2.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">Hôm nay khách đã đóng đủ mức ngày. Bạn vẫn có thể nhập số tiền khách đóng thêm để trừ tiếp vào tổng nợ.</p>`;
+      ` : `<p class="p-2.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">Hôm nay khách đã đóng đủ (hoặc đang Chầu). Bạn vẫn có thể thu tiền mặt đóng trước để cộng vào Ví.</p>`;
 
       document.getElementById('actionModalBody').innerHTML = `
         <div class="text-xs text-slate-600 space-y-3 max-h-[72vh] overflow-y-auto pr-0.5">
-          <p>Ngày thu: <strong>${formatDateVN(selectedDate)}</strong> • Mã KH: <strong>${esc(c.code)}</strong> • Còn thiếu: <strong class="text-slate-900">${formatVND(s.remaining)}</strong></p>
+          <p>Ngày thu: <strong>${formatDateVN(selectedDate)}</strong> • Mã KH: <strong>${esc(c.code)}</strong> • Tổng còn nợ: <strong class="text-rose-700">${formatVND(s.debtInfo.remainingDebt)}</strong></p>
           ${isWallet ? `<p class="p-2.5 rounded-xl bg-teal-50 text-teal-800 border border-teal-200 font-bold">Số dư ví hiện tại: ${formatVND(c.wallet_balance)}</p>` : ''}
           ${smartCashHtml}
           ${perLegHtml}
@@ -2546,11 +2475,11 @@
           amount: Number(amount),
           method,
           note: method === 'wallet' ? 'Trừ ví đóng trước' : 'Thu tiền mặt'
-        }, true, 'Đang gạch nợ...');
+        }, true, 'Đang trừ nợ...');
         await syncAllData(false);
-        showToast(`Đã gạch nợ ${formatVND(amount)} (${method === 'wallet' ? 'Ví' : 'Tiền mặt'})!`);
+        showToast(`Đã trừ nợ ${formatVND(amount)} (${method === 'wallet' ? 'Ví' : 'Tiền mặt'})!`);
       } catch (err) {
-        showToast('Lỗi gạch nợ: ' + err.message, 'error');
+        showToast('Lỗi trừ nợ: ' + err.message, 'error');
       }
     }
 
@@ -2558,29 +2487,22 @@
       const c = getCustomerById(customerId);
       if (!c) return;
       const s = getCustomerDailySummary(c, selectedDate);
-      document.getElementById('actionModalTitle').textContent = `Miễn Đóng Ngày / Xuất Tiền - ${c.name}`;
+      document.getElementById('actionModalTitle').textContent = `Đánh Dấu Chầu - ${c.name}`;
       document.getElementById('actionModalBody').innerHTML = `
-        <p class="text-xs text-slate-600">Ngày <strong>${formatDateVN(selectedDate)}</strong>: Đánh dấu miễn thu (0đ) trong ngày này cho khách.</p>
-        <div class="space-y-2.5">
+        <p class="text-xs text-slate-600">Ngày <strong>${formatDateVN(selectedDate)}</strong>: Khách lấy Chầu sẽ được miễn đóng (0đ) trong ngày này.</p>
+        <div class="space-y-2">
           ${s.legs.map((leg, idx) => {
-            const bal = getLegBalanceInfo(leg);
             const isChau = isLegChauOnDate(leg, selectedDate);
-            const chauVal = getLegChauOutAmount(leg);
+            const loan = getLegLoanTotal(leg);
             return `
-              <div class="p-3 rounded-xl border ${isChau ? 'border-purple-300 bg-purple-50/50' : 'border-slate-200'} space-y-2 text-xs">
-                <div class="flex items-center justify-between gap-2">
-                  <div>
-                    <p class="font-bold text-slate-900">Khoản #${idx + 1} • Lấy ${formatVND(bal.totalLoan)}</p>
-                    <p class="text-[11px] text-slate-500">Góp ${formatVND(leg.daily_amount)}/ngày • Còn nợ ${formatVND(bal.remainingDebt)}</p>
-                  </div>
-                  <button onclick="executeMarkChau(${leg.id}, ${isChau ? 'null' : `'${selectedDate}'`})" class="px-3 py-1.5 rounded-lg font-bold shrink-0 ${isChau ? 'bg-slate-200 text-slate-700' : 'bg-purple-600 hover:bg-purple-700 text-white'}">
-                    ${isChau ? 'Hủy miễn' : 'Miễn hôm nay'}
-                  </button>
+              <div class="p-3 rounded-xl border ${isChau ? 'border-purple-300 bg-purple-50/50' : 'border-slate-200'} flex items-center justify-between gap-2 text-xs">
+                <div>
+                  <p class="font-bold text-slate-900">Khoản #${idx + 1} • Tổng lấy ${formatVND(loan)}</p>
+                  <p class="text-[11px] text-slate-500">Góp ${formatVND(leg.daily_amount)}/ngày</p>
                 </div>
-                <div class="flex items-center gap-2 pt-1 border-t border-slate-100">
-                  <label class="text-[11px] font-bold text-purple-800 shrink-0">Tiền giao thêm (nếu có):</label>
-                  <input id="chauOutInput_${leg.id}" type="number" min="0" step="1000" value="${chauVal}" class="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-purple-200 text-xs font-extrabold text-purple-900" />
-                </div>
+                <button onclick="executeMarkChau(${leg.id}, ${isChau ? 'null' : `'${selectedDate}'`})" class="px-3.5 py-2 rounded-lg font-bold shrink-0 ${isChau ? 'bg-slate-200 text-slate-700' : 'bg-purple-600 hover:bg-purple-700 text-white'}">
+                  ${isChau ? 'Bỏ Chầu' : 'Đặt là Chầu'}
+                </button>
               </div>`;
           }).join('')}
         </div>
@@ -2590,18 +2512,11 @@
     }
 
     async function executeMarkChau(legId, payDate) {
-      const inp = document.getElementById(`chauOutInput_${legId}`);
-      const chauAmount = inp ? Number(inp.value || 0) : 0;
-      if (payDate) {
-        setLegChauOutAmount(legId, chauAmount);
-      } else {
-        removeLegChauOutAmount(legId);
-      }
       try {
         closeModal('actionModal');
-        await callApi({ action: 'mark_chau', leg_id: Number(legId), pay_date: payDate, chau_amount: chauAmount }, true, 'Đang cập nhật Chầu...');
+        await callApi({ action: 'mark_chau', leg_id: Number(legId), pay_date: payDate }, true, 'Đang cập nhật Chầu...');
         await syncAllData(false);
-        showToast(payDate ? `Đã đánh dấu CHẦU (-${formatVND(chauAmount)}) ngày ${formatDateVN(payDate)}` : 'Đã hủy trạng thái Chầu');
+        showToast(payDate ? `Đã đặt CHẦU (miễn đóng ngày ${formatDateVN(payDate)})` : 'Đã hủy trạng thái Chầu');
       } catch (err) {
         showToast('Lỗi cập nhật Chầu: ' + err.message, 'error');
       }
@@ -2614,23 +2529,25 @@
       const mgr = getManagerById(c.manager_id);
       const debt = s.debtInfo;
       const lines = [
-        `Chào ${c.name}, thông báo góp ngày ${formatDateVN(selectedDate)}:`,
+        `Chào ${c.name}, thông báo đóng tiền ngày ${formatDateVN(selectedDate)}:`,
         ...s.legs.map((l, idx) => {
-          const bal = getLegBalanceInfo(l);
-          const legLabel = `Khoản lấy ${formatVND(bal.totalLoan)} (Còn nợ ${formatVND(bal.remainingDebt)})`;
+          const loan = getLegLoanTotal(l);
+          const remDebt = Math.max(0, loan - getLegPaidTotal(l));
+          const label = `Khoản lấy ${formatVND(loan)} (Còn nợ ${formatVND(remDebt)})`;
           const isChau = isLegChauOnDate(l, selectedDate);
           if (isChau) {
-            return `- ${legLabel}: 🎉 Miễn đóng hôm nay (0đ)`;
+            return `- ${label}: 🎉 CHẦU (Miễn đóng 0đ)`;
           }
           const pay = getLegPaymentOnDate(l.id, selectedDate);
           if (pay) {
             const methodLabel = pay.method === 'bank' ? 'CK' : pay.method === 'wallet' ? 'Ví' : 'TM';
-            return `- ${legLabel}: ✅ Đã đóng ${formatVND(pay.amount)} (${methodLabel})`;
+            return `- ${label}: ✅ Đã đóng ${formatVND(pay.amount)} (${methodLabel})`;
           }
-          return `- ${legLabel}: ⏳ Cần đóng ${formatVND(l.daily_amount)}/ngày`;
+          return `- ${label}: ⏳ Chưa đóng ${formatVND(l.daily_amount)}`;
         }),
+        `📊 Tổng lấy: ${formatVND(debt.totalLoan)} • Đã trả: ${formatVND(debt.totalPaid)} • Còn nợ lại: ${formatVND(debt.remainingDebt)}`,
         ...(s.collected > 0 ? [`✔️ Đã đóng hôm nay: ${formatVND(s.collected)}`] : []),
-        `👉 Cần đóng hôm nay: ${formatVND(s.remaining)} • Tổng còn nợ lại: ${formatVND(debt.remainingDebt)}`,
+        `👉 Hôm nay cần đóng: ${formatVND(s.remaining)}`,
         ...(s.remaining > 0 ? [
           mgr ? `🏦 CK: ${mgr.bank_code} - ${mgr.account_no} (${mgr.account_name})` : '',
           `📝 Nội dung CK: ${c.code} (hoặc quét lại Thẻ QR cũ giúp em nhé!)`
@@ -2699,10 +2616,10 @@
       document.getElementById('qrInfoAmount').textContent = formatVND(s.remaining);
 
       const detailParts = [];
-      if (s.totalDue > 0) detailParts.push(`Tổng dây: ${formatVND(s.totalDue)}`);
+      if (s.totalDue > 0) detailParts.push(`Mức ngày: ${formatVND(s.totalDue)}`);
       if (s.collected > 0) detailParts.push(`Đã thu: ${formatVND(s.collected)}`);
-      if (s.chauCount > 0) detailParts.push(`Miễn ${s.chauCount} chân Chầu`);
-      detailParts.push('Khách quét tự nhập số tiền');
+      if (s.chauCount > 0) detailParts.push(`Miễn ${s.chauCount} khoản Chầu`);
+      detailParts.push(`Còn nợ tổng: ${formatVND(s.debtInfo.remainingDebt)}`);
       document.getElementById('qrAmountDetail').textContent = detailParts.join(' • ');
 
       const img = document.getElementById('qrImg');
@@ -2736,7 +2653,7 @@
           ctx.fillStyle = '#ffffff';
           ctx.font = 'bold 30px Inter, sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText('THẺ QR HỤI VIÊN CỐ ĐỊNH', 300, 56);
+          ctx.fillText('THẺ QR KHÁCH HÀNG CỐ ĐỊNH', 300, 56);
           ctx.font = '600 20px Inter, sans-serif';
           ctx.fillText(`${c.code} - ${c.name}`, 300, 94);
 
@@ -2759,7 +2676,7 @@
           ctx.fillText(`Nội dung CK bắt buộc: ${c.code}`, 65, 760);
           ctx.fillStyle = '#64748b';
           ctx.font = '500 15px Inter, sans-serif';
-          ctx.fillText('Lưu ảnh này để quét đóng hụi mỗi ngày (khách tự nhập số tiền).', 65, 798);
+          ctx.fillText('Lưu ảnh này để quét chuyển khoản mỗi ngày (tự nhập số tiền).', 65, 798);
 
           const link = document.createElement('a');
           link.download = `TheQR_${c.code}.png`;
@@ -2783,13 +2700,13 @@
       if (!c) return;
       activeReceiptCustomerId = customerId;
       const legs = db.legs.filter(l => Number(l.customer_id) === Number(c.id));
-      const debt = getCustomerTotalDebtInfo(c.id);
+      const debt = getCustomerDebtSummary(c.id);
       const recentPays = db.payments
         .filter(p => Number(p.customer_id) === Number(c.id))
         .slice(0, 8);
 
       const canvas = document.getElementById('receiptCanvas');
-      const h = 320 + Math.max(1, legs.length) * 46 + Math.max(1, recentPays.length) * 32 + 60;
+      const h = 340 + Math.max(1, legs.length) * 46 + Math.max(1, recentPays.length) * 32 + 60;
       canvas.width = 640;
       canvas.height = h;
       const ctx = canvas.getContext('2d');
@@ -2801,10 +2718,10 @@
       ctx.fillRect(0, 0, 640, 100);
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 26px Inter, sans-serif';
-      ctx.fillText('PHIẾU THEO DÕI GÓP NGÀY', 32, 46);
+      ctx.fillText('PHIẾU THEO DÕI CÔNG NỢ & ĐÓNG TIỀN', 32, 46);
       ctx.font = '500 16px Inter, sans-serif';
       ctx.fillStyle = '#cbd5e1';
-      ctx.fillText(`Ngày xuất: ${formatDateVN(selectedDate)}  •  Còn nợ lại: ${formatVND(debt.remainingDebt)}`, 32, 78);
+      ctx.fillText(`Ngày xuất: ${formatDateVN(selectedDate)}  •  Ví đóng trước: ${formatVND(c.wallet_balance)}`, 32, 78);
 
       let y = 138;
       ctx.fillStyle = '#0f172a';
@@ -2813,31 +2730,40 @@
       y += 28;
       ctx.fillStyle = '#475569';
       ctx.font = '500 16px Inter, sans-serif';
-      ctx.fillText(`SĐT: ${c.phone || 'Chưa cập nhật'}  •  Tổng lấy: ${formatVND(debt.totalLoan)}  •  Đã trả: ${formatVND(debt.totalPaid)}`, 32, y);
+      ctx.fillText(`SĐT: ${c.phone || 'Chưa cập nhật'}`, 32, y);
 
-      y += 32;
+      y += 24;
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(32, y, 576, 44);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 15px Inter, sans-serif';
+      ctx.fillText(`Tổng lấy: ${formatVND(debt.totalLoan)}   |   Đã trả: ${formatVND(debt.totalPaid)}   |   Còn nợ: ${formatVND(debt.remainingDebt)}`, 44, y + 27);
+      y += 66;
+
       ctx.fillStyle = '#059669';
       ctx.font = 'bold 17px Inter, sans-serif';
-      ctx.fillText('CHI TIẾT CÁC KHOẢN LẤY:', 32, y);
+      ctx.fillText('CÁC KHOẢN ĐANG GÓP:', 32, y);
       y += 14;
 
       if (legs.length === 0) {
-        y += 28;
+        y += 32;
         ctx.fillStyle = '#94a3b8';
         ctx.font = 'italic 15px Inter, sans-serif';
-        ctx.fillText('Chưa ghi nhận khoản lấy nào.', 32, y);
+        ctx.fillText('Chưa có khoản lấy tiền nào.', 32, y);
       } else {
         legs.forEach((l, idx) => {
-          const bal = getLegBalanceInfo(l);
+          const loan = getLegLoanTotal(l);
+          const paid = getLegPaidTotal(l);
+          const rem = Math.max(0, loan - paid);
           y += 36;
           ctx.fillStyle = '#f8fafc';
           ctx.fillRect(32, y - 24, 576, 36);
           ctx.fillStyle = '#0f172a';
           ctx.font = 'bold 15px Inter, sans-serif';
-          ctx.fillText(`Khoản #${idx + 1}: Lấy ${formatVND(bal.totalLoan)} (${formatVND(l.daily_amount)}/ngày)`, 44, y);
+          ctx.fillText(`Khoản #${idx + 1}: Lấy ${formatVND(loan)} (${formatVND(l.daily_amount)}/ngày)`, 44, y);
           ctx.textAlign = 'right';
           ctx.fillStyle = '#059669';
-          ctx.fillText(`Đã trả ${formatVND(bal.totalPaid)} • Còn nợ ${formatVND(bal.remainingDebt)}`, 596, y);
+          ctx.fillText(`Đã trả ${formatVND(paid)} • Còn nợ ${formatVND(rem)}`, 596, y);
           ctx.textAlign = 'left';
         });
       }
@@ -2863,7 +2789,7 @@
           ctx.textAlign = 'right';
           ctx.fillStyle = '#059669';
           ctx.font = 'bold 15px Inter, sans-serif';
-          ctx.fillText(`+${formatVND(p.amount)}`, 600, y);
+          ctx.fillText(`-${formatVND(p.amount)}`, 600, y);
           ctx.textAlign = 'left';
         });
       }
@@ -2875,103 +2801,14 @@
       const c = getCustomerById(activeReceiptCustomerId);
       const canvas = document.getElementById('receiptCanvas');
       const link = document.createElement('a');
-      link.download = `PhieuThu_${c ? c.code : 'HuiNgay'}_${selectedDate}.png`;
+      link.download = `PhieuThu_${c ? c.code : 'KhachHang'}_${selectedDate}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
       showToast('Đã tải ảnh Phiếu thu PNG!');
     }
 
     // =========================================================================
-    // 8. THÊM KHOẢN LẤY TIỀN CHO KHÁCH (KHÔNG CẦN DÂY HỤI / KHÔNG CẦN SỐ KỲ)
-    // =========================================================================
-    async function ensureDefaultGroupId() {
-      if (db.groups.length > 0) {
-        return Number(db.groups[0].id);
-      }
-      const res = await callApi({
-        action: 'add_group',
-        name: 'Sổ Góp Ngày',
-        daily_amount: 100000,
-        total_days: 100,
-        start_date: selectedDate
-      }, false);
-      const created = (Array.isArray(res) ? res[0]?.item || res[0] : res?.item || res) || {};
-      if (created.id) return Number(created.id);
-      await syncAllData(false);
-      if (db.groups.length > 0) return Number(db.groups[0].id);
-      throw new Error('Không thể khởi tạo sổ gốc trên máy chủ');
-    }
-
-    function updateAddLegPreview() {
-      const total = Math.max(0, Number(document.getElementById('alTotalLoan')?.value || 0));
-      const paid = Math.max(0, Number(document.getElementById('alInitialPaid')?.value || 0));
-      const rem = Math.max(0, total - paid);
-      const el = document.getElementById('alRemainingPreview');
-      if (el) el.textContent = formatVND(rem);
-    }
-
-    function openAddLegModal(customerId) {
-      const c = getCustomerById(customerId);
-      if (!c) return;
-      document.getElementById('alCustomerId').value = c.id;
-      document.getElementById('alGroupLabel').textContent = `${c.code} - ${c.name}${c.phone ? ' (' + c.phone + ')' : ''}`;
-      document.getElementById('alTotalLoan').value = 20000000;
-      document.getElementById('alDailyAmount').value = 200000;
-      document.getElementById('alInitialPaid').value = 0;
-      document.getElementById('alStartDate').value = selectedDate;
-      updateAddLegPreview();
-
-      const debt = getCustomerTotalDebtInfo(c.id);
-      const warn = document.getElementById('alBadDebtWarn');
-      if (debt.remainingDebt > 0) {
-        warn.classList.remove('hidden');
-        document.getElementById('alBadDebtText').textContent = `Khách hàng này hiện đang còn nợ ${formatVND(debt.remainingDebt)} ở khoản trước. Cân nhắc trước khi cho lấy thêm!`;
-      } else {
-        warn.classList.add('hidden');
-      }
-      openModal('addLegModal');
-    }
-
-    async function handleAddLeg(e) {
-      e.preventDefault();
-      const customerId = Number(document.getElementById('alCustomerId').value);
-      const totalLoan = Math.max(0, Number(document.getElementById('alTotalLoan').value || 0));
-      const dailyAmount = Math.max(0, Number(document.getElementById('alDailyAmount').value || 0));
-      const initialPaid = Math.max(0, Number(document.getElementById('alInitialPaid').value || 0));
-      const startDate = document.getElementById('alStartDate').value || selectedDate;
-
-      if (!customerId || totalLoan <= 0 || dailyAmount <= 0) {
-        showToast('Vui lòng nhập đầy đủ Tổng tiền lấy và Tiền đóng mỗi ngày!', 'warning');
-        return;
-      }
-
-      const virtualDays = Math.max(1, Math.round(totalLoan / dailyAmount));
-      const virtualPaidDays = Math.min(virtualDays, Math.floor(initialPaid / dailyAmount));
-
-      try {
-        closeModal('addLegModal');
-        setLoading(true, 'Đang lưu khoản lấy mới...');
-        const groupId = await ensureDefaultGroupId();
-        await callApi({
-          action: 'add_leg',
-          customer_id: customerId,
-          group_id: groupId,
-          daily_amount: dailyAmount,
-          total_days: virtualDays,
-          paid_days: virtualPaidDays,
-          start_date: startDate
-        }, false);
-        setLoading(false);
-        await syncAllData(false);
-        showToast(`Đã thêm khoản lấy ${formatVND(totalLoan)} (${formatVND(dailyAmount)}/ngày)!`);
-      } catch (err) {
-        setLoading(false);
-        showToast('Lỗi thêm khoản lấy: ' + err.message, 'error');
-      }
-    }
-
-    // =========================================================================
-    // 9. TAB 2: KHÁCH HÀNG + QUÉT QR CCCD
+    // 8. TAB 2: KHÁCH HÀNG + KHOẢN TIỀN LẤY + QUÉT QR CCCD
     // =========================================================================
     function renderCustomers() {
       const visible = getVisibleCustomers();
@@ -2984,24 +2821,27 @@
           return Number(a.id) - Number(b.id);
         });
 
-      document.getElementById('customersSub').textContent = `Đang hiển thị ${filtered.length}/${visible.length} khách hàng`;
+      document.getElementById('customersSub').textContent = `Đang hiển thị ${filtered.length}/${visible.length} khách hàng • Đóng bao nhiêu trừ thẳng vào tổng nợ`;
       const grid = document.getElementById('customersGrid');
 
       if (filtered.length === 0) {
         grid.innerHTML = `
           <div class="md:col-span-2 lg:col-span-3 bg-white rounded-2xl p-8 text-center border border-slate-200 space-y-2">
             <p class="text-sm font-bold text-slate-700">Chưa có khách hàng nào</p>
-            <p class="text-xs text-slate-500">Bấm "+ Thêm khách hàng" để tạo mới, nhập số tiền khách lấy &amp; mức đóng ngày.</p>
+            <p class="text-xs text-slate-500">Bấm "+ Thêm khách hàng" để nhập thông tin khách, tổng tiền lấy và số tiền góp mỗi ngày.</p>
           </div>`;
         return;
       }
 
       grid.innerHTML = filtered.map(c => {
         const mgr = getManagerById(c.manager_id);
-        const legs = db.legs.filter(l => Number(l.customer_id) === Number(c.id));
-        const activeLegs = legs.filter(l => l.status !== 'completed');
-        const dailyTotal = activeLegs.reduce((sum, l) => sum + (Number(l.daily_amount) || 0), 0);
-        const debt = getCustomerTotalDebtInfo(c.id);
+        const custLegs = db.legs.filter(l => Number(l.customer_id) === Number(c.id));
+        const debt = getCustomerDebtSummary(c.id);
+        const dailySum = custLegs
+          .filter(l => l.status !== 'completed' && Math.max(0, getLegLoanTotal(l) - getLegPaidTotal(l)) > 0)
+          .reduce((sum, l) => sum + (Number(l.daily_amount) || 0), 0);
+        const wallet = Number(c.wallet_balance) || 0;
+
         return `
           <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3 flex flex-col justify-between">
             <div class="space-y-2.5">
@@ -3023,18 +2863,18 @@
                 </div>
               </div>
 
-              <!-- Bảng số tiền Lấy - Đã trả - Còn nợ -->
-              <div class="grid grid-cols-3 gap-1.5 bg-slate-50 rounded-xl p-2 border border-slate-200/80 text-center">
+              <!-- Khối Tổng lấy / Đã trả / Còn nợ lại -->
+              <div class="grid grid-cols-3 gap-1.5 bg-slate-50 rounded-xl p-2.5 border border-slate-200/80 text-center">
                 <div>
-                  <p class="text-[10px] font-bold text-slate-400 uppercase">Tổng lấy</p>
-                  <p class="text-xs font-extrabold text-slate-800 mt-0.5">${formatVND(debt.totalLoan)}</p>
+                  <p class="text-[10px] font-semibold text-slate-400 uppercase">Tổng lấy</p>
+                  <p class="text-xs font-extrabold text-slate-900 mt-0.5">${formatVND(debt.totalLoan)}</p>
                 </div>
                 <div class="border-x border-slate-200">
-                  <p class="text-[10px] font-bold text-emerald-600 uppercase">Đã trả</p>
+                  <p class="text-[10px] font-semibold text-emerald-600 uppercase">Đã trả</p>
                   <p class="text-xs font-extrabold text-emerald-700 mt-0.5">${formatVND(debt.totalPaid)}</p>
                 </div>
                 <div>
-                  <p class="text-[10px] font-bold text-rose-600 uppercase">Còn nợ</p>
+                  <p class="text-[10px] font-semibold text-rose-600 uppercase">Còn nợ</p>
                   <p class="text-xs font-extrabold text-rose-700 mt-0.5">${formatVND(debt.remainingDebt)}</p>
                 </div>
               </div>
@@ -3042,12 +2882,13 @@
               ${c.address ? `<p class="text-[11px] text-slate-500 truncate">📍 ${esc(c.address)}</p>` : ''}
               <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] pt-1 border-t border-slate-100">
                 <span class="text-slate-500">QL: <strong class="text-slate-800">${esc(mgr ? mgr.name : '-')}</strong></span>
-                <span class="text-slate-500">Đóng ngày: <strong class="text-emerald-700">${formatVND(dailyTotal)}/ngày</strong></span>
+                <span class="text-slate-500">Đóng/ngày: <strong class="text-emerald-700">${formatVND(dailySum)}</strong></span>
               </div>
+              ${wallet > 0 ? `<p class="text-[11px] font-bold text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">💰 Ví đóng trước: ${formatVND(wallet)}</p>` : ''}
             </div>
             <div class="flex gap-1.5 pt-1">
-              <button onclick="openAddLegModal(${c.id})" class="flex-1 py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
-                + Lấy thêm
+              <button onclick="openAddLoanModal(${c.id})" class="flex-1 py-2 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition">
+                + Chầu
               </button>
               <button onclick="openReceiptModal(${c.id})" class="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
                 🧾 Phiếu
@@ -3058,6 +2899,83 @@
             </div>
           </div>`;
       }).join('');
+    }
+
+    function updateLoanCalcPreview(prefix) {
+      const total = Number(document.getElementById(`${prefix}Total`)?.value || 0);
+      const daily = Number(document.getElementById(`${prefix}Daily`)?.value || 0);
+      const box = document.getElementById(`${prefix}CalcBox`);
+      if (!box) return;
+      if (total <= 0 || daily <= 0) {
+        box.innerHTML = `Nhập tổng tiền lấy &amp; mức đóng hằng ngày.`;
+        return;
+      }
+      box.innerHTML = `Lấy <strong>${formatVND(total)}</strong> • Góp <strong>${formatVND(daily)}/ngày</strong>`;
+    }
+
+    function openAddLoanModal(customerId) {
+      const c = getCustomerById(customerId);
+      if (!c) return;
+      document.getElementById('alLoanCustomerId').value = c.id;
+      document.getElementById('alCustLabel').textContent = `${c.code} - ${c.name}`;
+      document.getElementById('alLoanTotal').value = 20000000;
+      document.getElementById('alLoanDaily').value = 200000;
+      document.getElementById('alLoanStartDate').value = selectedDate;
+      updateLoanCalcPreview('alLoan');
+      openModal('addLoanModal');
+    }
+
+    async function ensureDefaultGroupId(dailyAmount, totalDays, startDate) {
+      if (db.groups.length > 0) {
+        return Number(db.groups[0].id);
+      }
+      const res = await callApi({
+        action: 'add_group',
+        name: 'Sổ Góp Ngày Chung',
+        daily_amount: Number(dailyAmount) || 200000,
+        total_days: Number(totalDays) || 100,
+        start_date: startDate || selectedDate
+      }, false);
+      const created = (Array.isArray(res) ? res[0]?.item || res[0] : res?.item || res) || {};
+      if (created.id) return Number(created.id);
+      await syncAllData(false);
+      return db.groups.length > 0 ? Number(db.groups[0].id) : 1;
+    }
+
+    async function handleAddLoanForCustomer(e) {
+      e.preventDefault();
+      const customerId = Number(document.getElementById('alLoanCustomerId').value);
+      const totalAmount = Number(document.getElementById('alLoanTotal').value) || 0;
+      const dailyAmount = Number(document.getElementById('alLoanDaily').value) || 0;
+      const startDate = document.getElementById('alLoanStartDate').value || selectedDate;
+
+      if (!customerId || totalAmount <= 0 || dailyAmount <= 0) {
+        showToast('Vui lòng nhập đầy đủ số tiền lấy và mức đóng mỗi ngày!', 'warning');
+        return;
+      }
+
+      const virtualDays = Math.max(1, Math.ceil(totalAmount / dailyAmount));
+      try {
+        closeModal('addLoanModal');
+        setLoading(true, 'Đang thêm khoản lấy mới...');
+        const groupId = await ensureDefaultGroupId(dailyAmount, virtualDays, startDate);
+        await callApi({
+          action: 'add_leg',
+          customer_id: customerId,
+          group_id: groupId,
+          daily_amount: dailyAmount,
+          total_days: virtualDays,
+          paid_days: 0,
+          start_date: startDate,
+          chau_amount: totalAmount
+        }, false);
+        setLoading(false);
+        await syncAllData(false);
+        showToast(`Đã thêm khoản lấy ${formatVND(totalAmount)} (góp ${formatVND(dailyAmount)}/ngày)!`);
+      } catch (err) {
+        setLoading(false);
+        showToast('Lỗi thêm khoản lấy: ' + err.message, 'error');
+      }
     }
 
     function normalizePrefix(val) {
@@ -3119,6 +3037,14 @@
       document.getElementById('acAddress').value = '';
       document.getElementById('acNote').value = '';
       document.getElementById('cccdPasteInput').value = '';
+
+      const loanBox = document.getElementById('acLoanSetupBox');
+      if (loanBox) loanBox.classList.remove('hidden');
+      document.getElementById('acLoanTotal').value = 20000000;
+      document.getElementById('acLoanDaily').value = 200000;
+      document.getElementById('acLoanStartDate').value = selectedDate;
+      updateLoanCalcPreview('acLoan');
+
       const mgrSel = document.getElementById('acManagerId');
       mgrSel.innerHTML = db.managers
         .map(m => {
@@ -3135,11 +3061,6 @@
       codeInp.dataset.manual = '';
       codeInp.value = getNextCustomerCode(mgrSel.value);
       codeInp.readOnly = false;
-      const loanSec = document.getElementById('acLoanSection');
-      if (loanSec) loanSec.classList.remove('hidden');
-      document.getElementById('acLoanTotal').value = 20000000;
-      document.getElementById('acDailyAmount').value = 200000;
-      document.getElementById('acLoanStartDate').value = selectedDate;
       openModal('addCustomerModal');
     }
 
@@ -3149,8 +3070,6 @@
       document.getElementById('acEditId').value = c.id;
       document.getElementById('addCustomerModalTitle').textContent = `✏️ Chỉnh Sửa Khách Hàng (${c.code})`;
       document.getElementById('addCustomerSubmitBtn').textContent = 'Cập nhật khách hàng';
-      const loanSec = document.getElementById('acLoanSection');
-      if (loanSec) loanSec.classList.add('hidden');
       const codeInp = document.getElementById('acCode');
       codeInp.dataset.manual = '1';
       codeInp.value = c.code || '';
@@ -3161,6 +3080,10 @@
       document.getElementById('acAddress').value = c.address || '';
       document.getElementById('acNote').value = c.note || '';
       document.getElementById('cccdPasteInput').value = '';
+
+      const loanBox = document.getElementById('acLoanSetupBox');
+      if (loanBox) loanBox.classList.add('hidden');
+
       const mgrSel = document.getElementById('acManagerId');
       mgrSel.innerHTML = db.managers
         .map(m => {
@@ -3351,10 +3274,14 @@
       e.preventDefault();
       const editId = document.getElementById('acEditId').value;
       const isEdit = Boolean(editId);
-      const codeVal = document.getElementById('acCode').value.trim().toUpperCase();
+      const custCode = document.getElementById('acCode').value.trim().toUpperCase();
+      const loanTotal = Number(document.getElementById('acLoanTotal')?.value || 0);
+      const loanDaily = Number(document.getElementById('acLoanDaily')?.value || 0);
+      const loanStart = document.getElementById('acLoanStartDate')?.value || selectedDate;
+
       const payload = {
         action: isEdit ? 'update_customer' : 'add_customer',
-        code: codeVal,
+        code: custCode,
         name: document.getElementById('acName').value.trim(),
         phone: document.getElementById('acPhone').value.trim(),
         cccd: document.getElementById('acCccd').value.trim(),
@@ -3364,43 +3291,38 @@
       };
       if (isEdit) payload.customer_id = Number(editId);
 
-      const loanTotal = !isEdit ? Math.max(0, Number(document.getElementById('acLoanTotal').value || 0)) : 0;
-      const dailyAmount = !isEdit ? Math.max(0, Number(document.getElementById('acDailyAmount').value || 0)) : 0;
-      const loanStartDate = !isEdit ? (document.getElementById('acLoanStartDate').value || selectedDate) : selectedDate;
-
       try {
         closeAddCustomerModal();
         setLoading(true, isEdit ? 'Đang cập nhật khách hàng...' : 'Đang lưu khách hàng & khoản lấy...');
         const res = await callApi(payload, false);
 
-        if (!isEdit && loanTotal > 0 && dailyAmount > 0) {
+        if (!isEdit && loanTotal > 0 && loanDaily > 0) {
           const created = (Array.isArray(res) ? res[0]?.item || res[0] : res?.item || res) || {};
           let newCustomerId = Number(created.id);
           if (!newCustomerId) {
             await syncAllData(false);
-            const found = db.customers.find(c => String(c.code || '').toUpperCase() === codeVal);
+            const found = db.customers.find(c => String(c.code || '').toUpperCase() === custCode);
             if (found) newCustomerId = Number(found.id);
           }
           if (newCustomerId) {
-            const groupId = await ensureDefaultGroupId();
-            const virtualDays = Math.max(1, Math.round(loanTotal / dailyAmount));
+            const virtualDays = Math.max(1, Math.ceil(loanTotal / loanDaily));
+            const groupId = await ensureDefaultGroupId(loanDaily, virtualDays, loanStart);
             await callApi({
               action: 'add_leg',
               customer_id: newCustomerId,
               group_id: groupId,
-              daily_amount: dailyAmount,
+              daily_amount: loanDaily,
               total_days: virtualDays,
               paid_days: 0,
-              start_date: loanStartDate
+              start_date: loanStart,
+              chau_amount: loanTotal
             }, false);
           }
         }
 
         setLoading(false);
         await syncAllData(false);
-        showToast(isEdit
-          ? 'Đã cập nhật thông tin khách hàng!'
-          : (loanTotal > 0 ? `Đã thêm khách & khoản lấy ${formatVND(loanTotal)} (${formatVND(dailyAmount)}/ngày)!` : 'Đã thêm khách hàng mới!'));
+        showToast(isEdit ? 'Đã cập nhật thông tin khách hàng!' : `Đã thêm khách ${custCode} (lấy ${formatVND(loanTotal)} • góp ${formatVND(loanDaily)}/ngày)!`);
       } catch (err) {
         setLoading(false);
         showToast((isEdit ? 'Lỗi cập nhật khách hàng: ' : 'Lỗi thêm khách hàng: ') + err.message, 'error');
@@ -3408,7 +3330,7 @@
     }
 
     // =========================================================================
-    // 10. TAB 4: GIAO DỊCH BANK (LỌC NGÀY SỔ XUỐNG + PHÂN QUYỀN TÀI KHOẢN)
+    // 9. TAB 3: GIAO DỊCH BANK
     // =========================================================================
     function toggleTestWebhookPanel() {
       if (currentRole !== 'admin') return;
@@ -3491,7 +3413,6 @@
       }
 
       const visibleTxs = db.bank_txs.filter(tx => isTxVisibleToCurrentUser(tx));
-
       const todayStr = getTodayVN();
 
       const labelEl = document.getElementById('txDateDropdownLabel');
@@ -3527,7 +3448,7 @@
         ? db.managers
         : db.managers.filter(m => String(m.id) === String(currentRole));
       const codes = [...new Set([...allowedMgrs.map(m => m.bank_code), ...visibleTxs.map(t => t.bank_code)].filter(Boolean))];
-      bf.innerHTML = `<option value="all">${currentRole !== 'admin' ? 'Ngân hàng của tôi' : 'Tất cả ngân hàng'}</option>` + codes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      bf.innerHTML = `<option value="all">${currentRole !== 'admin' ? 'Tài khoản của tôi' : 'Tất cả ngân hàng'}</option>` + codes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
       bf.value = codes.includes(prevBf) ? prevBf : 'all';
 
       const q = (document.getElementById('txSearch').value || '').trim().toLowerCase();
@@ -3538,7 +3459,7 @@
         const txDate = normDate(tx.created_at || tx.tx_date || '');
         if (txDateMode === 'today' && txDate !== todayStr) return false;
         if (txDateMode === 'custom' && txFilterDate && txDate !== txFilterDate) return false;
-        if (bankF !== 'all' && normalizeBankCode(tx.bank_code) !== normalizeBankCode(bankF)) return false;
+        if (bankF !== 'all' && normalizeBankKey(tx.bank_code) !== normalizeBankKey(bankF)) return false;
         if (stF !== 'all' && tx.status !== stF) return false;
         if (q) {
           const hay = `${tx.bank_code || ''} ${tx.account_no || ''} ${tx.customer_code || ''} ${tx.content || ''} ${tx.raw_text || ''} ${tx.amount}`.toLowerCase();
@@ -3624,7 +3545,7 @@
     }
 
     // =========================================================================
-    // 11. TAB 5: CHỐT SỔ CUỐI NGÀY THEO QUẢN LÝ
+    // 10. TAB 4: CHỐT SỔ CUỐI NGÀY THEO QUẢN LÝ
     // =========================================================================
     function renderSettlement() {
       document.getElementById('settlementDateBadge').textContent = `Ngày ${formatDateVN(selectedDate)}`;
@@ -3679,7 +3600,7 @@
                 <p class="text-sm font-extrabold text-teal-700 mt-0.5">${formatVND(wallet)}</p>
               </div>
               <div class="bg-purple-50/60 rounded-xl p-2.5 border border-purple-200/70">
-                <p class="text-purple-700">Tiền ra Chầu (${chauCount} chân)</p>
+                <p class="text-purple-700">Tiền ra Chầu (${chauCount} khoản)</p>
                 <p class="text-sm font-extrabold text-purple-700 mt-0.5">-${formatVND(chauOutSum)}</p>
               </div>
             </div>
@@ -3694,7 +3615,7 @@
     }
 
     // =========================================================================
-    // 12. TAB 6: QUẢN LÝ & NGÂN HÀNG
+    // 11. TAB 5: QUẢN LÝ & NGÂN HÀNG
     // =========================================================================
     function renderManagers() {
       document.getElementById('managersSub').textContent = `Đang có ${db.managers.length} quản lý & tài khoản ngân hàng`;
@@ -3861,7 +3782,7 @@
     }
 
     // =========================================================================
-    // 13. INIT
+    // 12. INIT
     // =========================================================================
     window.addEventListener('DOMContentLoaded', () => {
       initPwaApp();
