@@ -123,6 +123,153 @@
 
   <!-- ==================== MAIN CONTENT ==================== -->
   <main class="max-w-6xl mx-auto px-3 sm:px-5 pt-4 space-y-4">
+
+    <!-- TAB 1: KHÁCH HÀNG & TÀI CHÍNH -->
+    <section id="secCustomers" class="space-y-4">
+      <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs flex flex-col sm:flex-row gap-2.5">
+        <input id="searchCust" type="text" oninput="renderCustomersAdmin()" placeholder="Tìm nhanh Mã KH, Họ tên, SĐT..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20" />
+        <select id="filterMgr" onchange="renderCustomersAdmin()" class="sm:w-64 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold">
+          <option value="all">Tất cả Quản lý</option>
+        </select>
+      </div>
+      <div id="custAdminList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+
+    <!-- TAB 2: LỊCH SỬ GIAO DỊCH THU -->
+    <section id="secPayments" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-2.5">
+        <input id="searchPay" type="text" oninput="renderPaymentsAdmin()" placeholder="Tìm theo Mã KH, Tên khách, Ngày (YYYY-MM-DD), Số tiền..." class="w-full sm:flex-1 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm" />
+        <span id="payCountLabel" class="text-xs font-bold text-slate-500 shrink-0">0 giao dịch</span>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500 font-bold">
+              <th class="py-3 px-3">Ngày thu</th>
+              <th class="py-3 px-3">Khách hàng</th>
+              <th class="py-3 px-3">Số tiền</th>
+              <th class="py-3 px-3">Hình thức</th>
+              <th class="py-3 px-3">Ghi chú</th>
+              <th class="py-3 px-3 text-right">Xóa</th>
+            </tr>
+          </thead>
+          <tbody id="payAdminTable" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: BIẾN ĐỘNG BANK -->
+    <section id="secBanktx" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-2.5">
+        <input id="searchTx" type="text" oninput="renderBankTxAdmin()" placeholder="Tìm Bank, Mã KH, Nội dung gốc, Số tiền..." class="w-full sm:flex-1 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm" />
+        <span id="txAdminCount" class="text-xs font-bold text-slate-500 shrink-0">0 giao dịch</span>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500 font-bold">
+              <th class="py-3 px-3">Thời gian</th>
+              <th class="py-3 px-3">Bank</th>
+              <th class="py-3 px-3">Số tiền</th>
+              <th class="py-3 px-3">Nội dung</th>
+              <th class="py-3 px-3">Trạng thái</th>
+              <th class="py-3 px-3 text-right">Xóa</th>
+            </tr>
+          </thead>
+          <tbody id="txAdminTable" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODAL: CHỈNH SỬA TOÀN DIỆN KHÁCH HÀNG & TÀI CHÍNH ==================== -->
+  <div id="editFullModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/65 backdrop-blur-xs p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up max-h-[94vh] flex flex-col">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+        <div>
+          <h3 id="efTitle" class="text-base font-extrabold">Chỉnh Sửa Khách Hàng &amp; Tài Chính</h3>
+          <p class="text-[11px] text-slate-300">Sửa thông tin, số dư ví, từng khoản lấy hoặc xóa vĩnh viễn khách hàng</p>
+        </div>
+        <button onclick="closeModal('editFullModal')" class="p-2 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-5">
+        <form onsubmit="saveCustomerAndWallet(event)" class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
+          <input type="hidden" id="efCustId" />
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-extrabold text-slate-900 uppercase">1. Thông tin cơ bản &amp; Số dư Ví đóng trước</h4>
+            <span id="efCustBadge" class="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold">-</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Mã KH *</label>
+              <input id="efCode" type="text" required class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-extrabold uppercase" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Họ và tên *</label>
+              <input id="efName" type="text" required class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-bold" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Số điện thoại</label>
+              <input id="efPhone" type="tel" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Số CCCD</label>
+              <input id="efCccd" type="text" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-teal-800 mb-1">💰 Số dư Ví đóng trước (VNĐ)</label>
+              <input id="efWallet" type="number" min="0" step="1000" class="w-full px-3 py-2 rounded-xl bg-teal-50/70 border border-teal-300 text-xs sm:text-sm font-extrabold text-teal-900" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Người quản lý phụ trách</label>
+              <select id="efManagerId" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-bold"></select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Địa chỉ</label>
+              <input id="efAddress" type="text" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Ghi chú</label>
+            <input id="efNote" type="text" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm" />
+          </div>
+
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs transition active:scale-95">
+            💾 Lưu thông tin &amp; Số dư Ví
+          </button>
+        </form>
+
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-extrabold text-slate-900 uppercase">2. Các khoản lấy &amp; lịch góp của khách</h4>
+            <span id="efLegsCount" class="text-[11px] font-bold text-slate-500">0 khoản</span>
+          </div>
+          <div id="efLegsContainer" class="space-y-2.5"></div>
+        </div>
+
+        <div class="bg-rose-50 rounded-2xl p-4 border border-rose-200 space-y-2.5">
+          <h4 class="text-xs font-extrabold text-rose-800 uppercase">3. Vùng nguy hiểm — Xóa vĩnh viễn khách hàng</h4>
+          <p class="text-[11px] text-rose-700">Thao tác này sẽ xóa sạch khách hàng này kèm toàn bộ khoản lấy và lịch sử đóng tiền trên Database (không thể hoàn tác).</p>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="efConfirmDeleteCode" type="text" placeholder="Nhập đúng Mã KH để xác nhận xóa..." class="flex-1 px-3 py-2 rounded-xl bg-white border border-rose-300 text-xs font-extrabold uppercase" />
+            <button type="button" onclick="deleteCustomerForever()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-xs transition active:scale-95 shrink-0">
+              🗑️ Xóa vĩnh viễn khách hàng
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ==================== MODAL: HƯỚNG DẪN CÀI APP ADMIN ==================== -->
   <div id="adminInstallModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/65 backdrop-blur-xs p-0 sm:p-4">
     <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up">
@@ -443,10 +590,14 @@
     function switchAdminTab(tab) {
       ['customers', 'payments', 'banktx'].forEach(t => {
         const cap = t === 'customers' ? 'Customers' : t === 'payments' ? 'Payments' : 'Banktx';
-        document.getElementById('sec' + cap).classList.toggle('hidden', t !== tab);
-        document.getElementById('tabBtn' + cap).className = t === tab
-          ? 'px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 transition shrink-0'
-          : 'px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:bg-slate-800 transition shrink-0';
+        const secEl = document.getElementById('sec' + cap);
+        const btnEl = document.getElementById('tabBtn' + cap);
+        if (secEl) secEl.classList.toggle('hidden', t !== tab);
+        if (btnEl) {
+          btnEl.className = t === tab
+            ? 'px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 transition shrink-0'
+            : 'px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:bg-slate-800 transition shrink-0';
+        }
       });
     }
 
