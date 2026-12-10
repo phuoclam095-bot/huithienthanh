@@ -1205,7 +1205,15 @@
         });
         if (res.status === 401) throw new Error('Sai mã kết nối bảo mật (401)');
         if (!res.ok) throw new Error(`Lỗi máy chủ (${res.status})`);
-        const data = await res.json();
+        const rawText = await res.text();
+        let data = { ok: true };
+        if (rawText && rawText.trim()) {
+          try {
+            data = JSON.parse(rawText);
+          } catch (parseErr) {
+            data = { ok: true, raw: rawText };
+          }
+        }
         setConnectionStatus(true, 'Đã kết nối');
         return data;
       } catch (err) {
@@ -1601,7 +1609,7 @@
       try {
         for (const t of tasks) {
           await callApi({
-            action: 'collect_payment',
+            action: 'pay_manual',
             customer_id: Number(t.customer.id),
             leg_id: Number(t.leg.id),
             manager_id: t.customer.manager_id,
@@ -2127,7 +2135,7 @@
             }, false);
             const createdLeg = (Array.isArray(legRes) ? legRes[0]?.item || legRes[0] : legRes?.item || legRes) || {};
             if (createdLeg.id) {
-              await callApi({ action: 'mark_chau', leg_id: Number(createdLeg.id), pay_date: chauDate }, false);
+              await callApi({ action: 'mark_chau', leg_id: Number(createdLeg.id), pay_date: loanChauDate }, false);
             }
           }
         }
@@ -2433,9 +2441,12 @@
             <div class="px-1 space-y-0.5">${legsHtml}</div>
 
             ${wallet > 0 ? `
-              <div class="px-3 py-1.5 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-between text-xs">
+              <div class="px-3 py-1.5 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-between gap-2 text-xs">
                 <span class="font-bold text-teal-900">💰 Ví đóng trước: ${formatVND(wallet)}</span>
-                ${summary.unpaidLegs.length > 0 && !locked ? `<button onclick="openWalletModal(${customer.id})" class="font-extrabold text-teal-700 underline">Dùng Ví</button>` : `<span class="text-[11px] text-teal-700">Tự trừ khi qua ngày</span>`}
+                <div class="flex items-center gap-2.5 shrink-0">
+                  ${summary.unpaidLegs.length > 0 && !locked ? `<button onclick="openWalletModal(${customer.id})" class="font-extrabold text-teal-700 underline">Dùng Ví</button>` : ''}
+                  <button onclick="openTransferWalletModal(${customer.id})" class="font-extrabold text-blue-700 underline">🔄 Chuyển Ví</button>
+                </div>
               </div>` : ''}
 
             <div class="flex flex-wrap items-center gap-1.5 pt-1">
@@ -2475,19 +2486,34 @@
       if (s.unpaidLegs.length === 0) return;
 
       document.getElementById('actionModalTitle').textContent = `💵 Thu Tiền Mặt — ${c.code} (${c.name})`;
-      const legsChecks = s.unpaidLegs.map((leg, idx) => `
-        <label class="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
-          <div class="flex items-center gap-2.5">
-            <input type="checkbox" name="cashLegChk" value="${leg.id}" data-amt="${leg.daily_amount}" checked class="w-4 h-4 accent-emerald-600" />
-            <span class="text-xs font-bold text-slate-800">Dây ${idx + 1} (Lấy ${formatVND(getLegLoanTotal(leg))})</span>
-          </div>
-          <span class="text-xs font-extrabold text-emerald-700">${formatVND(leg.daily_amount)}</span>
-        </label>
-      `).join('');
+      const legsRows = s.unpaidLegs.map((leg, idx) => {
+        const daily = Number(leg.daily_amount) || 0;
+        const half = Math.floor(daily / 2);
+        return `
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" name="cashLegChk" value="${leg.id}" data-daily="${daily}" checked onchange="updateCashModalPreview()" class="w-4 h-4 accent-emerald-600" />
+                <span class="text-xs font-extrabold text-slate-800">Dây ${idx + 1} (Mức ngày: ${formatVND(daily)})</span>
+              </label>
+              <span class="text-[11px] text-slate-500">Nợ: ${formatVND(Math.max(0, getLegLoanTotal(leg) - getLegPaidTotal(leg)))}</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-slate-600 shrink-0">Số tiền thu:</span>
+              <input type="number" id="cashAmt_${leg.id}" min="0" step="1000" value="${daily}" oninput="updateCashModalPreview()" class="flex-1 px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-sm font-extrabold text-emerald-800 text-right" />
+            </div>
+            <div class="flex gap-1.5 justify-end">
+              <button type="button" onclick="setCashLegInput(${leg.id}, ${half})" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold">1/2 ngày (${formatVND(half)})</button>
+              <button type="button" onclick="setCashLegInput(${leg.id}, ${daily})" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold">Đủ 1 ngày</button>
+              <button type="button" onclick="setCashLegInput(${leg.id}, ${daily * 2})" class="px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-[11px] font-bold">2 ngày (+Ví)</button>
+            </div>
+          </div>`;
+      }).join('');
 
       document.getElementById('actionModalBody').innerHTML = `
-        <p class="text-xs text-slate-500">Ngày thu: <strong>${formatDateVN(selectedDate)}</strong></p>
-        <div class="space-y-2">${legsChecks}</div>
+        <p class="text-xs text-slate-500">Ngày thu: <strong>${formatDateVN(selectedDate)}</strong> (Nhập dư sẽ tự cộng vào Ví đóng trước)</p>
+        <div class="space-y-2.5 max-h-64 overflow-y-auto">${legsRows}</div>
+        <div id="cashPreviewBox" class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900"></div>
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">Ghi chú (tùy chọn)</label>
           <input id="cashNoteInp" type="text" placeholder="VD: Thu trực tiếp tại nhà..." class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm" />
@@ -2497,7 +2523,34 @@
           <button type="button" onclick="confirmCollectCash(${c.id})" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Xác nhận thu</button>
         </div>
       `;
+      updateCashModalPreview();
       openModal('actionModal');
+    }
+
+    function setCashLegInput(legId, val) {
+      const inp = document.getElementById(`cashAmt_${legId}`);
+      if (inp) {
+        inp.value = Math.max(0, Math.round(val));
+        updateCashModalPreview();
+      }
+    }
+
+    function updateCashModalPreview() {
+      const box = document.getElementById('cashPreviewBox');
+      if (!box) return;
+      const checked = [...document.querySelectorAll('input[name="cashLegChk"]:checked')];
+      let totalPay = 0;
+      let totalWalletExtra = 0;
+      checked.forEach(el => {
+        const legId = el.value;
+        const daily = Number(el.dataset.daily) || 0;
+        const entered = Math.max(0, Number(document.getElementById(`cashAmt_${legId}`)?.value || 0));
+        const payToday = Math.min(entered, daily);
+        const extra = Math.max(0, entered - daily);
+        totalPay += payToday;
+        totalWalletExtra += extra;
+      });
+      box.innerHTML = `Tổng thực nhận: <strong>${formatVND(totalPay + totalWalletExtra)}</strong> (Gạch nợ hôm nay: <strong>${formatVND(totalPay)}</strong>${totalWalletExtra > 0 ? ` • Cộng dư vào Ví: <strong class="text-teal-700">+${formatVND(totalWalletExtra)}</strong>` : ''})`;
     }
 
     async function confirmCollectCash(customerId) {
@@ -2511,26 +2564,42 @@
       closeModal('actionModal');
       setLoading(true, 'Đang ghi nhận thu tiền mặt...');
       try {
-        let total = 0;
+        let totalCollected = 0;
+        let totalExtraWallet = 0;
         for (const el of checked) {
           const legId = Number(el.value);
-          const amt = Number(el.dataset.amt) || 0;
-          total += amt;
+          const daily = Number(el.dataset.daily) || 0;
+          const entered = Math.max(0, Number(document.getElementById(`cashAmt_${legId}`)?.value || 0));
+          if (entered <= 0) continue;
+          const payAmt = Math.min(entered, daily);
+          const extraAmt = Math.max(0, entered - daily);
+          totalCollected += payAmt;
+          totalExtraWallet += extraAmt;
+
+          if (payAmt > 0) {
+            await callApi({
+              action: 'pay_manual',
+              customer_id: Number(customerId),
+              leg_id: legId,
+              manager_id: c ? c.manager_id : null,
+              pay_date: selectedDate,
+              amount: payAmt,
+              method: 'cash',
+              note: note || (payAmt < daily ? 'Thu tiền mặt (Đóng 1 phần)' : 'Thu tiền mặt')
+            }, false);
+          }
+        }
+        if (totalExtraWallet > 0) {
           await callApi({
-            action: 'collect_payment',
+            action: 'add_wallet',
             customer_id: Number(customerId),
-            leg_id: legId,
-            manager_id: c ? c.manager_id : null,
-            pay_date: selectedDate,
-            amount: amt,
-            method: 'cash',
-            note: note || 'Thu tiền mặt'
+            amount: totalExtraWallet
           }, false);
         }
         setLoading(false);
-        addAuditLog('Thu tiền mặt', `${c ? c.code + ' - ' + c.name : 'KH#' + customerId}: Thu ${formatVND(total)} ngày ${formatDateVN(selectedDate)}`);
+        addAuditLog('Thu tiền mặt', `${c ? c.code + ' - ' + c.name : 'KH#' + customerId}: Thu ${formatVND(totalCollected)}${totalExtraWallet > 0 ? ` (+Ví ${formatVND(totalExtraWallet)})` : ''} ngày ${formatDateVN(selectedDate)}`);
         await syncAllData(false);
-        showToast(`✅ Đã thu tiền mặt ${formatVND(total)}!`);
+        showToast(`✅ Đã thu ${formatVND(totalCollected)}${totalExtraWallet > 0 ? ` và cộng ${formatVND(totalExtraWallet)} vào Ví` : ''}!`);
       } catch (err) {
         setLoading(false);
         showToast('Lỗi thu tiền: ' + err.message, 'error');
@@ -2568,7 +2637,7 @@
       setLoading(true, 'Đang trừ Ví đóng trước...');
       try {
         await callApi({
-          action: 'collect_payment',
+          action: 'pay_manual',
           customer_id: Number(customerId),
           leg_id: Number(legId),
           manager_id: c ? c.manager_id : null,
@@ -2615,7 +2684,7 @@
       try {
         for (const t of tasks) {
           await callApi({
-            action: 'collect_payment',
+            action: 'pay_manual',
             customer_id: Number(t.customer.id),
             leg_id: Number(t.leg.id),
             manager_id: t.customer.manager_id,
@@ -2640,49 +2709,107 @@
       }
     }
 
-    function openChauModal(customerId) {
-      const c = getCustomerById(customerId);
-      if (!c) return;
-      const legs = db.legs.filter(l => Number(l.customer_id) === Number(c.id));
-      document.getElementById('actionModalTitle').textContent = `🎉 Đặt Ngày Chầu — ${c.code} (${c.name})`;
+    function openTransferWalletModal(fromCustomerId) {
+      const fromC = getCustomerById(fromCustomerId);
+      if (!fromC) return;
+      const maxWallet = Number(fromC.wallet_balance) || 0;
+      if (maxWallet <= 0) return;
+
+      const others = getVisibleCustomers()
+        .filter(c => Number(c.id) !== Number(fromCustomerId))
+        .sort((a, b) => compareCode(a.code, b.code));
+
+      if (others.length === 0) {
+        showToast('Không có khách hàng nào khác để chuyển Ví!', 'warning');
+        return;
+      }
+
+      document.getElementById('actionModalTitle').textContent = `🔄 Chuyển Ví Đóng Giùm — Từ ${fromC.code}`;
       document.getElementById('actionModalBody').innerHTML = `
-        <p class="text-xs text-slate-600">Chọn dây cần đặt ngày Chầu cho ngày <strong>${formatDateVN(selectedDate)}</strong> (miễn đóng tiền ngày này):</p>
-        <div class="space-y-2">
-          ${legs.map((leg, idx) => {
-            const isChau = isLegChauOnDate(leg, selectedDate);
-            return `
-              <div class="flex items-center justify-between p-3 rounded-xl bg-purple-50/70 border border-purple-200 text-xs">
-                <div>
-                  <p class="font-extrabold text-slate-900">Dây ${idx + 1} (${formatVND(getLegLoanTotal(leg))})</p>
-                  <p class="text-[11px] text-purple-700">${leg.chau_date ? `Đang Chầu: ${formatDateVN(leg.chau_date)}` : 'Chưa đặt Chầu'}</p>
-                </div>
-                <button onclick="confirmMarkChau(${c.id}, ${leg.id})" class="px-3 py-1.5 rounded-lg ${isChau ? 'bg-slate-700' : 'bg-purple-600 hover:bg-purple-700'} text-white font-bold">
-                  ${isChau ? '✓ Đang Chầu hôm nay' : 'Đặt Chầu hôm nay'}
-                </button>
-              </div>`;
-          }).join('')}
+        <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-1">
+          <p>Người chuyển (đang dư Ví): <strong>${esc(fromC.code)} - ${esc(fromC.name)}</strong></p>
+          <p>Số dư Ví khả dụng: <strong class="text-teal-700 text-sm">${formatVND(maxWallet)}</strong></p>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Chuyển sang khách hàng được đóng giùm *</label>
+          <select id="twTargetCustId" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-bold">
+            ${others.map(o => `<option value="${o.id}">${esc(o.code)} - ${esc(o.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Số tiền chuyển (VNĐ) *</label>
+          <input id="twAmount" type="number" min="1000" max="${maxWallet}" step="1000" value="${maxWallet}" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-extrabold text-blue-800" />
+        </div>
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+          <input id="twAutoPayToday" type="checkbox" checked class="w-4 h-4 accent-emerald-600" />
+          <span>Tự động gạch nợ ngày ${formatDateVN(selectedDate)} cho người nhận (phần dư vào Ví người nhận)</span>
+        </label>
+        <div class="flex gap-2 pt-1">
+          <button type="button" onclick="closeModal('actionModal')" class="flex-1 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm">Hủy</button>
+          <button type="button" onclick="confirmTransferWallet(${fromC.id})" class="flex-1 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm">Xác nhận chuyển</button>
         </div>
       `;
       openModal('actionModal');
     }
 
-    async function confirmMarkChau(customerId, legId) {
-      const c = getCustomerById(customerId);
+    async function confirmTransferWallet(fromCustomerId) {
+      const fromC = getCustomerById(fromCustomerId);
+      if (!fromC) return;
+      const maxWallet = Number(fromC.wallet_balance) || 0;
+      const toCustomerId = Number(document.getElementById('twTargetCustId')?.value || 0);
+      const toC = getCustomerById(toCustomerId);
+      const amt = Math.min(maxWallet, Math.max(0, Number(document.getElementById('twAmount')?.value || 0)));
+      const autoPay = Boolean(document.getElementById('twAutoPayToday')?.checked);
+
+      if (!toC || amt <= 0) {
+        showToast('Vui lòng chọn khách nhận và số tiền hợp lệ!', 'warning');
+        return;
+      }
+
       closeModal('actionModal');
-      setLoading(true, 'Đang cập nhật ngày Chầu...');
+      setLoading(true, 'Đang chuyển Ví & gạch nợ...');
       try {
         await callApi({
-          action: 'mark_chau',
-          leg_id: Number(legId),
-          pay_date: selectedDate
+          action: 'add_wallet',
+          customer_id: Number(fromCustomerId),
+          amount: -amt
         }, false);
+
+        let left = amt;
+        if (autoPay) {
+          const s = getCustomerDailySummary(toC, selectedDate);
+          for (const leg of s.unpaidLegs) {
+            const daily = Number(leg.daily_amount) || 0;
+            if (daily > 0 && left >= daily) {
+              await callApi({
+                action: 'pay_manual',
+                customer_id: toCustomerId,
+                leg_id: Number(leg.id),
+                manager_id: toC.manager_id,
+                pay_date: selectedDate,
+                amount: daily,
+                method: 'bank',
+                note: `Chuyển Ví từ ${fromC.code} đóng giùm`
+              }, false);
+              left -= daily;
+            }
+          }
+        }
+        if (left > 0) {
+          await callApi({
+            action: 'add_wallet',
+            customer_id: toCustomerId,
+            amount: left
+          }, false);
+        }
+
         setLoading(false);
-        addAuditLog('Đặt ngày Chầu', `${c ? c.code + ' - ' + c.name : 'KH#' + customerId}: Đặt Chầu ngày ${formatDateVN(selectedDate)}`);
+        addAuditLog('Chuyển Ví đóng giùm', `Chuyển ${formatVND(amt)} từ Ví ${fromC.code} sang ${toC.code}`);
         await syncAllData(false);
-        showToast(`🎉 Đã đặt ngày Chầu ${formatDateVN(selectedDate)}!`);
+        showToast(`🔄 Đã chuyển ${formatVND(amt)} từ Ví ${fromC.code} sang ${toC.code}!`);
       } catch (err) {
         setLoading(false);
-        showToast('Lỗi đặt ngày Chầu: ' + err.message, 'error');
+        showToast('Lỗi chuyển Ví: ' + err.message, 'error');
       }
     }
 
@@ -2817,7 +2944,10 @@
 
               <div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-teal-50/70 border border-teal-200 text-xs">
                 <span class="font-bold text-teal-900">💰 Ví đóng trước: ${formatVND(wallet)}</span>
-                <button onclick="openAddWalletModal(${customer.id})" class="font-extrabold text-teal-700 underline">+ Nạp Ví</button>
+                <div class="flex items-center gap-2">
+                  ${wallet > 0 ? `<button onclick="openTransferWalletModal(${customer.id})" class="font-extrabold text-blue-700 underline">Chuyển Ví</button>` : ''}
+                  <button onclick="openAddWalletModal(${customer.id})" class="font-extrabold text-teal-700 underline">+ Nạp Ví</button>
+                </div>
               </div>
             </div>
 
@@ -3141,7 +3271,7 @@
             const amt = Number(leg.daily_amount) || 0;
             if (amt > 0 && left >= amt) {
               await callApi({
-                action: 'collect_payment',
+                action: 'pay_manual',
                 customer_id: cid,
                 leg_id: Number(leg.id),
                 manager_id: c ? c.manager_id : null,
