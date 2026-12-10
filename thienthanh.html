@@ -423,6 +423,14 @@
         </div>
       </div>
 
+      <div class="bg-purple-50 rounded-2xl p-4 border border-purple-200 shadow-xs flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p class="text-[11px] font-bold text-purple-800 uppercase">🎉 Tiền Chầu Chi Ra Ngày Đang Xem (Số tiền Chầu × số chân)</p>
+          <p id="settleChauTodaySub" class="text-xs text-purple-700 mt-0.5">0 chân lấy Chầu trong ngày này</p>
+        </div>
+        <p id="settleChauTodayTotal" class="text-xl font-extrabold text-purple-900">0đ</p>
+      </div>
+
       <div id="settlementList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
 
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
@@ -2254,23 +2262,172 @@
       if (activeTab === 'managers') renderManagers();
     }
 
+    function renderCustomers() {
+      const visibleCustomers = getVisibleCustomers().slice().sort((a, b) => compareCode(a.code, b.code));
+      const enriched = visibleCustomers.map(c => {
+        const legs = db.legs.filter(l => Number(l.customer_id) === Number(c.id));
+        const totalLoan = legs.reduce((s, l) => s + getLegLoanTotal(l), 0);
+        const totalPaid = legs.reduce((s, l) => s + getLegPaidTotal(l), 0);
+        const rem = Math.max(0, totalLoan - totalPaid);
+        const isSettled = legs.length > 0 && rem === 0;
+        return { customer: c, legs, totalLoan, totalPaid, rem, isSettled };
+      });
+
+      const counts = {
+        active: enriched.filter(x => !x.isSettled).length,
+        settled: enriched.filter(x => x.isSettled).length,
+        all: enriched.length
+      };
+
+      const filterDefs = [
+        ['cfActive', 'active', `Đang góp (${counts.active})`],
+        ['cfSettled', 'settled', `Đã tất toán (${counts.settled})`],
+        ['cfAll', 'all', `Tất cả (${counts.all})`]
+      ];
+      filterDefs.forEach(([elId, key, label]) => {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        el.textContent = label;
+        el.className = customerFilter === key
+          ? 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white transition'
+          : 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+      });
+
+      const q = (document.getElementById('customerSearch')?.value || '').trim().toLowerCase();
+      const filtered = enriched.filter(({ customer, isSettled }) => {
+        if (customerFilter === 'active' && isSettled) return false;
+        if (customerFilter === 'settled' && !isSettled) return false;
+        if (!q) return true;
+        return `${customer.code} ${customer.name} ${customer.phone || ''} ${customer.cccd || ''}`.toLowerCase().includes(q);
+      });
+
+      const grid = document.getElementById('customersGrid');
+      if (!grid) return;
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="md:col-span-2 lg:col-span-3 bg-white rounded-2xl p-8 text-center border border-slate-200 text-xs sm:text-sm text-slate-500">Không tìm thấy khách hàng nào phù hợp.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(({ customer, legs, totalLoan, totalPaid, rem, isSettled }) => {
+        const mgr = getManagerById(customer.manager_id);
+        const wallet = Number(customer.wallet_balance) || 0;
+        const pct = totalLoan > 0 ? Math.min(100, Math.round((totalPaid / totalLoan) * 100)) : 0;
+
+        const legsListHtml = legs.map((l, idx) => {
+          const lLoan = getLegLoanTotal(l);
+          const lPaid = getLegPaidTotal(l);
+          const lRem = Math.max(0, lLoan - lPaid);
+          return `
+            <div class="flex items-center justify-between text-[11px] py-1 border-b border-slate-100 last:border-b-0">
+              <span class="text-slate-600"><strong>Dây ${idx + 1}:</strong> Lấy ${formatVND(lLoan)} (${formatVND(l.daily_amount)}/ngày)</span>
+              <span class="font-bold ${lRem === 0 ? 'text-emerald-700' : 'text-rose-700'}">${lRem === 0 ? 'Xong' : `Nợ ${formatVND(lRem)}`}</span>
+            </div>`;
+        }).join('');
+
+        return `
+          <div class="bg-white rounded-2xl p-4 border ${isSettled ? 'border-emerald-200 bg-emerald-50/15' : 'border-slate-200'} shadow-xs space-y-3 flex flex-col justify-between">
+            <div class="space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="px-2 py-0.5 rounded-lg bg-slate-900 text-white text-xs font-extrabold">${esc(customer.code)}</span>
+                    <h3 class="text-sm font-extrabold text-slate-900 truncate">${esc(customer.name)}</h3>
+                    ${isSettled ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">Đã tất toán</span>` : ''}
+                  </div>
+                  <p class="text-[11px] text-slate-500 mt-0.5">${esc(customer.phone || 'Chưa có SĐT')} • QL: <strong>${esc(mgr ? mgr.name : '-')}</strong></p>
+                  ${customer.address ? `<p class="text-[11px] text-slate-400 truncate mt-0.5">📍 ${esc(customer.address)}</p>` : ''}
+                </div>
+                <button onclick="openEditCustomerModal(${customer.id})" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold shrink-0">
+                  ✏️ Sửa
+                </button>
+              </div>
+
+              <div class="grid grid-cols-3 gap-1.5 bg-slate-50 rounded-xl p-2 border border-slate-200/80 text-center">
+                <div>
+                  <p class="text-[10px] font-bold text-slate-400">TỔNG LẤY</p>
+                  <p class="text-xs font-extrabold text-slate-900 mt-0.5">${formatVND(totalLoan)}</p>
+                </div>
+                <div>
+                  <p class="text-[10px] font-bold text-emerald-600">ĐÃ TRẢ</p>
+                  <p class="text-xs font-extrabold text-emerald-700 mt-0.5">${formatVND(totalPaid)}</p>
+                </div>
+                <div>
+                  <p class="text-[10px] font-bold text-rose-600">CÒN NỢ</p>
+                  <p class="text-xs font-extrabold text-rose-700 mt-0.5">${formatVND(rem)}</p>
+                </div>
+              </div>
+
+              <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full bg-emerald-500 rounded-full" style="width:${pct}%"></div>
+              </div>
+
+              ${legs.length > 0 ? `<div class="px-1">${legsListHtml}</div>` : `<p class="text-[11px] text-slate-400 italic px-1">Chưa có khoản lấy nào.</p>`}
+
+              ${wallet > 0 ? `
+                <div class="px-3 py-1.5 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-between text-xs">
+                  <span class="font-bold text-teal-900">💰 Ví dư: ${formatVND(wallet)}</span>
+                  <button onclick="openTransferWalletModal(${customer.id})" class="font-extrabold text-blue-700 underline">🔄 Chuyển Ví</button>
+                </div>` : ''}
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
+              <button onclick="openAddLoanModal(${customer.id})" class="flex-1 py-2 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition active:scale-95">
+                + Lấy thêm
+              </button>
+              <button onclick="openFixedQrModal(${customer.id})" class="py-2 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition active:scale-95">
+                Thẻ QR
+              </button>
+              ${rem > 0 ? `
+                <button onclick="openSettleCustomerModal(${customer.id})" class="py-2 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition active:scale-95">
+                  ✅ Tất toán
+                </button>` : ''}
+              <button onclick="openReceiptModal(${customer.id})" class="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition active:scale-95">
+                🧾 Phiếu
+              </button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function copyRemindMessage(customerId) {
+      const c = getCustomerById(customerId);
+      if (!c) return;
+      const mgr = getManagerById(c.manager_id);
+      const s = getCustomerDailySummary(c, selectedDate);
+      const allLegs = db.legs.filter(l => Number(l.customer_id) === Number(c.id));
+      const totalLoan = allLegs.reduce((sum, l) => sum + getLegLoanTotal(l), 0);
+      const totalPaid = allLegs.reduce((sum, l) => sum + getLegPaidTotal(l), 0);
+      const totalRem = Math.max(0, totalLoan - totalPaid);
+      const dueAmt = s.remainingToday > 0 ? s.remainingToday : s.dueToday;
+
+      const msg = [
+        `Chào ${c.name} (${c.code}),`,
+        `Thông báo đóng tiền ngày ${formatDateVN(selectedDate)}:`,
+        `- Số tiền cần đóng hôm nay: ${formatVND(dueAmt)}`,
+        `- Tổng còn nợ lại: ${formatVND(totalRem)}`,
+        mgr ? `- Chuyển khoản: ${mgr.bank_code} - STK ${mgr.account_no} (${mgr.account_name})` : '',
+        `- Nội dung CK bắt buộc ghi: ${c.code}`
+      ].filter(Boolean).join('\n');
+
+      copyText(msg, `Đã copy tin nhắn nhắc nợ cho ${c.code} - ${c.name}!`);
+    }
+
     function renderDaily() {
       const visibleCustomers = getVisibleCustomers().slice().sort((a, b) => compareCode(a.code, b.code));
 
       const mgrWrap = document.getElementById('dailyManagerFilterWrap');
       const mgrSel = document.getElementById('dailyManagerFilter');
       if (mgrWrap && mgrSel) {
-        if (currentRole === 'admin' && db.managers.length > 0) {
+        if (currentRole === 'admin') {
           mgrWrap.classList.remove('hidden');
-          const prev = dailyManagerFilter;
-          mgrSel.innerHTML = `<option value="all">Tất cả Quản lý (${visibleCustomers.length})</option>` +
-            db.managers.map(m => {
-              const cnt = visibleCustomers.filter(c => String(c.manager_id) === String(m.id)).length;
-              return `<option value="${m.id}">${esc(m.name)} (${cnt})</option>`;
-            }).join('');
-          mgrSel.value = prev;
+          const prev = dailyManagerFilter || 'all';
+          mgrSel.innerHTML = `<option value="all">Tất cả Quản lý (${db.managers.length})</option>` +
+            db.managers.map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.bank_code)})</option>`).join('');
+          mgrSel.value = [...mgrSel.options].some(o => o.value === prev) ? prev : 'all';
+          dailyManagerFilter = mgrSel.value;
         } else {
           mgrWrap.classList.add('hidden');
+          dailyManagerFilter = 'all';
         }
       }
 
@@ -2280,6 +2437,7 @@
 
       let totalDue = 0;
       let totalCollected = 0;
+      let totalRemaining = 0;
       let totalCash = 0;
       let totalOther = 0;
       let chauCustCount = 0;
@@ -2289,6 +2447,7 @@
         const s = getCustomerDailySummary(c, selectedDate);
         totalDue += s.dueToday;
         totalCollected += s.paidToday;
+        totalRemaining += s.remainingToday;
         totalCash += s.cashToday;
         totalOther += (s.bankToday + s.walletToday);
         if (s.chauLegs.length > 0) chauCustCount++;
@@ -2298,8 +2457,7 @@
         return { customer: c, summary: s };
       });
 
-      const totalRemaining = Math.max(0, totalDue - totalCollected);
-      const pct = totalDue > 0 ? Math.round((totalCollected / totalDue) * 100) : 0;
+      const pct = totalDue > 0 ? Math.min(100, Math.round(((totalDue - totalRemaining) / totalDue) * 100)) : 0;
 
       document.getElementById('statTotalDue').textContent = formatVND(totalDue);
       document.getElementById('statDateSub').textContent = `Ngày ${formatDateVN(selectedDate)}`;
@@ -2457,9 +2615,9 @@
               <button onclick="openFixedQrModal(${customer.id})" class="py-2 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition active:scale-95">
                 Thẻ QR
               </button>
-              ${!locked ? `
-                <button onclick="openChauModal(${customer.id})" class="py-2 px-2.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-xs font-bold transition active:scale-95">
-                  Chầu
+              ${!locked && totalRemAll > 0 ? `
+                <button onclick="openSettleCustomerModal(${customer.id})" class="py-2 px-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition active:scale-95">
+                  ✅ Tất toán
                 </button>` : ''}
               ${summary.paidLegs.length > 0 && !locked ? `
                 <button onclick="openUndoPaymentModal(${customer.id})" class="py-2 px-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition active:scale-95">
@@ -2839,169 +2997,147 @@
       openModal('actionModal');
     }
 
-    function copyRemindMessage(customerId) {
+    function openSettleCustomerModal(customerId) {
       const c = getCustomerById(customerId);
       if (!c) return;
-      const mgr = getManagerById(c.manager_id);
-      const s = getCustomerDailySummary(c, selectedDate);
       const allLegs = db.legs.filter(l => Number(l.customer_id) === Number(c.id));
-      const totalLoan = allLegs.reduce((sum, l) => sum + getLegLoanTotal(l), 0);
-      const totalPaid = allLegs.reduce((sum, l) => sum + getLegPaidTotal(l), 0);
-      const remAll = Math.max(0, totalLoan - totalPaid);
+      const activeLegs = allLegs.map((l, idx) => {
+        const loan = getLegLoanTotal(l);
+        const paid = getLegPaidTotal(l);
+        const rem = Math.max(0, loan - paid);
+        return { leg: l, idx, loan, paid, rem };
+      }).filter(x => x.rem > 0);
 
-      const msg = [
-        `📋 THÔNG BÁO ĐÓNG HỤI NGÀY ${formatDateVN(selectedDate)}`,
-        `• Khách hàng: ${c.name} (Mã: ${c.code})`,
-        `• Cần đóng hôm nay: ${formatVND(s.remainingToday > 0 ? s.remainingToday : s.dueToday)}`,
-        `• Tổng lấy: ${formatVND(totalLoan)} | Đã trả: ${formatVND(totalPaid)} | Còn nợ: ${formatVND(remAll)}`,
-        mgr ? `• STK nhận: ${mgr.bank_code} - ${mgr.account_no} (${mgr.account_name})` : '',
-        `• Nội dung CK ghi đúng mã: ${c.code}`
-      ].filter(Boolean).join('\n');
-
-      copyText(msg, `Đã copy tin nhắn nhắc nợ ${c.code}!`);
-    }
-
-    // =========================================================================
-    // 10. TAB 2: KHÁCH HÀNG & THÊM VÍ
-    // =========================================================================
-    function renderCustomers() {
-      const list = getVisibleCustomers().slice().sort((a, b) => compareCode(a.code, b.code));
-      const enriched = list.map(c => {
-        const legs = db.legs.filter(l => Number(l.customer_id) === Number(c.id));
-        const totalLoan = legs.reduce((s, l) => s + getLegLoanTotal(l), 0);
-        const totalPaid = legs.reduce((s, l) => s + getLegPaidTotal(l), 0);
-        const rem = Math.max(0, totalLoan - totalPaid);
-        const isSettled = legs.length > 0 && rem === 0;
-        return { customer: c, legs, totalLoan, totalPaid, rem, isSettled };
-      });
-
-      const counts = {
-        active: enriched.filter(x => !x.isSettled).length,
-        settled: enriched.filter(x => x.isSettled).length,
-        all: enriched.length
-      };
-
-      [
-        ['cfActive', 'active', `Đang góp (${counts.active})`],
-        ['cfSettled', 'settled', `Đã tất toán (${counts.settled})`],
-        ['cfAll', 'all', `Tất cả (${counts.all})`]
-      ].forEach(([id, key, lbl]) => {
-        const btn = document.getElementById(id);
-        if (!btn) return;
-        btn.textContent = lbl;
-        btn.className = customerFilter === key
-          ? 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white transition'
-          : 'shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
-      });
-
-      const q = (document.getElementById('customerSearch')?.value || '').trim().toLowerCase();
-      const filtered = enriched.filter(({ customer, isSettled }) => {
-        if (customerFilter === 'active' && isSettled) return false;
-        if (customerFilter === 'settled' && !isSettled) return false;
-        if (!q) return true;
-        return `${customer.code} ${customer.name} ${customer.phone || ''} ${customer.cccd || ''}`.toLowerCase().includes(q);
-      });
-
-      const grid = document.getElementById('customersGrid');
-      if (filtered.length === 0) {
-        grid.innerHTML = `<div class="md:col-span-3 bg-white rounded-2xl p-8 text-center border border-slate-200 text-xs sm:text-sm text-slate-500">Không tìm thấy khách hàng nào.</div>`;
+      if (activeLegs.length === 0) {
+        showToast('Khách hàng này đã tất toán hết nợ!', 'warning');
         return;
       }
 
-      grid.innerHTML = filtered.map(({ customer, legs, totalLoan, totalPaid, rem, isSettled }) => {
-        const mgr = getManagerById(customer.manager_id);
-        const wallet = Number(customer.wallet_balance) || 0;
-        return `
-          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3 flex flex-col justify-between">
-            <div class="space-y-2.5">
-              <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                  <div class="flex items-center gap-1.5">
-                    <span class="px-2 py-0.5 rounded-lg bg-slate-900 text-white text-xs font-extrabold">${esc(customer.code)}</span>
-                    <h3 class="text-sm font-extrabold text-slate-900 truncate">${esc(customer.name)}</h3>
-                  </div>
-                  <p class="text-[11px] text-slate-500 mt-0.5">${esc(customer.phone || 'Chưa có SĐT')} • QL: ${esc(mgr ? mgr.name : '-')}</p>
-                </div>
-                <span class="px-2 py-0.5 rounded-lg ${isSettled ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-50 text-blue-700'} text-[10px] font-extrabold shrink-0">
-                  ${isSettled ? 'Tất toán' : `${legs.length} dây`}
-                </span>
-              </div>
-
-              <div class="grid grid-cols-3 gap-1.5 bg-slate-50 rounded-xl p-2 border border-slate-200/80 text-center text-xs">
-                <div>
-                  <p class="text-[10px] text-slate-400 font-bold">LẤY</p>
-                  <p class="font-extrabold text-slate-900 mt-0.5">${formatVND(totalLoan)}</p>
-                </div>
-                <div>
-                  <p class="text-[10px] text-emerald-600 font-bold">ĐÃ TRẢ</p>
-                  <p class="font-extrabold text-emerald-700 mt-0.5">${formatVND(totalPaid)}</p>
-                </div>
-                <div>
-                  <p class="text-[10px] text-rose-600 font-bold">CÒN NỢ</p>
-                  <p class="font-extrabold text-rose-700 mt-0.5">${formatVND(rem)}</p>
-                </div>
-              </div>
-
-              <div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-teal-50/70 border border-teal-200 text-xs">
-                <span class="font-bold text-teal-900">💰 Ví đóng trước: ${formatVND(wallet)}</span>
-                <div class="flex items-center gap-2">
-                  ${wallet > 0 ? `<button onclick="openTransferWalletModal(${customer.id})" class="font-extrabold text-blue-700 underline">Chuyển Ví</button>` : ''}
-                  <button onclick="openAddWalletModal(${customer.id})" class="font-extrabold text-teal-700 underline">+ Nạp Ví</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="flex flex-wrap gap-1.5 pt-1">
-              <button onclick="openAddLoanModal(${customer.id})" class="flex-1 py-2 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition active:scale-95">
-                + Lấy thêm
-              </button>
-              <button onclick="openFixedQrModal(${customer.id})" class="py-2 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition active:scale-95">
-                Thẻ QR
-              </button>
-              <button onclick="openEditCustomerModal(${customer.id})" class="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition active:scale-95">
-                ✏️ Sửa
-              </button>
-              <button onclick="openReceiptModal(${customer.id})" class="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition active:scale-95">
-                🧾 Phiếu
-              </button>
-            </div>
-          </div>`;
-      }).join('');
-    }
-
-    function openAddWalletModal(customerId) {
-      const c = getCustomerById(customerId);
-      if (!c) return;
-      document.getElementById('actionModalTitle').textContent = `💰 Nạp Ví Đóng Trước — ${c.code}`;
+      const wallet = Number(c.wallet_balance) || 0;
+      document.getElementById('actionModalTitle').textContent = `✅ Tất Toán Dứt Điểm — ${c.code} (${c.name})`;
       document.getElementById('actionModalBody').innerHTML = `
-        <p class="text-xs text-slate-600">Khách hàng: <strong>${esc(c.name)}</strong> (Ví hiện có: <strong>${formatVND(c.wallet_balance || 0)}</strong>)</p>
+        <p class="text-xs text-slate-600">Chọn dây cần tất toán toàn bộ số nợ còn lại trong ngày <strong>${formatDateVN(selectedDate)}</strong>:</p>
+        <div class="space-y-2 max-h-56 overflow-y-auto">
+          ${activeLegs.map(x => `
+            <label class="flex items-center justify-between p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs cursor-pointer">
+              <div class="flex items-center gap-2">
+                <input type="checkbox" name="settleLegChk" value="${x.leg.id}" data-rem="${x.rem}" checked onchange="updateSettleModalPreview(${wallet})" class="w-4 h-4 accent-amber-600" />
+                <div>
+                  <p class="font-extrabold text-slate-900">Dây ${x.idx + 1} (Lấy ${formatVND(x.loan)})</p>
+                  <p class="text-[11px] text-slate-500">Đã trả: ${formatVND(x.paid)}</p>
+                </div>
+              </div>
+              <span class="font-extrabold text-rose-700">${formatVND(x.rem)}</span>
+            </label>
+          `).join('')}
+        </div>
+        ${wallet > 0 ? `
+          <label class="flex items-center gap-2 p-2.5 rounded-xl bg-teal-50 border border-teal-200 text-xs font-bold text-teal-900 cursor-pointer">
+            <input type="checkbox" id="settleUseWalletChk" checked onchange="updateSettleModalPreview(${wallet})" class="w-4 h-4 accent-teal-600" />
+            <span>Trừ thêm số dư Ví hiện có (${formatVND(wallet)}) vào tiền tất toán</span>
+          </label>` : ''}
+        <div id="settlePreviewBox" class="p-3 rounded-xl bg-slate-900 text-white text-xs space-y-1"></div>
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">Số tiền nạp thêm vào Ví (VNĐ) *</label>
-          <input id="napWalletAmt" type="number" min="1000" step="10000" value="200000" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-extrabold text-teal-800" />
+          <label class="block text-xs font-bold text-slate-600 mb-1">Hình thức nhận tiền tất toán</label>
+          <select id="settleMethodSel" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-bold">
+            <option value="cash">💵 Tiền mặt</option>
+            <option value="bank">🏦 Chuyển khoản ngân hàng</option>
+          </select>
         </div>
         <div class="flex gap-2 pt-1">
           <button type="button" onclick="closeModal('actionModal')" class="flex-1 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm">Hủy</button>
-          <button type="button" onclick="confirmNapWallet(${c.id})" class="flex-1 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm">Xác nhận nạp</button>
+          <button type="button" onclick="confirmSettleCustomer(${c.id}, ${wallet})" class="flex-1 py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm">Xác nhận tất toán</button>
         </div>
       `;
+      updateSettleModalPreview(wallet);
       openModal('actionModal');
     }
 
-    async function confirmNapWallet(customerId) {
-      const amt = Math.max(0, Number(document.getElementById('napWalletAmt')?.value || 0));
-      if (amt <= 0) return;
+    function updateSettleModalPreview(wallet = 0) {
+      const box = document.getElementById('settlePreviewBox');
+      if (!box) return;
+      const checked = [...document.querySelectorAll('input[name="settleLegChk"]:checked')];
+      const totalRem = checked.reduce((s, el) => s + (Number(el.dataset.rem) || 0), 0);
+      const useWallet = Boolean(document.getElementById('settleUseWalletChk')?.checked);
+      const walletUsed = useWallet ? Math.min(wallet, totalRem) : 0;
+      const netPay = Math.max(0, totalRem - walletUsed);
+      box.innerHTML = `
+        <div class="flex justify-between"><span>Tổng nợ tất toán:</span><strong>${formatVND(totalRem)}</strong></div>
+        ${walletUsed > 0 ? `<div class="flex justify-between text-teal-300"><span>Cấn trừ từ Ví:</span><strong>-${formatVND(walletUsed)}</strong></div>` : ''}
+        <div class="flex justify-between text-amber-300 text-sm pt-1 border-t border-slate-700"><span>Khách cần đóng thêm:</span><strong>${formatVND(netPay)}</strong></div>
+      `;
+    }
+
+    async function confirmSettleCustomer(customerId, wallet = 0) {
       const c = getCustomerById(customerId);
+      const checked = [...document.querySelectorAll('input[name="settleLegChk"]:checked')];
+      if (checked.length === 0) {
+        showToast('Hãy chọn ít nhất 1 dây để tất toán!', 'warning');
+        return;
+      }
+      const method = document.getElementById('settleMethodSel')?.value || 'cash';
+      const useWallet = Boolean(document.getElementById('settleUseWalletChk')?.checked);
+      let walletLeft = useWallet ? wallet : 0;
+      let totalWalletUsed = 0;
+      let totalNetPaid = 0;
+
       closeModal('actionModal');
-      setLoading(true, 'Đang nạp tiền vào Ví...');
+      setLoading(true, 'Đang xử lý tất toán...');
       try {
-        await callApi({ action: 'add_wallet', customer_id: Number(customerId), amount: amt }, false);
+        for (const el of checked) {
+          const legId = Number(el.value);
+          const leg = db.legs.find(l => Number(l.id) === legId);
+          const rem = Number(el.dataset.rem) || 0;
+          if (!leg || rem <= 0) continue;
+
+          const wUsed = Math.min(walletLeft, rem);
+          const cashOrBank = Math.max(0, rem - wUsed);
+          walletLeft -= wUsed;
+          totalWalletUsed += wUsed;
+          totalNetPaid += cashOrBank;
+
+          await callApi({
+            action: 'pay_manual',
+            customer_id: Number(customerId),
+            leg_id: legId,
+            manager_id: c ? c.manager_id : null,
+            pay_date: selectedDate,
+            amount: rem,
+            method: cashOrBank > 0 ? method : 'wallet',
+            note: `Tất toán dứt điểm${wUsed > 0 ? ` (Trừ Ví ${formatVND(wUsed)})` : ''}`
+          }, false);
+
+          const loanTotal = getLegLoanTotal(leg);
+          const daily = Math.max(1000, Number(leg.daily_amount) || 200000);
+          const totalDays = Math.max(1, Number(leg.total_days) || Math.ceil(loanTotal / daily));
+          await callApi({
+            action: 'update_leg',
+            leg_id: legId,
+            daily_amount: daily,
+            total_days: totalDays,
+            paid_days: totalDays,
+            start_date: normDate(leg.start_date),
+            chau_date: leg.chau_date ? normDate(leg.chau_date) : null,
+            status: 'completed',
+            chau_amount: loanTotal
+          }, false).catch(() => {});
+        }
+
+        if (totalWalletUsed > 0) {
+          await callApi({
+            action: 'add_wallet',
+            customer_id: Number(customerId),
+            amount: -totalWalletUsed
+          }, false);
+        }
+
         setLoading(false);
-        addAuditLog('Nạp Ví đóng trước', `${c ? c.code + ' - ' + c.name : 'KH#' + customerId}: Nạp ${formatVND(amt)}`);
+        addAuditLog('Tất toán khách hàng', `${c ? c.code + ' - ' + c.name : 'KH#' + customerId}: Tất toán ${formatVND(totalNetPaid + totalWalletUsed)}${totalWalletUsed > 0 ? ` (Trừ Ví ${formatVND(totalWalletUsed)})` : ''}`);
         await syncAllData(false);
-        showToast(`💰 Đã nạp ${formatVND(amt)} vào Ví!`);
+        showToast(`✅ Đã tất toán thành công cho ${c ? c.code + ' - ' + c.name : 'khách hàng'}!`);
       } catch (err) {
         setLoading(false);
-        showToast('Lỗi nạp ví: ' + err.message, 'error');
+        showToast('Lỗi tất toán: ' + err.message, 'error');
       }
     }
 
@@ -3325,20 +3461,28 @@
         ? db.managers
         : db.managers.filter(m => String(m.id) === String(currentRole));
 
+      let totalChauAmtAll = 0;
+      let totalChauLegsAll = 0;
+
       const settleBox = document.getElementById('settlementList');
       settleBox.innerHTML = mgrList.map(m => {
         const custs = visibleCustomers.filter(c => String(c.manager_id) === String(m.id));
-        let due = 0, cash = 0, bank = 0, wallet = 0, chauCnt = 0;
+        let due = 0, cash = 0, bank = 0, wallet = 0, missing = 0, chauLegsCnt = 0, chauAmt = 0;
         custs.forEach(c => {
           const s = getCustomerDailySummary(c, selectedDate);
           due += s.dueToday;
           cash += s.cashToday;
           bank += s.bankToday;
           wallet += s.walletToday;
-          if (s.chauLegs.length > 0) chauCnt++;
+          missing += s.remainingToday;
+          if (s.chauLegs.length > 0) {
+            chauLegsCnt += s.chauLegs.length;
+            chauAmt += s.chauLegs.reduce((sum, leg) => sum + getLegLoanTotal(leg), 0);
+          }
         });
+        totalChauAmtAll += chauAmt;
+        totalChauLegsAll += chauLegsCnt;
         const collected = cash + bank + wallet;
-        const missing = Math.max(0, due - collected);
         return `
           <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
             <div class="flex items-center justify-between">
@@ -3362,25 +3506,32 @@
                 <p class="font-bold text-blue-900 mt-0.5">${formatVND(cash)} / ${formatVND(bank)} / ${formatVND(wallet)}</p>
               </div>
               <div class="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200">
-                <p class="text-[10px] text-rose-700 font-bold">CÒN THIẾU / CHẦU</p>
-                <p class="font-extrabold text-rose-700 mt-0.5">${formatVND(missing)} • ${chauCnt} Chầu</p>
+                <p class="text-[10px] text-rose-700 font-bold">CÒN THIẾU / TIỀN CHẦU</p>
+                <p class="font-extrabold text-rose-700 mt-0.5">Thiếu: ${formatVND(missing)} • <span class="text-purple-800">Chầu: ${formatVND(chauAmt)} (${chauLegsCnt} chân)</span></p>
               </div>
             </div>
           </div>`;
       }).join('');
 
+      const chauTotalEl = document.getElementById('settleChauTodayTotal');
+      const chauSubEl = document.getElementById('settleChauTodaySub');
+      if (chauTotalEl) chauTotalEl.textContent = formatVND(totalChauAmtAll);
+      if (chauSubEl) chauSubEl.textContent = `${totalChauLegsAll} chân lấy Chầu trong ngày ${formatDateVN(selectedDate)}`;
+
       const clearBtn = document.getElementById('btnClearAudit');
       if (clearBtn) clearBtn.classList.toggle('hidden', currentRole !== 'admin');
 
+      const logs = (db.audit_logs && db.audit_logs.length > 0 ? db.audit_logs : auditLogs)
+        .filter(l => currentRole === 'admin' || !l.manager_id || String(l.manager_id) === String(currentRole));
+
       const logBox = document.getElementById('auditLogList');
-      const logs = (db.audit_logs || []).filter(l => currentRole === 'admin' || String(l.manager_id) === String(currentRole));
       if (logs.length === 0) {
         logBox.innerHTML = `<div class="p-6 text-center text-slate-400">Chưa có nhật ký thao tác nào.</div>`;
       } else {
         logBox.innerHTML = logs.slice(0, 60).map(l => `
           <div class="px-4 py-2.5 flex items-start justify-between gap-2">
             <div>
-              <span class="font-extrabold text-slate-800">${esc(l.log_action)}</span>
+              <span class="font-bold text-slate-900">${esc(l.log_action)}</span>
               <span class="text-slate-600"> — ${esc(l.detail)}</span>
               <p class="text-[10px] text-slate-400 mt-0.5">Bởi: ${esc(l.actor || '-')}</p>
             </div>
@@ -3446,7 +3597,7 @@
         const sumRows = db.managers.map((m, idx) => {
           const bg = MANAGER_EXCEL_PALETTE[idx % MANAGER_EXCEL_PALETTE.length];
           const custs = visibleCustomers.filter(c => String(c.manager_id) === String(m.id));
-          let due = 0, col = 0, cash = 0, bank = 0, wallet = 0, miss = 0, chau = 0;
+          let due = 0, col = 0, cash = 0, bank = 0, wallet = 0, miss = 0, chauAmt = 0;
           custs.forEach(c => {
             const s = getCustomerDailySummary(c, selectedDate);
             due += s.dueToday;
@@ -3455,14 +3606,16 @@
             bank += s.bankToday;
             wallet += s.walletToday;
             miss += s.remainingToday;
-            if (s.chauLegs.length > 0) chau++;
+            if (s.chauLegs.length > 0) {
+              chauAmt += s.chauLegs.reduce((sum, leg) => sum + getLegLoanTotal(leg), 0);
+            }
           });
-          return { m, bg, count: custs.length, due, col, cash, bank, wallet, miss, chau };
+          return { m, bg, count: custs.length, due, col, cash, bank, wallet, miss, chauAmt };
         });
 
-        let gCnt = 0, gDue = 0, gCol = 0, gCash = 0, gBank = 0, gWal = 0, gMiss = 0, gChau = 0;
+        let gCnt = 0, gDue = 0, gCol = 0, gCash = 0, gBank = 0, gWal = 0, gMiss = 0, gChauAmt = 0;
         const bodySum = sumRows.map(r => {
-          gCnt += r.count; gDue += r.due; gCol += r.col; gCash += r.cash; gBank += r.bank; gWal += r.wallet; gMiss += r.miss; gChau += r.chau;
+          gCnt += r.count; gDue += r.due; gCol += r.col; gCash += r.cash; gBank += r.bank; gWal += r.wallet; gMiss += r.miss; gChauAmt += r.chauAmt;
           const tdTxt = `background-color:${r.bg};border:1pt solid #1e293b;padding:7px 12px;font-weight:bold;white-space:nowrap;`;
           const tdNum = `${tdTxt}text-align:right;mso-number-format:'\\@';`;
           return `
@@ -3476,7 +3629,7 @@
               <td style="${tdNum}">${formatNumDots(r.bank)}</td>
               <td style="${tdNum}">${formatNumDots(r.wallet)}</td>
               <td style="${tdNum}">${formatNumDots(r.miss)}</td>
-              <td style="${tdTxt}text-align:center;">${r.chau}</td>
+              <td style="${tdNum}">${formatNumDots(r.chauAmt)}</td>
             </tr>`;
         }).join('');
 
@@ -3485,7 +3638,7 @@
             <colgroup>
               <col width="55" /><col width="145" /><col width="80" /><col width="210" />
               <col width="115" /><col width="155" /><col width="155" /><col width="145" />
-              <col width="145" /><col width="145" /><col width="145" /><col width="120" />
+              <col width="145" /><col width="145" /><col width="145" /><col width="160" />
             </colgroup>
             <tr><td colspan="12" style="font-size:11pt;font-weight:bold;color:#0f172a;padding:6px 4px;">I. BÁO CÁO TỔNG HỢP THEO TỪNG QUẢN LÝ</td></tr>
             <tr>
@@ -3498,7 +3651,7 @@
               <th width="145" style="${thStyle}">Chuyển khoản</th>
               <th width="145" style="${thStyle}">Trừ Ví</th>
               <th width="145" style="${thStyle}">Còn thiếu</th>
-              <th width="120" style="${thStyle}">Khoản Chầu</th>
+              <th width="160" style="${thStyle}">Tiền Chầu hôm nay</th>
             </tr>
             ${bodySum}
             <tr>
@@ -3510,7 +3663,7 @@
               <td style="${totNumStyle}">${formatNumDots(gBank)}</td>
               <td style="${totNumStyle}">${formatNumDots(gWal)}</td>
               <td style="${totNumStyle}">${formatNumDots(gMiss)}</td>
-              <td style="${totStyle}text-align:center;">${gChau}</td>
+              <td style="${totNumStyle}">${formatNumDots(gChauAmt)}</td>
             </tr>
           </table><br/>`;
       }
