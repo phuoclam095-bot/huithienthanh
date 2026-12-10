@@ -250,7 +250,6 @@
         </div>
       </div>
 
-      <!-- Thanh trừ ví đóng trước (dự phòng khi tắt chế độ tự động trừ ví) -->
       <div id="bulkWalletBanner" class="hidden bg-teal-50 rounded-2xl p-3.5 border border-teal-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div class="flex items-center gap-2.5">
           <span class="w-8 h-8 rounded-xl bg-teal-600 text-white flex items-center justify-center text-sm font-extrabold shrink-0">💰</span>
@@ -406,7 +405,6 @@
         </div>
       </div>
 
-      <!-- 3 thẻ tổng quan Dòng tiền toàn hệ thống / theo Quản lý -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
           <p class="text-[11px] font-bold text-slate-500 uppercase">Tổng vốn đã giải ngân</p>
@@ -427,7 +425,6 @@
 
       <div id="settlementList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
 
-      <!-- Nhật ký thao tác (Audit Log) -->
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
           <div>
@@ -455,7 +452,7 @@
     </section>
   </main>
 
-  <!-- ==================== MOBILE BOTTOM NAVIGATION (5 MỤC GỌN GÀNG) ==================== -->
+  <!-- ==================== MOBILE BOTTOM NAVIGATION ==================== -->
   <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 shadow-[0_-2px_12px_rgba(0,0,0,0.06)]">
     <div id="mobileNavGrid" class="grid grid-cols-5 h-16">
       <button onclick="switchTab('daily')" id="mNavDaily" class="flex flex-col items-center justify-center gap-0.5 transition">
@@ -784,7 +781,6 @@
           <select id="acManagerId" required onchange="onCustomerManagerSelectChange()" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold"></select>
         </div>
 
-        <!-- PHẦN KHOẢN LẤY TIỀN & MỨC ĐÓNG HẰNG NGÀY (HIỆN KHI TẠO KHÁCH MỚI) -->
         <div id="acLoanSetupBox" class="p-3.5 rounded-2xl bg-emerald-50/80 border border-emerald-200 space-y-2.5">
           <div class="flex items-center justify-between">
             <p class="text-xs font-extrabold text-emerald-900">💰 Thông tin khoản lấy &amp; đóng mỗi ngày</p>
@@ -986,8 +982,600 @@
     let currentUser = null;
     let isAutoWalletRunning = false;
     let skippedAutoWalletToday = new Set();
-// ... existing code ... -->
-    // Tự động trừ Ví đóng trước hằng ngày (chạy ngầm khi đồng bộ dữ liệu cho ngày hôm nay)
+
+    let db = { managers: [], customers: [], groups: [], legs: [], payments: [], bank_txs: [], audit_logs: [] };
+    let currentRole = 'admin';
+    let selectedDate = getTodayVN();
+    let activeTab = 'daily';
+    let dailyFilter = 'all';
+    let customerFilter = 'active';
+    let dailyManagerFilter = 'all';
+    let txDateMode = 'today';
+    let txCustomDate = getTodayVN();
+    let syncTimer = null;
+    let lastKnownTxMaxId = 0;
+    let activeQrData = null;
+    let activeReceiptCustomerId = null;
+    let assignTxSelectedMap = {};
+    let cccdStream = null;
+    let cccdScanning = false;
+    let cccdScanTimer = null;
+    let deferredInstallPrompt = null;
+
+    // =========================================================================
+    // 2. CORE HELPERS & DATE UTILITIES
+    // =========================================================================
+    function getTodayVN() {
+      const now = new Date();
+      const vn = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+      return `${vn.getFullYear()}-${String(vn.getMonth() + 1).padStart(2, '0')}-${String(vn.getDate()).padStart(2, '0')}`;
+    }
+
+    function normDate(d) {
+      if (!d) return '';
+      const s = String(d).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      try {
+        const dt = new Date(s);
+        if (!isNaN(dt.getTime())) {
+          const vn = new Date(dt.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+          return `${vn.getFullYear()}-${String(vn.getMonth() + 1).padStart(2, '0')}-${String(vn.getDate()).padStart(2, '0')}`;
+        }
+      } catch (e) {}
+      return s.slice(0, 10);
+    }
+
+    function addDaysISO(iso, days) {
+      const base = normDate(iso) || getTodayVN();
+      const [y, m, d] = base.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d + Number(days || 0)));
+      return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+    }
+
+    function diffDaysISO(fromIso, toIso) {
+      const a = normDate(fromIso);
+      const b = normDate(toIso);
+      if (!a || !b) return 0;
+      const [y1, m1, d1] = a.split('-').map(Number);
+      const [y2, m2, d2] = b.split('-').map(Number);
+      return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+    }
+
+    function formatDateVN(d) {
+      const iso = normDate(d);
+      if (!iso) return '-';
+      const [y, m, day] = iso.split('-');
+      return `${day}/${m}/${y}`;
+    }
+
+    function formatTimeVN(d) {
+      if (!d) return '--:--';
+      try {
+        return new Date(d).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
+      } catch (e) {
+        return '--:--';
+      }
+    }
+
+    function formatVND(n) {
+      return new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0)) + 'đ';
+    }
+
+    function formatNumDots(n) {
+      return new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0));
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function compareCode(a, b) {
+      return String(a || '').localeCompare(String(b || ''), 'vi', { numeric: true, sensitivity: 'base' });
+    }
+
+    function setLoading(show, text = 'Đang tải dữ liệu...') {
+      const ov = document.getElementById('loadingOverlay');
+      const txt = document.getElementById('loadingText');
+      if (txt) txt.textContent = text;
+      if (ov) {
+        ov.classList.toggle('hidden', !show);
+        ov.classList.toggle('flex', show);
+      }
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function showToast(msg, type = 'success') {
+      const box = document.getElementById('toastContainer');
+      if (!box) return;
+      const cls = type === 'error' ? 'bg-rose-600 text-white' : type === 'warning' ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white';
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-lg text-xs sm:text-sm font-bold animate-slide-up ${cls}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 3400);
+    }
+
+    function copyText(text, okMsg = 'Đã sao chép!') {
+      const val = String(text || '');
+      if (!val) return;
+      const ta = document.createElement('textarea');
+      ta.value = val;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(okMsg);
+      } catch (e) {
+        showToast('Không thể sao chép tự động!', 'warning');
+      }
+      ta.remove();
+    }
+
+    function playTingTing() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        [880, 1318.5].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+          gain.gain.setValueAtTime(0.14, now + idx * 0.12);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.35);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.12);
+          osc.stop(now + idx * 0.12 + 0.36);
+        });
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 3. API & STORAGE
+    // =========================================================================
+    function loadSavedConfigs() {
+      try {
+        const c = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
+        config = { ...config, ...c, apiUrl: FIXED_API_URL, bankWebhookUrl: FIXED_BANK_WEBHOOK_URL };
+      } catch (e) {}
+      try {
+        const a = JSON.parse(localStorage.getItem(AUTH_CFG_KEY) || '{}');
+        authConfig = { ...authConfig, ...a, managerOverrides: a.managerOverrides || {} };
+      } catch (e) {}
+      try {
+        chauAmountOverrides = JSON.parse(localStorage.getItem(CHAU_AMOUNTS_KEY) || '{}');
+      } catch (e) {}
+      try {
+        auditLogs = JSON.parse(localStorage.getItem(AUDIT_LOG_KEY) || '[]');
+      } catch (e) {}
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlKey = urlParams.get('key');
+      if (urlKey) {
+        config.apiKey = urlKey.trim();
+        localStorage.setItem(CFG_KEY, JSON.stringify(config));
+      }
+      const savedDate = localStorage.getItem(SELECTED_DATE_KEY);
+      if (savedDate && /^\d{4}-\d{2}-\d{2}$/.test(savedDate)) {
+        selectedDate = savedDate;
+      }
+    }
+
+    function setConnectionStatus(connected, label) {
+      const pill = document.getElementById('connStatusPill');
+      const dot = document.getElementById('connDot');
+      const txt = document.getElementById('connText');
+      if (!pill || !dot || !txt) return;
+      if (connected) {
+        pill.className = 'cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+      } else {
+        pill.className = 'cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-500';
+      }
+      txt.textContent = label;
+    }
+
+    async function callApi(payload, showOverlay = false, loadingMsg = 'Đang xử lý...') {
+      if (showOverlay) setLoading(true, loadingMsg);
+      try {
+        const res = await fetch(config.apiUrl || FIXED_API_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': config.apiKey || FIXED_API_KEY
+          },
+          body: JSON.stringify(payload)
+        });
+        if (res.status === 401) throw new Error('Sai mã kết nối bảo mật (401)');
+        if (!res.ok) throw new Error(`Lỗi máy chủ (${res.status})`);
+        const data = await res.json();
+        setConnectionStatus(true, 'Đã kết nối');
+        return data;
+      } catch (err) {
+        setConnectionStatus(false, 'Mất kết nối');
+        throw err;
+      } finally {
+        if (showOverlay) setLoading(false);
+      }
+    }
+
+    function addAuditLog(actionName, detail) {
+      const actor = currentUser ? `${currentUser.name} (${currentUser.role === 'admin' ? 'Chủ hụi' : 'QL'})` : 'Hệ thống';
+      const entry = {
+        id: Date.now(),
+        actor,
+        manager_id: currentUser && currentUser.role !== 'admin' ? Number(currentUser.id) : null,
+        log_action: actionName,
+        detail,
+        created_at: new Date().toISOString()
+      };
+      auditLogs.unshift(entry);
+      if (auditLogs.length > 150) auditLogs = auditLogs.slice(0, 150);
+      try { localStorage.setItem(AUDIT_LOG_KEY, JSON.stringify(auditLogs)); } catch (e) {}
+      callApi({
+        action: 'add_audit_log',
+        actor: entry.actor,
+        manager_id: entry.manager_id,
+        log_action: entry.log_action,
+        detail: entry.detail
+      }, false).catch(() => {});
+    }
+
+    async function clearAuditLogs() {
+      auditLogs = [];
+      localStorage.removeItem(AUDIT_LOG_KEY);
+      renderSettlement();
+      callApi({ action: 'clear_audit_logs' }, false).catch(() => {});
+      showToast('Đã xóa nhật ký thao tác!');
+    }
+
+    // =========================================================================
+    // 4. AUTHENTICATION (LOGIN / LOGOUT)
+    // =========================================================================
+    function toggleLoginKeyBox() {
+      const box = document.getElementById('loginKeyBox');
+      if (box) box.classList.toggle('hidden');
+    }
+
+    function applyUserSession(user) {
+      currentUser = user;
+      currentRole = user.role === 'admin' ? 'admin' : String(user.id ?? '');
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
+
+      document.getElementById('loginOverlay').classList.add('hidden');
+      const badgeBox = document.getElementById('userBadgeBox');
+      badgeBox.classList.remove('hidden');
+      badgeBox.classList.add('flex');
+
+      const roleBadge = document.getElementById('userRoleBadge');
+      const nameSpan = document.getElementById('userDisplayName');
+      if (user.role === 'admin') {
+        roleBadge.textContent = '👑 Chủ hụi';
+        roleBadge.className = 'px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-extrabold';
+      } else {
+        roleBadge.textContent = '👤 Quản lý';
+        roleBadge.className = 'px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-extrabold';
+      }
+      nameSpan.textContent = user.name || user.username || 'User';
+
+      const logoutBtn = document.getElementById('btnHeaderLogout');
+      logoutBtn.classList.remove('hidden');
+      logoutBtn.classList.add('flex');
+
+      const cfgBtn = document.getElementById('btnHeaderConfig');
+      if (cfgBtn) cfgBtn.classList.toggle('hidden', user.role !== 'admin');
+
+      const dMgr = document.getElementById('dNavManagers');
+      const mMgr = document.getElementById('mNavManagers');
+      const mGrid = document.getElementById('mobileNavGrid');
+      if (user.role !== 'admin') {
+        if (dMgr) dMgr.classList.add('hidden');
+        if (mMgr) mMgr.classList.add('hidden');
+        if (mGrid) mGrid.className = 'grid grid-cols-4 h-16';
+      } else {
+        if (dMgr) dMgr.classList.remove('hidden');
+        if (mMgr) mMgr.classList.remove('hidden');
+        if (mGrid) mGrid.className = 'grid grid-cols-5 h-16';
+      }
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const u = (document.getElementById('loginUsername').value || '').trim();
+      const p = (document.getElementById('loginPassword').value || '').trim();
+      const keyVal = (document.getElementById('loginApiKey')?.value || '').trim();
+      if (keyVal) {
+        config.apiKey = keyVal;
+        localStorage.setItem(CFG_KEY, JSON.stringify(config));
+      }
+
+      const errEl = document.getElementById('loginError');
+      errEl.classList.add('hidden');
+      const btn = document.getElementById('loginSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Đang đăng nhập...';
+
+      try {
+        try {
+          const res = await callApi({ action: 'login', username: u, password: p }, false);
+          const result = (Array.isArray(res) ? res[0]?.result || res[0] : res?.result || res) || {};
+          if (result.ok && result.user) {
+            applyUserSession(result.user);
+            await syncAllData(true);
+            startAutoSyncLoop();
+            return;
+          }
+        } catch (err) {}
+
+        try {
+          const allRes = await callApi({ action: 'get_all' }, false);
+          const data = (Array.isArray(allRes) ? allRes[0]?.data : allRes?.data) || allRes || {};
+          const mgrs = Array.isArray(data.managers) ? data.managers : [];
+          const dbAdminUser = String(data.admin_username || authConfig.adminUsername || 'admin').trim();
+
+          if (u.toLowerCase() === dbAdminUser.toLowerCase() && p === String(authConfig.adminPassword || '123456')) {
+            applyUserSession({ id: 'admin', role: 'admin', name: 'Chủ hụi', username: dbAdminUser });
+            await syncAllData(true);
+            startAutoSyncLoop();
+            return;
+          }
+
+          const matchedMgr = mgrs.find(m => {
+            const mUser = String(m.username || m.phone || '').trim().toLowerCase();
+            const mPhone = String(m.phone || '').trim().toLowerCase();
+            const ov = authConfig.managerOverrides[m.id] || {};
+            const mPin = String(ov.password || m.pin_code || '1234').trim();
+            return (u.toLowerCase() === mUser || (mPhone && u.toLowerCase() === mPhone)) && p === mPin;
+          });
+
+          if (matchedMgr) {
+            applyUserSession({
+              id: matchedMgr.id,
+              role: matchedMgr.role === 'admin' ? 'admin' : 'manager',
+              name: matchedMgr.name,
+              username: matchedMgr.username || matchedMgr.phone
+            });
+            await syncAllData(true);
+            startAutoSyncLoop();
+            return;
+          }
+        } catch (err2) {
+          if (u.toLowerCase() === String(authConfig.adminUsername || 'admin').toLowerCase() && p === String(authConfig.adminPassword || '123456')) {
+            applyUserSession({ id: 'admin', role: 'admin', name: 'Chủ hụi', username: u });
+            renderAll();
+            return;
+          }
+        }
+
+        errEl.textContent = 'Sai tên đăng nhập, mật khẩu hoặc chưa đúng mã kết nối!';
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Đăng nhập';
+      }
+    }
+
+    function handleLogout() {
+      sessionStorage.removeItem(SESSION_KEY);
+      currentUser = null;
+      if (syncTimer) clearInterval(syncTimer);
+      document.getElementById('loginOverlay').classList.remove('hidden');
+      document.getElementById('userBadgeBox').classList.add('hidden');
+      document.getElementById('btnHeaderLogout').classList.add('hidden');
+      const btn = document.getElementById('loginSubmitBtn');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Đăng nhập';
+      }
+    }
+
+    // =========================================================================
+    // 5. DATA SYNC & CALCULATIONS
+    // =========================================================================
+    async function syncAllData(showOverlay = false) {
+      try {
+        const res = await callApi({ action: 'get_all' }, showOverlay, 'Đang đồng bộ sổ hụi...');
+        const data = (Array.isArray(res) ? res[0]?.data : res?.data) || res || {};
+
+        const prevMaxId = lastKnownTxMaxId;
+        const newTxs = Array.isArray(data.bank_txs) ? data.bank_txs : [];
+        const maxId = newTxs.reduce((m, t) => Math.max(m, Number(t.id) || 0), 0);
+
+        if (prevMaxId > 0 && maxId > prevMaxId) {
+          const freshAuto = newTxs.find(t => Number(t.id) > prevMaxId && t.status === 'auto_matched');
+          if (freshAuto) {
+            playTingTing();
+            showToast(`💸 Nhận +${formatVND(freshAuto.amount)} (${freshAuto.customer_code || freshAuto.bank_code})!`);
+          }
+        }
+        lastKnownTxMaxId = maxId;
+
+        if (data.admin_username) authConfig.adminUsername = data.admin_username;
+        if (typeof data.lock_past_days !== 'undefined') {
+          config.lockPastDays = String(data.lock_past_days) === 'true';
+        }
+
+        db = {
+          managers: Array.isArray(data.managers) ? data.managers : [],
+          customers: Array.isArray(data.customers) ? data.customers : [],
+          groups: Array.isArray(data.groups) ? data.groups : [],
+          legs: Array.isArray(data.legs) ? data.legs : [],
+          payments: Array.isArray(data.payments) ? data.payments : [],
+          bank_txs: newTxs,
+          audit_logs: Array.isArray(data.audit_logs) && data.audit_logs.length > 0 ? data.audit_logs : auditLogs
+        };
+
+        // Đồng bộ lại currentRole nếu Quản lý đăng nhập thiếu ID hoặc khác kiểu
+        if (currentUser && currentUser.role !== 'admin') {
+          const byId = db.managers.find(m => String(m.id) === String(currentRole));
+          if (!byId) {
+            const byMatch = db.managers.find(m =>
+              (currentUser.username && String(m.username || m.phone || '').trim().toLowerCase() === String(currentUser.username).trim().toLowerCase()) ||
+              (currentUser.name && String(m.name || '').trim().toLowerCase() === String(currentUser.name).trim().toLowerCase())
+            );
+            if (byMatch) {
+              currentRole = String(byMatch.id);
+              currentUser.id = byMatch.id;
+              sessionStorage.setItem(SESSION_KEY, JSON.stringify(currentUser));
+            }
+          }
+        }
+
+        if (config.autoWalletDeduct && selectedDate === getTodayVN()) {
+          const deducted = await runAutoWalletDeductToday();
+          if (deducted) return;
+        }
+
+        renderAll();
+      } catch (err) {
+        if (showOverlay) showToast('Lỗi đồng bộ: ' + err.message, 'error');
+      }
+    }
+
+    function startAutoSyncLoop() {
+      if (syncTimer) clearInterval(syncTimer);
+      syncTimer = setInterval(() => {
+        if (config.autoSync && currentUser && !document.hidden) {
+          syncAllData(false);
+        }
+      }, 10000);
+    }
+
+    function getCustomerById(id) {
+      return db.customers.find(c => Number(c.id) === Number(id)) || null;
+    }
+
+    function getManagerById(id) {
+      return db.managers.find(m => String(m.id) === String(id)) || null;
+    }
+
+    function getVisibleCustomers() {
+      if (currentRole === 'admin') return db.customers;
+      return db.customers.filter(c => String(c.manager_id) === String(currentRole));
+    }
+
+    function isDateLockedForUser(dateStr) {
+      if (!config.lockPastDays) return false;
+      if (currentRole === 'admin') return false;
+      return normDate(dateStr) < getTodayVN();
+    }
+
+    function getLegLoanTotal(leg) {
+      const chauAmt = Number(chauAmountOverrides[leg.id] ?? leg.chau_amount) || 0;
+      if (chauAmt > 0) return chauAmt;
+      return (Number(leg.daily_amount) || 0) * (Number(leg.total_days) || 0);
+    }
+
+    function getLegPaidTotal(leg) {
+      const pays = db.payments.filter(p => Number(p.leg_id) === Number(leg.id));
+      const sumPays = pays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const sumDays = (Number(leg.paid_days) || 0) * (Number(leg.daily_amount) || 0);
+      return Math.max(sumPays, sumDays);
+    }
+
+    function isLegChauOnDate(leg, dateStr) {
+      return Boolean(leg.chau_date && normDate(leg.chau_date) === normDate(dateStr));
+    }
+
+    function getLegPaymentOnDate(legId, dateStr) {
+      return db.payments.find(p => Number(p.leg_id) === Number(legId) && normDate(p.pay_date) === normDate(dateStr)) || null;
+    }
+
+    function getCustomerBadDebtDays(customer, dateStr) {
+      const target = normDate(dateStr);
+      const legs = db.legs.filter(l => Number(l.customer_id) === Number(customer.id));
+      let maxMissed = 0;
+      legs.forEach(leg => {
+        const start = normDate(leg.start_date);
+        if (!start || start >= target) return;
+        const loan = getLegLoanTotal(leg);
+        const paid = getLegPaidTotal(leg);
+        if (loan > 0 && paid >= loan) return;
+        const elapsed = diffDaysISO(start, target);
+        const paidCount = Math.max(
+          Number(leg.paid_days) || 0,
+          db.payments.filter(p => Number(p.leg_id) === Number(leg.id) && normDate(p.pay_date) < target).length
+        );
+        const missed = Math.max(0, elapsed - paidCount);
+        if (missed > maxMissed) maxMissed = missed;
+      });
+      return maxMissed;
+    }
+
+    function getCustomerDailySummary(customer, dateStr) {
+      const legs = db.legs.filter(l => Number(l.customer_id) === Number(customer.id) && isLegActiveOnDate(l, dateStr));
+      let dueToday = 0;
+      let paidToday = 0;
+      let cashToday = 0;
+      let bankToday = 0;
+      let walletToday = 0;
+      let chauLegs = [];
+      let unpaidLegs = [];
+      let paidLegs = [];
+
+      legs.forEach(leg => {
+        if (isLegChauOnDate(leg, dateStr)) {
+          chauLegs.push(leg);
+          return;
+        }
+        const daily = Number(leg.daily_amount) || 0;
+        dueToday += daily;
+        const pay = getLegPaymentOnDate(leg.id, dateStr);
+        if (pay) {
+          const amt = Number(pay.amount) || daily;
+          paidToday += amt;
+          if (pay.method === 'bank') bankToday += amt;
+          else if (pay.method === 'wallet') walletToday += amt;
+          else cashToday += amt;
+          paidLegs.push({ leg, pay });
+        } else {
+          unpaidLegs.push(leg);
+        }
+      });
+
+      const remainingToday = Math.max(0, dueToday - paidToday);
+      const badDebtDays = getCustomerBadDebtDays(customer, dateStr);
+      let status = 'unpaid';
+      if (chauLegs.length > 0 && unpaidLegs.length === 0 && paidLegs.length === 0) status = 'chau';
+      else if (dueToday > 0 && remainingToday === 0) status = 'paid';
+      else if (paidToday > 0 && remainingToday > 0) status = 'partial';
+
+      return {
+        legs,
+        dueToday,
+        paidToday,
+        cashToday,
+        bankToday,
+        walletToday,
+        remainingToday,
+        chauLegs,
+        unpaidLegs,
+        paidLegs,
+        badDebtDays,
+        status
+      };
+    }
+
+    // =========================================================================
+    // 6. AUTO WALLET, LOANS, UNDO & CUSTOMER MODAL
+    // =========================================================================
     async function runAutoWalletDeductToday() {
       if (!config.autoWalletDeduct || isAutoWalletRunning || !config.apiUrl || !currentUser) return false;
       const todayStr = getTodayVN();
@@ -1191,7 +1779,16 @@
       const ov = managerId ? (authConfig.managerOverrides[managerId] || {}) : {};
       const dbPfx = m && m.code_prefix ? normalizePrefix(m.code_prefix) : '';
       if (dbPfx) return dbPfx;
-      return ov.codePrefix ? normalizePrefix(ov.codePrefix) : '';
+      if (ov.codePrefix) return normalizePrefix(ov.codePrefix);
+      // Tự động suy ra tiền tố từ khách hàng hiện có của Quản lý đó (VD: E01, Y01, D01...)
+      if (managerId) {
+        const custOfMgr = db.customers.filter(c => String(c.manager_id) === String(managerId));
+        for (const c of custOfMgr) {
+          const match = String(c.code || '').trim().toUpperCase().match(/^([A-Z]{1,4})\d+$/);
+          if (match && match[1] !== 'KH') return match[1];
+        }
+      }
+      return '';
     }
 
     function getNextCustomerCode(managerId = null) {
@@ -1256,12 +1853,16 @@
           const pfx = getManagerCodePrefix(m.id);
           return `<option value="${m.id}">${esc(m.name)}${pfx ? ` [Mã ${esc(pfx)}..]` : ''} (${esc(m.bank_code)} - ${esc(m.account_no)})</option>`;
         }).join('');
+
       if (currentRole !== 'admin') {
-        mgrSel.value = currentRole;
+        const matched = db.managers.find(m => String(m.id) === String(currentRole)) ||
+          (currentUser && db.managers.find(m => String(m.name || '').trim().toLowerCase() === String(currentUser.name || '').trim().toLowerCase()));
+        mgrSel.value = matched ? String(matched.id) : (db.managers[0] ? String(db.managers[0].id) : '');
         mgrSel.disabled = true;
       } else {
         mgrSel.disabled = false;
       }
+
       const codeInp = document.getElementById('acCode');
       codeInp.dataset.manual = '';
       codeInp.value = getNextCustomerCode(mgrSel.value);
@@ -1295,7 +1896,7 @@
           const pfx = getManagerCodePrefix(m.id);
           return `<option value="${m.id}">${esc(m.name)}${pfx ? ` [Mã ${esc(pfx)}..]` : ''} (${esc(m.bank_code)} - ${esc(m.account_no)})</option>`;
         }).join('');
-      mgrSel.value = c.manager_id || '';
+      mgrSel.value = c.manager_id ? String(c.manager_id) : '';
       mgrSel.disabled = (currentRole !== 'admin');
       openModal('addCustomerModal');
     }
@@ -1526,7 +2127,7 @@
             }, false);
             const createdLeg = (Array.isArray(legRes) ? legRes[0]?.item || legRes[0] : legRes?.item || legRes) || {};
             if (createdLeg.id) {
-              await callApi({ action: 'mark_chau', leg_id: Number(createdLeg.id), pay_date: loanChauDate }, false);
+              await callApi({ action: 'mark_chau', leg_id: Number(createdLeg.id), pay_date: chauDate }, false);
             }
           }
         }
@@ -1542,591 +2143,7 @@
     }
 
     // =========================================================================
-    // 2. CORE HELPERS & DATE UTILITIES
-    // =========================================================================
-    let db = { managers: [], customers: [], groups: [], legs: [], payments: [], bank_txs: [], audit_logs: [] };
-    let currentRole = 'admin';
-    let selectedDate = getTodayVN();
-    let activeTab = 'daily';
-    let dailyFilter = 'all';
-    let customerFilter = 'active';
-    let dailyManagerFilter = 'all';
-    let txDateMode = 'today';
-    let txCustomDate = getTodayVN();
-    let syncTimer = null;
-    let lastKnownTxMaxId = 0;
-    let activeQrData = null;
-    let activeReceiptCustomerId = null;
-    let assignTxSelectedMap = {};
-    let cccdStream = null;
-    let cccdScanning = false;
-    let cccdScanTimer = null;
-    let deferredInstallPrompt = null;
-
-    function getTodayVN() {
-      const now = new Date();
-      const vn = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
-      return `${vn.getFullYear()}-${String(vn.getMonth() + 1).padStart(2, '0')}-${String(vn.getDate()).padStart(2, '0')}`;
-    }
-
-    function normDate(d) {
-      if (!d) return '';
-      const s = String(d).trim();
-      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-      try {
-        const dt = new Date(s);
-        if (!isNaN(dt.getTime())) {
-          const vn = new Date(dt.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
-          return `${vn.getFullYear()}-${String(vn.getMonth() + 1).padStart(2, '0')}-${String(vn.getDate()).padStart(2, '0')}`;
-        }
-      } catch (e) {}
-      return s.slice(0, 10);
-    }
-
-    function addDaysISO(iso, days) {
-      const base = normDate(iso) || getTodayVN();
-      const [y, m, d] = base.split('-').map(Number);
-      const dt = new Date(Date.UTC(y, m - 1, d + Number(days || 0)));
-      return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
-    }
-
-    function diffDaysISO(fromIso, toIso) {
-      const a = normDate(fromIso);
-      const b = normDate(toIso);
-      if (!a || !b) return 0;
-      const [y1, m1, d1] = a.split('-').map(Number);
-      const [y2, m2, d2] = b.split('-').map(Number);
-      return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
-    }
-
-    function formatDateVN(d) {
-      const iso = normDate(d);
-      if (!iso) return '-';
-      const [y, m, day] = iso.split('-');
-      return `${day}/${m}/${y}`;
-    }
-
-    function formatTimeVN(d) {
-      if (!d) return '--:--';
-      try {
-        return new Date(d).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
-      } catch (e) {
-        return '--:--';
-      }
-    }
-
-    function formatVND(n) {
-      return new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0)) + 'đ';
-    }
-
-    function formatNumDots(n) {
-      return new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0));
-    }
-
-    function esc(s) {
-      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    }
-
-    function compareCode(a, b) {
-      return String(a || '').localeCompare(String(b || ''), 'vi', { numeric: true, sensitivity: 'base' });
-    }
-
-    function normalizeVnText(str) {
-      return String(str || '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/đ/g, 'd')
-        .replace(/Đ/g, 'D')
-        .toUpperCase()
-        .replace(/[^A-Z0-9]+/g, ' ')
-        .trim();
-    }
-
-    function setLoading(show, text = 'Đang tải dữ liệu...') {
-      const ov = document.getElementById('loadingOverlay');
-      const txt = document.getElementById('loadingText');
-      if (txt) txt.textContent = text;
-      if (ov) {
-        ov.classList.toggle('hidden', !show);
-        ov.classList.toggle('flex', show);
-      }
-    }
-
-    function openModal(id) {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.classList.remove('hidden');
-      el.classList.add('flex');
-    }
-
-    function closeModal(id) {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.classList.add('hidden');
-      el.classList.remove('flex');
-    }
-
-    function showToast(msg, type = 'success') {
-      const box = document.getElementById('toastContainer');
-      if (!box) return;
-      const cls = type === 'error' ? 'bg-rose-600 text-white' : type === 'warning' ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white';
-      const el = document.createElement('div');
-      el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-lg text-xs sm:text-sm font-bold animate-slide-up ${cls}`;
-      el.textContent = msg;
-      box.appendChild(el);
-      setTimeout(() => el.remove(), 3400);
-    }
-
-    function copyText(text, okMsg = 'Đã sao chép!') {
-      const val = String(text || '');
-      if (!val) return;
-      const ta = document.createElement('textarea');
-      ta.value = val;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand('copy');
-        showToast(okMsg);
-      } catch (e) {
-        showToast('Không thể sao chép tự động!', 'warning');
-      }
-      ta.remove();
-    }
-
-    function playTingTing() {
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const now = ctx.currentTime;
-        [880, 1318.5].forEach((freq, idx) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq, now + idx * 0.12);
-          gain.gain.setValueAtTime(0.14, now + idx * 0.12);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.35);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now + idx * 0.12);
-          osc.stop(now + idx * 0.12 + 0.36);
-        });
-      } catch (e) {}
-    }
-
-    // =========================================================================
-    // 3. API & STORAGE
-    // =========================================================================
-    function loadSavedConfigs() {
-      try {
-        const c = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
-        config = { ...config, ...c, apiUrl: FIXED_API_URL, bankWebhookUrl: FIXED_BANK_WEBHOOK_URL };
-      } catch (e) {}
-      try {
-        const a = JSON.parse(localStorage.getItem(AUTH_CFG_KEY) || '{}');
-        authConfig = { ...authConfig, ...a, managerOverrides: a.managerOverrides || {} };
-      } catch (e) {}
-      try {
-        chauAmountOverrides = JSON.parse(localStorage.getItem(CHAU_AMOUNTS_KEY) || '{}');
-      } catch (e) {}
-      try {
-        auditLogs = JSON.parse(localStorage.getItem(AUDIT_LOG_KEY) || '[]');
-      } catch (e) {}
-      const urlParams = new URLSearchParams(window.location.search);
-      const urlKey = urlParams.get('key');
-      if (urlKey) {
-        config.apiKey = urlKey.trim();
-        localStorage.setItem(CFG_KEY, JSON.stringify(config));
-      }
-      const savedDate = localStorage.getItem(SELECTED_DATE_KEY);
-      if (savedDate && /^\d{4}-\d{2}-\d{2}$/.test(savedDate)) {
-        selectedDate = savedDate;
-      }
-    }
-
-    function setConnectionStatus(connected, label) {
-      const pill = document.getElementById('connStatusPill');
-      const dot = document.getElementById('connDot');
-      const txt = document.getElementById('connText');
-      if (!pill || !dot || !txt) return;
-      if (connected) {
-        pill.className = 'cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
-        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
-      } else {
-        pill.className = 'cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200';
-        dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-500';
-      }
-      txt.textContent = label;
-    }
-
-    async function callApi(payload, showOverlay = false, loadingMsg = 'Đang xử lý...') {
-      if (showOverlay) setLoading(true, loadingMsg);
-      try {
-        const res = await fetch(config.apiUrl || FIXED_API_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-api-key': config.apiKey || FIXED_API_KEY
-          },
-          body: JSON.stringify(payload)
-        });
-        if (res.status === 401) throw new Error('Sai mã kết nối bảo mật (401)');
-        if (!res.ok) throw new Error(`Lỗi máy chủ (${res.status})`);
-        const data = await res.json();
-        setConnectionStatus(true, 'Đã kết nối');
-        return data;
-      } catch (err) {
-        setConnectionStatus(false, 'Mất kết nối');
-        throw err;
-      } finally {
-        if (showOverlay) setLoading(false);
-      }
-    }
-
-    function addAuditLog(actionName, detail) {
-      const actor = currentUser ? `${currentUser.name} (${currentUser.role === 'admin' ? 'Chủ hụi' : 'QL'})` : 'Hệ thống';
-      const entry = {
-        id: Date.now(),
-        actor,
-        manager_id: currentUser && currentUser.role !== 'admin' ? Number(currentUser.id) : null,
-        log_action: actionName,
-        detail,
-        created_at: new Date().toISOString()
-      };
-      auditLogs.unshift(entry);
-      if (auditLogs.length > 150) auditLogs = auditLogs.slice(0, 150);
-      try { localStorage.setItem(AUDIT_LOG_KEY, JSON.stringify(auditLogs)); } catch (e) {}
-      callApi({
-        action: 'add_audit_log',
-        actor: entry.actor,
-        manager_id: entry.manager_id,
-        log_action: entry.log_action,
-        detail: entry.detail
-      }, false).catch(() => {});
-    }
-
-    async function clearAuditLogs() {
-      auditLogs = [];
-      localStorage.removeItem(AUDIT_LOG_KEY);
-      renderSettlement();
-      callApi({ action: 'clear_audit_logs' }, false).catch(() => {});
-      showToast('Đã xóa nhật ký thao tác!');
-    }
-
-    // =========================================================================
-    // 4. AUTHENTICATION (LOGIN / LOGOUT)
-    // =========================================================================
-    function toggleLoginKeyBox() {
-      const box = document.getElementById('loginKeyBox');
-      if (box) box.classList.toggle('hidden');
-    }
-
-    function applyUserSession(user) {
-      currentUser = user;
-      currentRole = user.role === 'admin' ? 'admin' : String(user.id);
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
-
-      document.getElementById('loginOverlay').classList.add('hidden');
-      const badgeBox = document.getElementById('userBadgeBox');
-      badgeBox.classList.remove('hidden');
-      badgeBox.classList.add('flex');
-
-      const roleBadge = document.getElementById('userRoleBadge');
-      const nameSpan = document.getElementById('userDisplayName');
-      if (user.role === 'admin') {
-        roleBadge.textContent = '👑 Chủ hụi';
-        roleBadge.className = 'px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-extrabold';
-      } else {
-        roleBadge.textContent = '👤 Quản lý';
-        roleBadge.className = 'px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px] font-extrabold';
-      }
-      nameSpan.textContent = user.name || user.username || 'User';
-
-      const logoutBtn = document.getElementById('btnHeaderLogout');
-      logoutBtn.classList.remove('hidden');
-      logoutBtn.classList.add('flex');
-
-      const cfgBtn = document.getElementById('btnHeaderConfig');
-      if (cfgBtn) cfgBtn.classList.toggle('hidden', user.role !== 'admin');
-
-      const dMgr = document.getElementById('dNavManagers');
-      const mMgr = document.getElementById('mNavManagers');
-      const mGrid = document.getElementById('mobileNavGrid');
-      if (user.role !== 'admin') {
-        if (dMgr) dMgr.classList.add('hidden');
-        if (mMgr) mMgr.classList.add('hidden');
-        if (mGrid) mGrid.className = 'grid grid-cols-4 h-16';
-      } else {
-        if (dMgr) dMgr.classList.remove('hidden');
-        if (mMgr) mMgr.classList.remove('hidden');
-        if (mGrid) mGrid.className = 'grid grid-cols-5 h-16';
-      }
-    }
-
-    async function handleLogin(e) {
-      e.preventDefault();
-      const u = (document.getElementById('loginUsername').value || '').trim();
-      const p = (document.getElementById('loginPassword').value || '').trim();
-      const keyVal = (document.getElementById('loginApiKey')?.value || '').trim();
-      if (keyVal) {
-        config.apiKey = keyVal;
-        localStorage.setItem(CFG_KEY, JSON.stringify(config));
-      }
-
-      const errEl = document.getElementById('loginError');
-      errEl.classList.add('hidden');
-      const btn = document.getElementById('loginSubmitBtn');
-      btn.disabled = true;
-      btn.textContent = 'Đang đăng nhập...';
-
-      try {
-        const res = await callApi({ action: 'login', username: u, password: p }, false);
-        const result = (Array.isArray(res) ? res[0]?.result || res[0] : res?.result || res) || {};
-        if (result.ok && result.user) {
-          applyUserSession(result.user);
-          await syncAllData(true);
-          startAutoSyncLoop();
-          return;
-        }
-      } catch (err) {}
-
-      try {
-        const allRes = await callApi({ action: 'get_all' }, false);
-        const data = (Array.isArray(allRes) ? allRes[0]?.data : allRes?.data) || allRes || {};
-        const mgrs = Array.isArray(data.managers) ? data.managers : [];
-        const dbAdminUser = String(data.admin_username || authConfig.adminUsername || 'admin').trim();
-
-        if (u.toLowerCase() === dbAdminUser.toLowerCase() && p === String(authConfig.adminPassword || '123456')) {
-          applyUserSession({ id: 'admin', role: 'admin', name: 'Chủ hụi', username: dbAdminUser });
-          await syncAllData(true);
-          startAutoSyncLoop();
-          return;
-        }
-
-        const matchedMgr = mgrs.find(m => {
-          const mUser = String(m.username || m.phone || '').trim().toLowerCase();
-          const mPhone = String(m.phone || '').trim().toLowerCase();
-          const ov = authConfig.managerOverrides[m.id] || {};
-          const mPin = String(ov.password || m.pin_code || '1234').trim();
-          return (u.toLowerCase() === mUser || (mPhone && u.toLowerCase() === mPhone)) && p === mPin;
-        });
-
-        if (matchedMgr) {
-          applyUserSession({
-            id: matchedMgr.id,
-            role: matchedMgr.role === 'admin' ? 'admin' : 'manager',
-            name: matchedMgr.name,
-            username: matchedMgr.username || matchedMgr.phone
-          });
-          await syncAllData(true);
-          startAutoSyncLoop();
-          return;
-        }
-      } catch (err2) {
-        if (u.toLowerCase() === String(authConfig.adminUsername || 'admin').toLowerCase() && p === String(authConfig.adminPassword || '123456')) {
-          applyUserSession({ id: 'admin', role: 'admin', name: 'Chủ hụi', username: u });
-          renderAll();
-          btn.disabled = false;
-          btn.textContent = 'Đăng nhập';
-          return;
-        }
-      }
-
-      btn.disabled = false;
-      btn.textContent = 'Đăng nhập';
-      errEl.textContent = 'Sai tên đăng nhập, mật khẩu hoặc chưa đúng mã kết nối!';
-      errEl.classList.remove('hidden');
-    }
-
-    function handleLogout() {
-      sessionStorage.removeItem(SESSION_KEY);
-      currentUser = null;
-      if (syncTimer) clearInterval(syncTimer);
-      document.getElementById('loginOverlay').classList.remove('hidden');
-      document.getElementById('userBadgeBox').classList.add('hidden');
-      document.getElementById('btnHeaderLogout').classList.add('hidden');
-      const btn = document.getElementById('loginSubmitBtn');
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = 'Đăng nhập';
-      }
-    }
-
-    // =========================================================================
-    // 5. DATA SYNC & CALCULATIONS
-    // =========================================================================
-    async function syncAllData(showOverlay = false) {
-      try {
-        const res = await callApi({ action: 'get_all' }, showOverlay, 'Đang đồng bộ sổ hụi...');
-        const data = (Array.isArray(res) ? res[0]?.data : res?.data) || res || {};
-
-        const prevMaxId = lastKnownTxMaxId;
-        const newTxs = Array.isArray(data.bank_txs) ? data.bank_txs : [];
-        const maxId = newTxs.reduce((m, t) => Math.max(m, Number(t.id) || 0), 0);
-
-        if (prevMaxId > 0 && maxId > prevMaxId) {
-          const freshAuto = newTxs.find(t => Number(t.id) > prevMaxId && t.status === 'auto_matched');
-          if (freshAuto) {
-            playTingTing();
-            showToast(`💸 Nhận +${formatVND(freshAuto.amount)} (${freshAuto.customer_code || freshAuto.bank_code})!`);
-          }
-        }
-        lastKnownTxMaxId = maxId;
-
-        if (data.admin_username) authConfig.adminUsername = data.admin_username;
-        if (typeof data.lock_past_days !== 'undefined') {
-          config.lockPastDays = String(data.lock_past_days) === 'true';
-        }
-
-        db = {
-          managers: Array.isArray(data.managers) ? data.managers : [],
-          customers: Array.isArray(data.customers) ? data.customers : [],
-          groups: Array.isArray(data.groups) ? data.groups : [],
-          legs: Array.isArray(data.legs) ? data.legs : [],
-          payments: Array.isArray(data.payments) ? data.payments : [],
-          bank_txs: newTxs,
-          audit_logs: Array.isArray(data.audit_logs) && data.audit_logs.length > 0 ? data.audit_logs : auditLogs
-        };
-
-        if (config.autoWalletDeduct && selectedDate === getTodayVN()) {
-          const deducted = await runAutoWalletDeductToday();
-          if (deducted) return;
-        }
-
-        renderAll();
-      } catch (err) {
-        if (showOverlay) showToast('Lỗi đồng bộ: ' + err.message, 'error');
-      }
-    }
-
-    function startAutoSyncLoop() {
-      if (syncTimer) clearInterval(syncTimer);
-      syncTimer = setInterval(() => {
-        if (config.autoSync && currentUser && !document.hidden) {
-          syncAllData(false);
-        }
-      }, 10000);
-    }
-
-    function getCustomerById(id) {
-      return db.customers.find(c => Number(c.id) === Number(id)) || null;
-    }
-
-    function getManagerById(id) {
-      return db.managers.find(m => Number(m.id) === Number(id)) || null;
-    }
-
-    function getVisibleCustomers() {
-      if (currentRole === 'admin') return db.customers;
-      return db.customers.filter(c => String(c.manager_id) === String(currentRole));
-    }
-
-    function isDateLockedForUser(dateStr) {
-      if (!config.lockPastDays) return false;
-      if (currentRole === 'admin') return false;
-      return normDate(dateStr) < getTodayVN();
-    }
-
-    function getLegLoanTotal(leg) {
-      const chauAmt = Number(chauAmountOverrides[leg.id] ?? leg.chau_amount) || 0;
-      if (chauAmt > 0) return chauAmt;
-      return (Number(leg.daily_amount) || 0) * (Number(leg.total_days) || 0);
-    }
-
-    function getLegPaidTotal(leg) {
-      const pays = db.payments.filter(p => Number(p.leg_id) === Number(leg.id));
-      const sumPays = pays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
-      const sumDays = (Number(leg.paid_days) || 0) * (Number(leg.daily_amount) || 0);
-      return Math.max(sumPays, sumDays);
-    }
-
-    function isLegChauOnDate(leg, dateStr) {
-      return Boolean(leg.chau_date && normDate(leg.chau_date) === normDate(dateStr));
-    }
-
-    function getLegPaymentOnDate(legId, dateStr) {
-      return db.payments.find(p => Number(p.leg_id) === Number(legId) && normDate(p.pay_date) === normDate(dateStr)) || null;
-    }
-
-    function getCustomerBadDebtDays(customer, dateStr) {
-      const target = normDate(dateStr);
-      const legs = db.legs.filter(l => Number(l.customer_id) === Number(customer.id));
-      let maxMissed = 0;
-      legs.forEach(leg => {
-        const start = normDate(leg.start_date);
-        if (!start || start >= target) return;
-        const loan = getLegLoanTotal(leg);
-        const paid = getLegPaidTotal(leg);
-        if (loan > 0 && paid >= loan) return;
-        const elapsed = diffDaysISO(start, target);
-        const paidCount = Math.max(
-          Number(leg.paid_days) || 0,
-          db.payments.filter(p => Number(p.leg_id) === Number(leg.id) && normDate(p.pay_date) < target).length
-        );
-        const missed = Math.max(0, elapsed - paidCount);
-        if (missed > maxMissed) maxMissed = missed;
-      });
-      return maxMissed;
-    }
-
-    function getCustomerDailySummary(customer, dateStr) {
-      const legs = db.legs.filter(l => Number(l.customer_id) === Number(customer.id) && isLegActiveOnDate(l, dateStr));
-      let dueToday = 0;
-      let paidToday = 0;
-      let cashToday = 0;
-      let bankToday = 0;
-      let walletToday = 0;
-      let chauLegs = [];
-      let unpaidLegs = [];
-      let paidLegs = [];
-
-      legs.forEach(leg => {
-        if (isLegChauOnDate(leg, dateStr)) {
-          chauLegs.push(leg);
-          return;
-        }
-        const daily = Number(leg.daily_amount) || 0;
-        dueToday += daily;
-        const pay = getLegPaymentOnDate(leg.id, dateStr);
-        if (pay) {
-          const amt = Number(pay.amount) || daily;
-          paidToday += amt;
-          if (pay.method === 'bank') bankToday += amt;
-          else if (pay.method === 'wallet') walletToday += amt;
-          else cashToday += amt;
-          paidLegs.push({ leg, pay });
-        } else {
-          unpaidLegs.push(leg);
-        }
-      });
-
-      const remainingToday = Math.max(0, dueToday - paidToday);
-      const badDebtDays = getCustomerBadDebtDays(customer, dateStr);
-      let status = 'unpaid';
-      if (chauLegs.length > 0 && unpaidLegs.length === 0 && paidLegs.length === 0) status = 'chau';
-      else if (dueToday > 0 && remainingToday === 0) status = 'paid';
-      else if (paidToday > 0 && remainingToday > 0) status = 'partial';
-
-      return {
-        legs,
-        dueToday,
-        paidToday,
-        cashToday,
-        bankToday,
-        walletToday,
-        remainingToday,
-        chauLegs,
-        unpaidLegs,
-        paidLegs,
-        badDebtDays,
-        status
-      };
-    }
-
-    // =========================================================================
-    // 6. NAVIGATION & DATE CONTROLS
+    // 7. NAVIGATION & DATE CONTROLS
     // =========================================================================
     function switchTab(tab) {
       activeTab = tab;
@@ -2199,7 +2216,7 @@
     }
 
     // =========================================================================
-    // 7. RENDER ALL & TAB 1: THU HÀNG NGÀY
+    // 8. RENDER ALL & TAB 1: THU HÀNG NGÀY
     // =========================================================================
     function renderAll() {
       updateDateUI();
@@ -2449,7 +2466,7 @@
     }
 
     // =========================================================================
-    // 8. COLLECTION ACTIONS (CASH / WALLET / CHAU / UNDO)
+    // 9. COLLECTION ACTIONS (CASH / WALLET / CHAU / UNDO)
     // =========================================================================
     function openCollectCashModal(customerId) {
       const c = getCustomerById(customerId);
@@ -2718,7 +2735,7 @@
     }
 
     // =========================================================================
-    // 9. TAB 2: KHÁCH HÀNG & THÊM VÍ
+    // 10. TAB 2: KHÁCH HÀNG & THÊM VÍ
     // =========================================================================
     function renderCustomers() {
       const list = getVisibleCustomers().slice().sort((a, b) => compareCode(a.code, b.code));
@@ -2859,7 +2876,7 @@
     }
 
     // =========================================================================
-    // 10. TAB 3: GIAO DỊCH BANK & GÁN TAY
+    // 11. TAB 3: GIAO DỊCH BANK & GÁN TAY
     // =========================================================================
     function toggleTestWebhookPanel() {
       const panel = document.getElementById('testWebhookPanel');
@@ -3056,7 +3073,7 @@
 
     function toggleAssignCust(customerId, isChecked) {
       const txId = Number(document.getElementById('atxId').value);
-      const tx = db.bank_txs.find(t => Number(t.id) === txId);
+      const tx = db.bank_txs.find(t => Number(t.id) === Number(txId));
       const totalTx = tx ? Number(tx.amount) || 0 : 0;
       if (isChecked) {
         const curKeys = Object.keys(assignTxSelectedMap);
@@ -3074,7 +3091,7 @@
 
     function splitAssignTxEqually() {
       const txId = Number(document.getElementById('atxId').value);
-      const tx = db.bank_txs.find(t => Number(t.id) === txId);
+      const tx = db.bank_txs.find(t => Number(t.id) === Number(txId));
       const totalTx = tx ? Number(tx.amount) || 0 : 0;
       const ids = Object.keys(assignTxSelectedMap);
       if (ids.length === 0) {
@@ -3098,7 +3115,7 @@
     async function handleAssignTx(e) {
       e.preventDefault();
       const txId = Number(document.getElementById('atxId').value);
-      const tx = db.bank_txs.find(t => Number(t.id) === txId);
+      const tx = db.bank_txs.find(t => Number(t.id) === Number(txId));
       if (!tx) return;
       const ids = Object.keys(assignTxSelectedMap).map(Number);
       if (ids.length === 0) {
@@ -3151,7 +3168,7 @@
     }
 
     // =========================================================================
-    // 11. TAB 4: CHỐT SỔ & XUẤT EXCEL TÙY BIẾN THEO QUẢN LÝ
+    // 12. TAB 4: CHỐT SỔ & XUẤT EXCEL
     // =========================================================================
     function renderSettlement() {
       document.getElementById('settlementDateBadge').textContent = `Ngày ${formatDateVN(selectedDate)}`;
@@ -3549,7 +3566,7 @@
     }
 
     // =========================================================================
-    // 12. TAB 5: QUẢN LÝ & BANK
+    // 13. TAB 5: QUẢN LÝ & BANK
     // =========================================================================
     function renderManagers() {
       const grid = document.getElementById('managersGrid');
@@ -3676,7 +3693,7 @@
     }
 
     // =========================================================================
-    // 13. THẺ QR CỐ ĐỊNH & PHIẾU THU PNG
+    // 14. THẺ QR CỐ ĐỊNH & PHIẾU THU PNG
     // =========================================================================
     function openFixedQrModal(customerId) {
       const c = getCustomerById(customerId);
@@ -3867,7 +3884,7 @@
     }
 
     // =========================================================================
-    // 14. CÀI ĐẶT HỆ THỐNG & PWA INSTALL
+    // 15. CÀI ĐẶT HỆ THỐNG & PWA INSTALL
     // =========================================================================
     function openConfigModal() {
       document.getElementById('cfgApiKey').value = config.apiKey || '';
@@ -4008,7 +4025,7 @@
     }
 
     // =========================================================================
-    // 15. INITIALIZATION
+    // 16. INITIALIZATION
     // =========================================================================
     document.addEventListener('click', (e) => {
       const wrap = document.getElementById('txDateDropdownWrap');
