@@ -317,10 +317,10 @@
           </div>
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">Nội dung tin nhắn / thông báo ngân hàng *</label>
-            <textarea id="testWhText" rows="2" placeholder="VD: VCB: TK 0121000888999 +200,000 VND. ND: D01 dong tien" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-mono"></textarea>
+            <textarea id="testWhText" rows="2" placeholder="VD: VCB: TK 0121000888999 +200,000 VND. ND: LAM NAM PHUOC chuyen tien (hoặc D01 - LAM NAM PHUOC)" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-mono"></textarea>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <p class="text-[11px] text-slate-500">Gửi thử tin nhắn biến động số dư để kiểm tra tự động gạch nợ.</p>
+            <p class="text-[11px] text-slate-500">Hỗ trợ tự động khớp theo <strong>Mã KH (D01)</strong> hoặc <strong>Tên khách không dấu (LAM NAM PHUOC)</strong>.</p>
             <button onclick="sendRealTestBankWebhook()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition active:scale-95 shrink-0">
               Gửi kiểm tra
             </button>
@@ -519,7 +519,7 @@
           <div class="flex justify-between gap-2"><span class="text-slate-500">Chủ tài khoản:</span><strong id="qrAccName" class="text-slate-900 uppercase">-</strong></div>
           <div class="flex justify-between gap-2"><span class="text-slate-500">Số tài khoản:</span><strong id="qrAccNo" class="text-slate-900 font-mono">-</strong></div>
           <div class="flex justify-between gap-2"><span class="text-slate-500">Số tiền cần đóng:</span><strong id="qrInfoAmount" class="text-emerald-700 font-extrabold">0đ</strong></div>
-          <div class="flex justify-between gap-2"><span class="text-slate-500">Nội dung CK bắt buộc:</span><strong id="qrAddInfo" class="text-emerald-700 font-extrabold">-</strong></div>
+          <div class="flex justify-between gap-2"><span class="text-slate-500">Nội dung CK gợi ý:</span><strong id="qrAddInfo" class="text-emerald-700 font-extrabold">-</strong></div>
         </div>
 
         <div class="flex gap-2">
@@ -886,26 +886,45 @@
 
   <!-- ==================== MODAL: GÁN KHÁCH CHO GIAO DỊCH BANK ==================== -->
   <div id="assignTxModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
-    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up">
-      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-        <h3 class="text-base font-extrabold text-slate-900">Gán Khách &amp; Trừ Nợ / Cộng Ví</h3>
+    <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up max-h-[92vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">Gán &amp; Chia Tiền Cho 1 Hoặc Nhiều Khách</h3>
+          <p class="text-xs text-slate-500">Hỗ trợ trường hợp 1 người chuyển khoản đóng giùm nhiều người</p>
+        </div>
         <button onclick="closeModal('assignTxModal')" class="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
       </div>
-      <form onsubmit="handleAssignTx(event)" class="p-5 space-y-4">
+      <form onsubmit="handleAssignTx(event)" class="p-5 overflow-y-auto space-y-3.5">
         <input type="hidden" id="atxId" />
         <div class="bg-rose-50 rounded-xl p-3 border border-rose-200 text-xs space-y-1">
-          <p class="font-extrabold text-rose-700">Số tiền: <span id="atxAmount">0đ</span> (<span id="atxBank">-</span>)</p>
+          <div class="flex items-center justify-between">
+            <p class="font-extrabold text-rose-700">Tổng tiền giao dịch: <span id="atxAmount">0đ</span></p>
+            <span id="atxBank" class="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold">-</span>
+          </div>
           <p id="atxRaw" class="text-slate-700 font-mono break-all"></p>
         </div>
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">Chọn Khách hàng để gán *</label>
-          <select id="atxCustomerId" required class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold"></select>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label class="text-xs font-bold text-slate-700">Tích chọn các khách hàng được đóng giùm *</label>
+            <button type="button" onclick="splitAssignTxEqually()" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+              ➗ Chia đều tiền
+            </button>
+          </div>
+          <input id="atxCustomerSearch" type="text" oninput="renderAssignTxCustomerList()" placeholder="Tìm nhanh mã KH (01, D01...) hoặc tên khách..." class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30" />
+          <div id="atxCustomerChecklist" class="max-h-56 overflow-y-auto rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white"></div>
         </div>
+
+        <div id="atxSummaryBar" class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs flex items-center justify-between">
+          <span class="text-slate-600">Đã chọn: <strong id="atxSelectedCount" class="text-slate-900">0 khách</strong></span>
+          <span class="text-slate-600">Tổng chia: <strong id="atxAllocatedSum" class="text-emerald-700">0đ</strong></span>
+        </div>
+
         <div class="flex gap-2.5">
           <button type="button" onclick="closeModal('assignTxModal')" class="flex-1 py-3 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm">Hủy</button>
-          <button type="submit" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Xác nhận gán &amp; Cộng ví</button>
+          <button type="submit" id="atxSubmitBtn" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">Xác nhận gán &amp; Chia tiền</button>
         </div>
       </form>
     </div>
@@ -983,8 +1002,8 @@
     let cccdScanTimer = null;
     let qrFallbackTried = false;
     let deferredInstallPrompt = null;
-
-    // =========================================================================
+    let assignTxAllocations = {};
+    let activeAssignTxObj = null;
     // 1B. PWA APP ICON & MANIFEST
     // =========================================================================
     function generatePwaAppIconDataUrl(size = 512) {
@@ -3966,7 +3985,7 @@
                 ? `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[11px] font-bold">Tự động khớp</span>`
                 : tx.status === 'manual_matched'
                   ? `<span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 text-[11px] font-bold">Đã gán tay</span>`
-                  : `<button onclick="openAssignTxModal(${tx.id})" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-xs transition active:scale-95">Gán khách &amp; Cộng ví</button>`}
+                  : `<button onclick="openAssignTxModal(${tx.id})" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-xs transition active:scale-95">Gán / Chia nhiều khách</button>`}
             </td>
           </tr>`;
       }).join('');
@@ -3980,32 +3999,161 @@
         showToast('Chưa có khách hàng nào để gán!', 'warning');
         return;
       }
+      activeAssignTxObj = tx;
+      assignTxAllocations = {};
+
       document.getElementById('atxId').value = tx.id;
       document.getElementById('atxAmount').textContent = formatVND(tx.amount);
       document.getElementById('atxBank').textContent = tx.bank_code || 'BANK';
       document.getElementById('atxRaw').textContent = tx.raw_text || tx.content || '';
-      document.getElementById('atxCustomerId').innerHTML = visibleCustomers
-        .map(c => `<option value="${c.id}">${esc(c.code)} - ${esc(c.name)}</option>`).join('');
+      document.getElementById('atxCustomerSearch').value = '';
+
+      // Tự gợi ý tích sẵn nếu nội dung có các số đuôi như "01 02 03 04 05" hoặc mã KH
+      const rawMemo = String(tx.raw_text || tx.content || '').toUpperCase();
+      const numTokens = [...rawMemo.matchAll(/(?:^|[^0-9])(\d{2})(?=[^0-9]|$)/g)].map(m => m[1]);
+      if (numTokens.length >= 2) {
+        const matched = visibleCustomers.filter(c => {
+          const codeNum = String(c.code || '').replace(/^[A-Z]+/i, '').padStart(2, '0');
+          return numTokens.includes(codeNum);
+        });
+        if (matched.length >= 2 && matched.length <= 15) {
+          const each = Math.floor((Number(tx.amount) || 0) / matched.length);
+          matched.forEach((c, i) => {
+            assignTxAllocations[c.id] = i === matched.length - 1
+              ? (Number(tx.amount) || 0) - each * (matched.length - 1)
+              : each;
+          });
+        }
+      }
+
+      renderAssignTxCustomerList();
       openModal('assignTxModal');
+    }
+
+    function toggleAssignTxCustomer(cid) {
+      const id = Number(cid);
+      if (assignTxAllocations[id] !== undefined) {
+        delete assignTxAllocations[id];
+      } else {
+        assignTxAllocations[id] = 0;
+      }
+      splitAssignTxEqually();
+    }
+
+    function updateAssignTxSingleAmount(cid, val) {
+      const id = Number(cid);
+      assignTxAllocations[id] = Math.max(0, Math.floor(Number(val) || 0));
+      updateAssignTxSummary();
+    }
+
+    function splitAssignTxEqually() {
+      if (!activeAssignTxObj) return;
+      const ids = Object.keys(assignTxAllocations).map(Number);
+      const total = Number(activeAssignTxObj.amount) || 0;
+      if (ids.length === 0) {
+        renderAssignTxCustomerList();
+        return;
+      }
+      const each = Math.floor(total / ids.length);
+      ids.forEach((id, idx) => {
+        assignTxAllocations[id] = idx === ids.length - 1 ? total - each * (ids.length - 1) : each;
+      });
+      renderAssignTxCustomerList();
+    }
+
+    function updateAssignTxSummary() {
+      if (!activeAssignTxObj) return;
+      const ids = Object.keys(assignTxAllocations);
+      const sum = Object.values(assignTxAllocations).reduce((a, b) => a + (Number(b) || 0), 0);
+      const total = Number(activeAssignTxObj.amount) || 0;
+      document.getElementById('atxSelectedCount').textContent = `${ids.length} khách`;
+      const sumEl = document.getElementById('atxAllocatedSum');
+      sumEl.textContent = `${formatVND(sum)} / ${formatVND(total)}`;
+      sumEl.className = sum === total ? 'text-emerald-700 font-extrabold' : 'text-rose-600 font-extrabold';
+    }
+
+    function renderAssignTxCustomerList() {
+      const container = document.getElementById('atxCustomerChecklist');
+      if (!container) return;
+      const q = (document.getElementById('atxCustomerSearch').value || '').trim().toLowerCase();
+      const visibleCustomers = getVisibleCustomers()
+        .filter(c => !q || (`${c.code} ${c.name} ${c.phone || ''}`).toLowerCase().includes(q))
+        .sort((a, b) => compareCustomerCode(a.code, b.code));
+
+      container.innerHTML = visibleCustomers.map(c => {
+        const checked = assignTxAllocations[c.id] !== undefined;
+        const amtVal = checked ? assignTxAllocations[c.id] : '';
+        return `
+          <div class="px-3 py-2 flex items-center justify-between gap-2 ${checked ? 'bg-emerald-50/70' : 'hover:bg-slate-50'}">
+            <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+              <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleAssignTxCustomer(${c.id})" class="w-4 h-4 accent-emerald-600 rounded shrink-0" />
+              <span class="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-extrabold shrink-0">${esc(c.code)}</span>
+              <span class="text-xs font-bold text-slate-900 truncate">${esc(c.name)}</span>
+            </label>
+            ${checked ? `
+              <input type="number" min="0" step="1000" value="${amtVal}" oninput="updateAssignTxSingleAmount(${c.id}, this.value)" class="w-28 px-2 py-1 rounded-lg bg-white border border-emerald-300 text-xs font-extrabold text-right text-emerald-800 shrink-0" />
+            ` : `<span class="text-[11px] text-slate-400 shrink-0">Chưa chọn</span>`}
+          </div>`;
+      }).join('');
+      updateAssignTxSummary();
     }
 
     async function handleAssignTx(e) {
       e.preventDefault();
+      if (!activeAssignTxObj) return;
       const txId = Number(document.getElementById('atxId').value);
-      const custId = Number(document.getElementById('atxCustomerId').value);
-      const tx = db.bank_txs.find(t => Number(t.id) === txId);
-      const cust = getCustomerById(custId);
+      const total = Number(activeAssignTxObj.amount) || 0;
+      const entries = Object.entries(assignTxAllocations)
+        .map(([cid, amt]) => ({ customer_id: Number(cid), amount: Math.floor(Number(amt) || 0) }))
+        .filter(x => x.amount > 0);
+
+      if (entries.length === 0) {
+        showToast('Vui lòng tích chọn ít nhất 1 khách hàng!', 'warning');
+        return;
+      }
+      const sum = entries.reduce((s, x) => s + x.amount, 0);
+      if (sum !== total) {
+        showToast(`Tổng tiền chia (${formatVND(sum)}) phải bằng đúng số tiền giao dịch (${formatVND(total)})!`, 'warning');
+        return;
+      }
+
       try {
         closeModal('assignTxModal');
+        setLoading(true, `Đang gán & chia tiền cho ${entries.length} khách...`);
+
+        // Gán giao dịch cho khách đầu tiên với đúng phần tiền của họ
+        const first = entries[0];
         await callApi({
           action: 'assign_tx',
           tx_id: txId,
-          customer_id: custId
-        }, true, 'Đang gán giao dịch & cộng ví...');
-        addAuditLog('Gán giao dịch Bank', `${tx ? formatVND(tx.amount) : ''} → ${cust ? cust.code + ' - ' + cust.name : 'KH#' + custId}`);
+          customer_id: first.customer_id,
+          split_amount: first.amount
+        }, false);
+
+        // Nếu có từ 2 khách trở lên: điều chỉnh ví khách đầu (nếu SQL cộng full) và cộng ví các khách còn lại
+        if (entries.length > 1) {
+          const restTotal = total - first.amount;
+          await callApi({
+            action: 'add_wallet',
+            customer_id: first.customer_id,
+            amount: -restTotal
+          }, false);
+          for (let i = 1; i < entries.length; i++) {
+            await callApi({
+              action: 'add_wallet',
+              customer_id: entries[i].customer_id,
+              amount: entries[i].amount
+            }, false);
+          }
+        }
+
+        setLoading(false);
+        const detailNames = entries.map(x => `${getCustomerById(x.customer_id)?.code || 'KH#' + x.customer_id} (${formatVND(x.amount)})`).join(', ');
+        addAuditLog('Gán & chia giao dịch Bank', `${formatVND(total)} → ${detailNames}`);
         await syncAllData(false);
-        showToast('Đã gán giao dịch và cộng tiền vào Ví đóng trước của khách!');
+        showToast(`Đã chia ${formatVND(total)} cho ${entries.length} khách & tự động gạch nợ!`);
       } catch (err) {
+        setLoading(false);
         showToast('Lỗi gán giao dịch: ' + err.message, 'error');
       }
     }
