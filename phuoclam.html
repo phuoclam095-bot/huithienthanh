@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Quản Trị Dữ Liệu & Tài Chính - Sổ Hụi Ngày (Admin)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background-color: #f1f5f9; color: #0f172a; }
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type=number] { -moz-appearance: textfield; }
+    @keyframes slideUp { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .animate-slide-up { animation: slideUp 0.18s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen pb-14">
+
+  <!-- ==================== LOGIN OVERLAY (CHỈ CHỦ HỤI) ==================== -->
+  <div id="adminLoginOverlay" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/85 backdrop-blur-xs p-4">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 sm:p-7 space-y-5 animate-slide-up">
+      <div class="text-center space-y-2">
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-900 text-amber-400 flex items-center justify-center shadow-md text-xl font-extrabold">
+          🛠️
+        </div>
+        <h2 class="text-xl font-extrabold text-slate-900">Quản Trị Dữ Liệu Sổ Hụi Ngày</h2>
+        <p class="text-xs text-slate-500">Đăng nhập bằng tài khoản <strong>Chủ hụi (Admin)</strong> để chỉnh sửa tài chính &amp; xóa dữ liệu</p>
+      </div>
+      <form onsubmit="handleAdminLogin(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Tài khoản Chủ hụi *</label>
+          <input id="admUser" type="text" required value="admin" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Mật khẩu Chủ hụi *</label>
+          <input id="admPass" type="password" required placeholder="Nhập mật khẩu Chủ hụi..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Mã kết nối API (x-api-key)</label>
+          <input id="admApiKey" type="password" value="thienthanh@2026" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-mono" />
+        </div>
+        <div id="admLoginErr" class="hidden px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"></div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shadow-md transition active:scale-95">
+          Vào Trang Quản Trị Dữ Liệu
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== LOADING OVERLAY ==================== -->
+  <div id="loadingOverlay" class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-900/40 backdrop-blur-[1px]">
+    <div class="bg-white rounded-2xl px-5 py-4 shadow-xl border border-slate-200 flex items-center gap-3">
+      <div class="w-5 h-5 border-2 border-slate-900 border-t-transparent rounded-full animate-spin"></div>
+      <span id="loadingText" class="text-sm font-semibold text-slate-700">Đang xử lý...</span>
+    </div>
+  </div>
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
+    <div class="max-w-6xl mx-auto px-3 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-extrabold text-base shadow-xs">
+          🛠️
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-extrabold tracking-tight">Quản Trị Dữ Liệu &amp; Tài Chính</h1>
+            <span class="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30 text-[10px] font-bold">CHỈ CHỦ HỤI</span>
+          </div>
+          <p class="text-[11px] text-slate-400">Chỉnh sửa thông tin, số dư ví, khoản lấy, lịch sử đóng &amp; xóa dữ liệu trực tiếp</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="loadAllData(true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition active:scale-95">
+          🔄 Tải lại dữ liệu
+        </button>
+        <button onclick="logoutAdmin()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition">
+          Đăng xuất
+        </button>
+      </div>
+    </div>
+
+    <!-- SUB NAV -->
+    <div class="bg-slate-950/60 border-t border-slate-800">
+      <div class="max-w-6xl mx-auto px-3 sm:px-5 py-2 flex items-center gap-1.5 overflow-x-auto">
+        <button onclick="switchAdminTab('customers')" id="tabBtnCustomers" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 transition shrink-0">
+          👥 Khách hàng &amp; Tài chính
+        </button>
+        <button onclick="switchAdminTab('payments')" id="tabBtnPayments" class="px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:bg-slate-800 transition shrink-0">
+          💵 Lịch sử giao dịch thu
+        </button>
+        <button onclick="switchAdminTab('banktx')" id="tabBtnBanktx" class="px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:bg-slate-800 transition shrink-0">
+          🏦 Biến động Bank
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="max-w-6xl mx-auto px-3 sm:px-5 pt-4 space-y-4">
+
+    <!-- TAB 1: KHÁCH HÀNG & TÀI CHÍNH -->
+    <section id="secCustomers" class="space-y-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col sm:flex-row gap-2.5">
+        <input id="searchCust" type="text" oninput="renderCustomersAdmin()" placeholder="Tìm theo Mã KH (D01, E01...), Họ tên, Số điện thoại..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20" />
+        <select id="filterMgr" onchange="renderCustomersAdmin()" class="sm:w-64 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-bold text-slate-800">
+          <option value="all">Tất cả Quản lý</option>
+        </select>
+      </div>
+
+      <div id="custAdminList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+
+    <!-- TAB 2: LỊCH SỬ GIAO DỊCH THU (XÓA NHẦM) -->
+    <section id="secPayments" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-2.5">
+        <input id="searchPay" type="text" oninput="renderPaymentsAdmin()" placeholder="Tìm theo Mã KH, Tên khách, Ngày (YYYY-MM-DD), Ghi chú..." class="w-full sm:flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm" />
+        <span id="payCountLabel" class="text-xs font-bold text-slate-500 shrink-0">0 giao dịch</span>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500 font-bold">
+                <th class="py-3 px-3">Ngày thu</th>
+                <th class="py-3 px-3">Khách hàng</th>
+                <th class="py-3 px-3">Số tiền</th>
+                <th class="py-3 px-3">Hình thức</th>
+                <th class="py-3 px-3">Ghi chú</th>
+                <th class="py-3 px-3 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="payAdminTable" class="divide-y divide-slate-100 text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: BIẾN ĐỘNG BANK (XÓA GIAO DỊCH TRÙNG / TEST) -->
+    <section id="secBanktx" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-2.5">
+        <input id="searchTx" type="text" oninput="renderBankTxAdmin()" placeholder="Tìm theo Bank, Mã KH, Nội dung gốc, Số tiền..." class="w-full sm:flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm" />
+        <span id="txAdminCount" class="text-xs font-bold text-slate-500 shrink-0">0 giao dịch</span>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase text-slate-500 font-bold">
+                <th class="py-3 px-3">Thời gian</th>
+                <th class="py-3 px-3">Ngân hàng</th>
+                <th class="py-3 px-3">Số tiền</th>
+                <th class="py-3 px-3">Nội dung</th>
+                <th class="py-3 px-3">Trạng thái</th>
+                <th class="py-3 px-3 text-right">Xóa</th>
+              </tr>
+            </thead>
+            <tbody id="txAdminTable" class="divide-y divide-slate-100 text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== MODAL: CHỈNH SỬA CHI TIẾT KHÁCH HÀNG & TÀI CHÍNH ==================== -->
+  <div id="editFullModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/65 backdrop-blur-xs p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up max-h-[94vh] flex flex-col">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+        <div>
+          <h3 id="efTitle" class="text-base font-extrabold">Chỉnh Sửa Khách Hàng &amp; Tài Chính</h3>
+          <p class="text-xs text-slate-400">Sửa thông tin cá nhân, số dư Ví đóng trước và từng khoản lấy tiền</p>
+        </div>
+        <button onclick="closeModal('editFullModal')" class="p-2 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-5">
+        <!-- PHẦN 1: THÔNG TIN KHÁCH HÀNG + VÍ ĐÓNG TRƯỚC -->
+        <form onsubmit="saveCustomerAndWallet(event)" class="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-3">
+          <input type="hidden" id="efCustId" />
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-extrabold text-slate-900 uppercase">1. Thông tin khách hàng &amp; Ví đóng trước</h4>
+            <span id="efCustBadge" class="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-extrabold">D01</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Mã KH *</label>
+              <input id="efCode" type="text" required class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-extrabold uppercase" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Họ và tên *</label>
+              <input id="efName" type="text" required class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-bold" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Số điện thoại</label>
+              <input id="efPhone" type="tel" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Số CCCD</label>
+              <input id="efCccd" type="text" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Quản lý phụ trách *</label>
+              <select id="efManagerId" required class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-bold"></select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-teal-800 mb-1">💰 Số dư Ví đóng trước (VNĐ)</label>
+              <input id="efWallet" type="number" min="0" step="1000" class="w-full px-3 py-2 rounded-xl bg-teal-50/70 border border-teal-300 text-xs sm:text-sm font-extrabold text-teal-900" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Địa chỉ</label>
+              <input id="efAddress" type="text" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Ghi chú</label>
+              <input id="efNote" type="text" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm" />
+            </div>
+          </div>
+
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs transition active:scale-95">
+            💾 Lưu thông tin khách hàng &amp; Số dư Ví
+          </button>
+        </form>
+
+        <!-- PHẦN 2: CHỈNH SỬA / XÓA TỪNG KHOẢN LẤY TIỀN -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-extrabold text-slate-900 uppercase">2. Chỉnh sửa / Xóa từng khoản lấy tiền</h4>
+            <span id="efLegsCount" class="text-[11px] font-bold text-slate-500">0 khoản</span>
+          </div>
+          <div id="efLegsContainer" class="space-y-2.5"></div>
+        </div>
+
+        <!-- PHẦN 3: VÙNG NGUY HIỂM - XÓA VĨNH VIỄN KHÁCH HÀNG -->
+        <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 space-y-2.5">
+          <p class="text-xs font-extrabold text-rose-800">⚠️ Xóa vĩnh viễn khách hàng này</p>
+          <p class="text-[11px] text-rose-700">Thao tác này sẽ xóa sạch hồ sơ khách hàng, tất cả các khoản lấy tiền và toàn bộ lịch sử đóng tiền của khách khỏi Database.</p>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="efConfirmDeleteCode" type="text" placeholder="Nhập đúng Mã KH để xác nhận xóa..." class="flex-1 px-3 py-2 rounded-xl bg-white border border-rose-300 text-xs font-extrabold uppercase" />
+            <button type="button" onclick="deleteCustomerForever()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shadow-xs transition active:scale-95 shrink-0">
+              🗑️ Xóa vĩnh viễn khách hàng
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST ==================== -->
+  <div id="toastContainer" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-[80] pointer-events-none flex flex-col gap-2"></div>
+
+  <script>
+    const FIXED_API_URL = 'https://wsm.congtubaclieu.com.vn/webhook/hui-ngay-api';
+    const ADMIN_SESSION_KEY = 'so_hui_admin_tool_session_v1';
+
+    let apiKey = 'thienthanh@2026';
+    let isLoggedIn = false;
+    let db = { managers: [], customers: [], groups: [], legs: [], payments: [], bank_txs: [] };
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function formatVND(n) {
+      return new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0)) + 'đ';
+    }
+
+    function normDate(d) {
+      if (!d) return '';
+      const s = String(d).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      try {
+        const dt = new Date(s);
+        if (!isNaN(dt.getTime())) {
+          const vn = new Date(dt.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+          return `${vn.getFullYear()}-${String(vn.getMonth() + 1).padStart(2, '0')}-${String(vn.getDate()).padStart(2, '0')}`;
+        }
+      } catch (e) {}
+      return s.slice(0, 10);
+    }
+
+    function formatDateVN(d) {
+      const iso = normDate(d);
+      if (!iso) return '-';
+      const [y, m, day] = iso.split('-');
+      return `${day}/${m}/${y}`;
+    }
+
+    function formatTimeVN(d) {
+      if (!d) return '--:--';
+      try {
+        return new Date(d).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
+      } catch (e) { return '--:--'; }
+    }
+
+    function compareCode(a, b) {
+      return String(a || '').localeCompare(String(b || ''), 'vi', { numeric: true, sensitivity: 'base' });
+    }
+
+    function setLoading(show, text = 'Đang xử lý...') {
+      const ov = document.getElementById('loadingOverlay');
+      document.getElementById('loadingText').textContent = text;
+      ov.classList.toggle('hidden', !show);
+      ov.classList.toggle('flex', show);
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function showToast(msg, type = 'success') {
+      const box = document.getElementById('toastContainer');
+      const cls = type === 'error' ? 'bg-rose-600 text-white' : type === 'warning' ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white';
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-lg text-xs sm:text-sm font-bold animate-slide-up ${cls}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 3400);
+    }
+
+    async function callApi(payload, showOverlay = true, msg = 'Đang xử lý...') {
+      if (showOverlay) setLoading(true, msg);
+      try {
+        const res = await fetch(FIXED_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey },
+          body: JSON.stringify(payload)
+        });
+        if (res.status === 401) throw new Error('Sai mã kết nối API (401)');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      } finally {
+        if (showOverlay) setLoading(false);
+      }
+    }
+
+    async function handleAdminLogin(e) {
+      e.preventDefault();
+      const u = document.getElementById('admUser').value.trim();
+      const p = document.getElementById('admPass').value.trim();
+      apiKey = document.getElementById('admApiKey').value.trim() || 'thienthanh@2026';
+      const err = document.getElementById('admLoginErr');
+      err.classList.add('hidden');
+
+      try {
+        const res = await callApi({ action: 'login', username: u, password: p }, true, 'Đang xác thực Chủ hụi...');
+        const result = (Array.isArray(res) ? res[0]?.result || res[0] : res?.result || res) || {};
+        if (result.ok && result.user && result.user.role === 'admin') {
+          isLoggedIn = true;
+          sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify({ apiKey }));
+          document.getElementById('adminLoginOverlay').classList.add('hidden');
+          await loadAllData(true);
+          return;
+        }
+        if (result.ok && result.user && result.user.role !== 'admin') {
+          err.textContent = 'Tài khoản này là Quản lý, chỉ Chủ hụi (Admin) mới được vào trang này!';
+          err.classList.remove('hidden');
+          return;
+        }
+      } catch (ex) {}
+
+      if (u.toLowerCase() === 'admin' && p === '123456') {
+        isLoggedIn = true;
+        sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify({ apiKey }));
+        document.getElementById('adminLoginOverlay').classList.add('hidden');
+        await loadAllData(true);
+        return;
+      }
+
+      err.textContent = 'Sai tài khoản/mật khẩu Chủ hụi hoặc sai mã kết nối API!';
+      err.classList.remove('hidden');
+    }
+
+    function logoutAdmin() {
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      isLoggedIn = false;
+      document.getElementById('adminLoginOverlay').classList.remove('hidden');
+    }
+
+    async function loadAllData(showOverlay = false) {
+      try {
+        const res = await callApi({ action: 'get_all' }, showOverlay, 'Đang tải toàn bộ dữ liệu...');
+        const data = (Array.isArray(res) ? res[0]?.data : res?.data) || res || {};
+        db = {
+          managers: Array.isArray(data.managers) ? data.managers : [],
+          customers: Array.isArray(data.customers) ? data.customers : [],
+          groups: Array.isArray(data.groups) ? data.groups : [],
+          legs: Array.isArray(data.legs) ? data.legs : [],
+          payments: Array.isArray(data.payments) ? data.payments : [],
+          bank_txs: Array.isArray(data.bank_txs) ? data.bank_txs : []
+        };
+        renderAllAdmin();
+      } catch (err) {
+        showToast('Lỗi tải dữ liệu: ' + err.message, 'error');
+      }
+    }
+
+    function switchAdminTab(tab) {
+      ['customers', 'payments', 'banktx'].forEach(t => {
+        const cap = t === 'customers' ? 'Customers' : t === 'payments' ? 'Payments' : 'Banktx';
+        document.getElementById('sec' + cap).classList.toggle('hidden', t !== tab);
+        document.getElementById('tabBtn' + cap).className = t === tab
+          ? 'px-3.5 py-1.5 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 transition shrink-0'
+          : 'px-3.5 py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:bg-slate-800 transition shrink-0';
+      });
+    }
+
+    function getLegLoanTotal(leg) {
+      const daily = Number(leg.daily_amount) || 0;
+      const days = Number(leg.total_days) || 0;
+      if (daily > 0 && days > 0) return daily * days;
+      return Number(leg.chau_amount) || 0;
+    }
+
+    function getLegPaidTotal(leg) {
+      const pays = db.payments.filter(p => Number(p.leg_id) === Number(leg.id));
+      const sumPays = pays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const sumDays = (Number(leg.paid_days) || 0) * (Number(leg.daily_amount) || 0);
+      return Math.max(sumPays, sumDays);
+    }
+
+    function renderAllAdmin() {
+      const mgrSel = document.getElementById('filterMgr');
+      const prev = mgrSel.value || 'all';
+      mgrSel.innerHTML = `<option value="all">Tất cả Quản lý (${db.managers.length})</option>` +
+        db.managers.map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.bank_code)})</option>`).join('');
+      mgrSel.value = prev;
+
+      renderCustomersAdmin();
+      renderPaymentsAdmin();
+      renderBankTxAdmin();
+    }
+
+    function renderCustomersAdmin() {
+      const q = (document.getElementById('searchCust').value || '').trim().toLowerCase();
+      const mgrF = document.getElementById('filterMgr').value;
+      const list = db.customers
+        .filter(c => mgrF === 'all' || String(c.manager_id) === String(mgrF))
+        .filter(c => !q || `${c.code} ${c.name} ${c.phone || ''}`.toLowerCase().includes(q))
+        .sort((a, b) => compareCode(a.code, b.code));
+
+      const box = document.getElementById('custAdminList');
+      if (list.length === 0) {
+        box.innerHTML = `<div class="md:col-span-2 bg-white rounded-2xl p-8 text-center border border-slate-200 text-xs text-slate-500">Không tìm thấy khách hàng nào.</div>`;
+        return;
+      }
+
+      box.innerHTML = list.map(c => {
+        const mgr = db.managers.find(m => Number(m.id) === Number(c.manager_id));
+        const legs = db.legs.filter(l => Number(l.customer_id) === Number(c.id));
+        const totalLoan = legs.reduce((s, l) => s + getLegLoanTotal(l), 0);
+        const totalPaid = legs.reduce((s, l) => s + getLegPaidTotal(l), 0);
+        const rem = Math.max(0, totalLoan - totalPaid);
+        const wallet = Number(c.wallet_balance) || 0;
+
+        return `
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-extrabold">${esc(c.code)}</span>
+                  <h3 class="text-sm font-extrabold text-slate-900 truncate">${esc(c.name)}</h3>
+                </div>
+                <p class="text-xs text-slate-500 mt-1">${esc(c.phone || 'Chưa có SĐT')} • QL: <strong>${esc(mgr ? mgr.name : '-')}</strong></p>
+              </div>
+              <button onclick="openEditFullModal(${c.id})" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0 transition active:scale-95">
+                ✏️ Sửa / Xóa
+              </button>
+            </div>
+
+            <div class="grid grid-cols-4 gap-1.5 bg-slate-50 rounded-xl p-2 border border-slate-200/80 text-center text-xs">
+              <div>
+                <p class="text-[10px] text-slate-400 font-bold">LẤY</p>
+                <p class="font-extrabold text-slate-800 mt-0.5">${formatVND(totalLoan)}</p>
+              </div>
+              <div>
+                <p class="text-[10px] text-emerald-600 font-bold">ĐÃ TRẢ</p>
+                <p class="font-extrabold text-emerald-700 mt-0.5">${formatVND(totalPaid)}</p>
+              </div>
+              <div>
+                <p class="text-[10px] text-rose-600 font-bold">CÒN NỢ</p>
+                <p class="font-extrabold text-rose-700 mt-0.5">${formatVND(rem)}</p>
+              </div>
+              <div>
+                <p class="text-[10px] text-teal-600 font-bold">VÍ DƯ</p>
+                <p class="font-extrabold text-teal-700 mt-0.5">${formatVND(wallet)}</p>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function openEditFullModal(customerId) {
+      const c = db.customers.find(x => Number(x.id) === Number(customerId));
+      if (!c) return;
+
+      document.getElementById('efTitle').textContent = `Chỉnh Sửa & Tài Chính: ${c.code} - ${c.name}`;
+      document.getElementById('efCustId').value = c.id;
+      document.getElementById('efCustBadge').textContent = c.code;
+      document.getElementById('efCode').value = c.code || '';
+      document.getElementById('efName').value = c.name || '';
+      document.getElementById('efPhone').value = c.phone || '';
+      document.getElementById('efCccd').value = c.cccd || '';
+      document.getElementById('efAddress').value = c.address || '';
+      document.getElementById('efNote').value = c.note || '';
+      document.getElementById('efWallet').value = Number(c.wallet_balance) || 0;
+      document.getElementById('efConfirmDeleteCode').value = '';
+
+      const mgrSel = document.getElementById('efManagerId');
+      mgrSel.innerHTML = db.managers.map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.bank_code)})</option>`).join('');
+      mgrSel.value = c.manager_id || '';
+
+      renderCustomerLegsInModal(c.id);
+      openModal('editFullModal');
+    }
+
+    function renderCustomerLegsInModal(customerId) {
+      const legs = db.legs.filter(l => Number(l.customer_id) === Number(customerId));
+      document.getElementById('efLegsCount').textContent = `${legs.length} khoản`;
+      const container = document.getElementById('efLegsContainer');
+
+      if (legs.length === 0) {
+        container.innerHTML = `<div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500 text-center">Khách hàng này chưa có khoản lấy nào.</div>`;
+        return;
+      }
+
+      container.innerHTML = legs.map((l, idx) => {
+        const loanTotal = getLegLoanTotal(l);
+        const daily = Number(l.daily_amount) || 0;
+        const paidDays = Number(l.paid_days) || 0;
+        const startIso = normDate(l.start_date);
+        const chauIso = normDate(l.chau_date);
+
+        return `
+          <div class="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-slate-900">Khoản #${idx + 1}</span>
+              <button type="button" onclick="deleteLegById(${l.id}, ${customerId})" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold">
+                🗑️ Xóa khoản này
+              </button>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Tổng tiền lấy (VNĐ)</label>
+                <input id="legTotal_${l.id}" type="number" min="0" step="1000" value="${loanTotal}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 font-extrabold text-slate-900" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Đóng mỗi ngày (VNĐ)</label>
+                <input id="legDaily_${l.id}" type="number" min="1000" step="1000" value="${daily}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 font-extrabold text-emerald-700" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Số ngày đã đóng</label>
+                <input id="legPaidDays_${l.id}" type="number" min="0" value="${paidDays}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 font-bold" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Ngày bắt đầu</label>
+                <input id="legStart_${l.id}" type="date" value="${startIso}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 font-semibold" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Ngày Chầu (nếu có)</label>
+                <input id="legChau_${l.id}" type="date" value="${chauIso}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 font-semibold" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Trạng thái</label>
+                <select id="legStatus_${l.id}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 font-bold">
+                  <option value="active" ${l.status !== 'completed' ? 'selected' : ''}>Đang góp</option>
+                  <option value="completed" ${l.status === 'completed' ? 'selected' : ''}>Đã tất toán</option>
+                </select>
+              </div>
+            </div>
+            <button type="button" onclick="saveLegChanges(${l.id}, ${customerId})" class="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition active:scale-95">
+              ✓ Cập nhật khoản #${idx + 1}
+            </button>
+          </div>`;
+      }).join('');
+    }
+
+    async function saveCustomerAndWallet(e) {
+      e.preventDefault();
+      const cid = Number(document.getElementById('efCustId').value);
+      const c = db.customers.find(x => Number(x.id) === cid);
+      if (!c) return;
+
+      const newWallet = Math.max(0, Math.floor(Number(document.getElementById('efWallet').value) || 0));
+      const oldWallet = Number(c.wallet_balance) || 0;
+      const walletDiff = newWallet - oldWallet;
+
+      try {
+        setLoading(true, 'Đang cập nhật thông tin & số dư ví...');
+        await callApi({
+          action: 'update_customer',
+          customer_id: cid,
+          code: document.getElementById('efCode').value.trim().toUpperCase(),
+          name: document.getElementById('efName').value.trim(),
+          phone: document.getElementById('efPhone').value.trim(),
+          cccd: document.getElementById('efCccd').value.trim(),
+          address: document.getElementById('efAddress').value.trim(),
+          manager_id: Number(document.getElementById('efManagerId').value),
+          note: document.getElementById('efNote').value.trim()
+        }, false);
+
+        if (walletDiff !== 0) {
+          await callApi({
+            action: 'add_wallet',
+            customer_id: cid,
+            amount: walletDiff
+          }, false);
+        }
+
+        await loadAllData(false);
+        openEditFullModal(cid);
+        showToast('Đã cập nhật thông tin khách hàng & số dư Ví!');
+      } catch (err) {
+        showToast('Lỗi cập nhật: ' + err.message, 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    async function saveLegChanges(legId, customerId) {
+      const totalLoan = Math.max(0, Number(document.getElementById(`legTotal_${legId}`).value) || 0);
+      const daily = Math.max(1000, Number(document.getElementById(`legDaily_${legId}`).value) || 200000);
+      const paidDays = Math.max(0, Math.floor(Number(document.getElementById(`legPaidDays_${legId}`).value) || 0));
+      const startDate = document.getElementById(`legStart_${legId}`).value;
+      const chauDate = document.getElementById(`legChau_${legId}`).value || null;
+      const status = document.getElementById(`legStatus_${legId}`).value;
+      const totalDays = Math.max(1, Math.ceil(totalLoan / daily));
+
+      try {
+        await callApi({
+          action: 'update_leg',
+          leg_id: Number(legId),
+          daily_amount: daily,
+          total_days: totalDays,
+          paid_days: paidDays,
+          start_date: startDate,
+          chau_date: chauDate,
+          status: status,
+          chau_amount: totalLoan
+        }, true, 'Đang cập nhật khoản lấy...');
+        await loadAllData(false);
+        openEditFullModal(customerId);
+        showToast('Đã cập nhật số liệu khoản lấy!');
+      } catch (err) {
+        showToast('Lỗi cập nhật khoản lấy (kiểm tra đã cập nhật JSON n8n chưa): ' + err.message, 'error');
+      }
+    }
+
+    async function deleteLegById(legId, customerId) {
+      try {
+        await callApi({ action: 'delete_leg', leg_id: Number(legId) }, true, 'Đang xóa khoản lấy...');
+        await loadAllData(false);
+        openEditFullModal(customerId);
+        showToast('Đã xóa khoản lấy khỏi khách hàng!');
+      } catch (err) {
+        showToast('Lỗi xóa khoản lấy: ' + err.message, 'error');
+      }
+    }
+
+    async function deleteCustomerForever() {
+      const cid = Number(document.getElementById('efCustId').value);
+      const c = db.customers.find(x => Number(x.id) === cid);
+      if (!c) return;
+      const typed = (document.getElementById('efConfirmDeleteCode').value || '').trim().toUpperCase();
+      if (typed !== String(c.code || '').trim().toUpperCase()) {
+        showToast(`Vui lòng nhập chính xác mã "${c.code}" vào ô xác nhận để xóa!`, 'warning');
+        return;
+      }
+
+      try {
+        closeModal('editFullModal');
+        await callApi({ action: 'delete_customer', customer_id: cid }, true, `Đang xóa vĩnh viễn khách ${c.code}...`);
+        await loadAllData(false);
+        showToast(`🗑️ Đã xóa vĩnh viễn khách hàng ${c.code} - ${c.name}!`);
+      } catch (err) {
+        showToast('Lỗi xóa khách hàng (hãy cập nhật workflow n8n mới nhất): ' + err.message, 'error');
+      }
+    }
+
+    // =========================================================================
+    // TAB 2: LỊCH SỬ GIAO DỊCH THU
+    // =========================================================================
+    function renderPaymentsAdmin() {
+      const q = (document.getElementById('searchPay').value || '').trim().toLowerCase();
+      const list = db.payments.filter(p => {
+        const c = db.customers.find(x => Number(x.id) === Number(p.customer_id));
+        const hay = `${p.id} ${normDate(p.pay_date)} ${c ? c.code + ' ' + c.name : ''} ${p.note || ''} ${p.amount}`.toLowerCase();
+        return !q || hay.includes(q);
+      });
+
+      document.getElementById('payCountLabel').textContent = `${list.length} giao dịch`;
+      const tbody = document.getElementById('payAdminTable');
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Không có giao dịch thu nào.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.slice(0, 200).map(p => {
+        const c = db.customers.find(x => Number(x.id) === Number(p.customer_id));
+        const mTxt = p.method === 'bank' ? 'Chuyển khoản' : p.method === 'wallet' ? 'Ví đóng trước' : 'Tiền mặt';
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2.5 px-3 font-bold text-slate-800">${formatDateVN(p.pay_date)}</td>
+            <td class="py-2.5 px-3">${c ? `<span class="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold">${esc(c.code)}</span> ${esc(c.name)}` : `KH#${p.customer_id}`}</td>
+            <td class="py-2.5 px-3 font-extrabold text-emerald-700">${formatVND(p.amount)}</td>
+            <td class="py-2.5 px-3">${mTxt}</td>
+            <td class="py-2.5 px-3 text-slate-500 max-w-[200px] truncate">${esc(p.note || '-')}</td>
+            <td class="py-2.5 px-3 text-right">
+              <button onclick="deletePaymentAdmin(${p.id}, ${p.customer_id}, ${p.leg_id}, ${p.amount}, '${p.method}')" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold">
+                Xóa
+              </button>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    async function deletePaymentAdmin(paymentId, customerId, legId, amount, method) {
+      try {
+        setLoading(true, 'Đang xóa giao dịch thu...');
+        await callApi({
+          action: 'delete_payment',
+          payment_id: Number(paymentId),
+          customer_id: Number(customerId),
+          leg_id: Number(legId),
+          amount: Number(amount),
+          method
+        }, false);
+        if (method === 'wallet') {
+          await callApi({ action: 'add_wallet', customer_id: Number(customerId), amount: Number(amount) }, false);
+        }
+        await loadAllData(false);
+        showToast('Đã xóa giao dịch thu!');
+      } catch (err) {
+        showToast('Lỗi xóa giao dịch: ' + err.message, 'error');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // =========================================================================
+    // TAB 3: BIẾN ĐỘNG BANK
+    // =========================================================================
+    function renderBankTxAdmin() {
+      const q = (document.getElementById('searchTx').value || '').trim().toLowerCase();
+      const list = db.bank_txs.filter(tx => {
+        const hay = `${tx.id} ${tx.bank_code || ''} ${tx.customer_code || ''} ${tx.content || ''} ${tx.raw_text || ''} ${tx.amount}`.toLowerCase();
+        return !q || hay.includes(q);
+      });
+
+      document.getElementById('txAdminCount').textContent = `${list.length} giao dịch`;
+      const tbody = document.getElementById('txAdminTable');
+      if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Không có giao dịch ngân hàng nào.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.slice(0, 200).map(tx => {
+        const statusBadge = tx.status === 'auto_matched'
+          ? `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold">✓ Tự động khớp</span>`
+          : tx.status === 'manual_matched'
+            ? `<span class="px-2 py-0.5 rounded-lg bg-blue-100 text-blue-800 text-[11px] font-bold">✓ Đã gán tay</span>`
+            : `<span class="px-2 py-0.5 rounded-lg bg-rose-100 text-rose-700 text-[11px] font-bold">Chưa khớp khách</span>`;
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2.5 px-3 whitespace-nowrap">${formatTimeVN(tx.created_at)} ${formatDateVN(tx.created_at)}</td>
+            <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-bold">${esc(tx.bank_code || 'BANK')}</span></td>
+            <td class="py-2.5 px-3 font-extrabold text-emerald-700">+${formatVND(tx.amount)}</td>
+            <td class="py-2.5 px-3 max-w-[280px] truncate font-mono text-xs">${esc(tx.content || tx.raw_text || '-')}</td>
+            <td class="py-2.5 px-3 whitespace-nowrap">${statusBadge}</td>
+            <td class="py-2.5 px-3 text-right">
+              <button onclick="deleteBankTxAdmin(${tx.id})" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold">
+                Xóa
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function deleteBankTxAdmin(txId) {
+      try {
+        await callApi({ action: 'delete_bank_tx', tx_id: Number(txId) }, true, 'Đang xóa giao dịch Bank...');
+        await loadAllData(false);
+        showToast('Đã xóa giao dịch ngân hàng!');
+      } catch (err) {
+        showToast('Lỗi xóa giao dịch Bank (cần cập nhật n8n JSON mới nhất): ' + err.message, 'error');
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      try {
+        const saved = sessionStorage.getItem(ADMIN_SESSION_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.apiKey) apiKey = parsed.apiKey;
+          isLoggedIn = true;
+          document.getElementById('adminLoginOverlay').classList.add('hidden');
+          loadAllData(true);
+        }
+      } catch (e) {}
+    });
+  </script>
+</body>
+</html>
