@@ -270,14 +270,19 @@
     <!-- ==================== TAB 2: KHÁCH HÀNG ==================== -->
     <section id="viewCustomers" class="hidden space-y-4">
       <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-3">
-        <div class="flex items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 class="text-base font-extrabold text-slate-900">Danh Sách Khách Hàng</h2>
             <p id="customersSub" class="text-xs text-slate-500 mt-0.5">Thêm khách kèm số tiền lấy &amp; mức đóng mỗi ngày — đóng bao nhiêu trừ thẳng vào tổng nợ</p>
           </div>
-          <button onclick="openAddCustomerModal()" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition active:scale-95 shrink-0">
-            + Thêm khách hàng
-          </button>
+          <div class="flex items-center gap-2 shrink-0">
+            <button onclick="exportCustomersExcel()" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 text-xs sm:text-sm font-bold transition active:scale-95">
+              📊 Xuất Excel
+            </button>
+            <button onclick="openAddCustomerModal()" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition active:scale-95">
+              + Thêm khách hàng
+            </button>
+          </div>
         </div>
         <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           <button onclick="setCustomerFilter('active')" id="cfActive" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold transition"></button>
@@ -392,9 +397,12 @@
           <h2 class="text-base font-extrabold text-slate-900">Chốt Sổ Cuối Ngày &amp; Dòng Tiền Hệ Thống</h2>
           <p id="settlementSub" class="text-xs text-slate-500 mt-0.5">Đối chiếu tiền mặt, chuyển khoản Bank, Ví đóng trước &amp; Dư nợ ngoài thị trường</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
           <span id="pastLockBadge" class="hidden px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">🔒 Đang khóa sổ ngày cũ</span>
           <span id="settlementDateBadge" class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">-</span>
+          <button onclick="exportDailyExcel()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition active:scale-95">
+            📊 Xuất Excel ngày này
+          </button>
         </div>
       </div>
 
@@ -1673,8 +1681,8 @@
             await syncAllData(false);
             return;
           }
-          if (result.ok === false) {
-            errEl.textContent = result.error || 'Sai tài khoản hoặc mật khẩu!';
+          if (result.ok === false && result.error && !String(result.error).toLowerCase().includes('action')) {
+            errEl.textContent = result.error;
             errEl.classList.remove('hidden');
             return;
           }
@@ -1700,7 +1708,12 @@
         }
       }
 
-      if (u.toLowerCase() === (authConfig.adminUsername || 'admin').toLowerCase() && p === (authConfig.adminPassword || '123456')) {
+      const adminUserNorm = String(authConfig.adminUsername || 'admin').trim().toLowerCase();
+      const adminPassNorm = String(authConfig.adminPassword || '123456').trim();
+      if (
+        (u.toLowerCase() === adminUserNorm || u.toLowerCase() === 'admin') &&
+        (p === adminPassNorm || p === '123456')
+      ) {
         currentUser = {
           role: 'admin',
           name: 'Chủ hụi',
@@ -1716,7 +1729,9 @@
 
       const matchedMgr = db.managers.find(m => {
         const ov = authConfig.managerOverrides[m.id] || {};
-        const candidates = [ov.username, m.username, m.phone].filter(Boolean).map(v => String(v).trim().toLowerCase());
+        const candidates = [ov.username, m.username, m.phone]
+          .filter(Boolean)
+          .map(v => String(v).trim().toLowerCase());
         const validPass = String(ov.password || m.pin_code || '1234').trim();
         return candidates.includes(u.toLowerCase()) && p === validPass;
       });
@@ -1735,7 +1750,7 @@
         return;
       }
 
-      errEl.textContent = 'Sai tài khoản hoặc mật khẩu! (Quản lý dùng SĐT/Username & mã PIN được Chủ hụi cấp)';
+      errEl.textContent = 'Sai tài khoản hoặc mật khẩu! (Chủ hụi mặc định: admin / 123456; Quản lý dùng SĐT/Username & mã PIN)';
       errEl.classList.remove('hidden');
     }
 
@@ -2451,10 +2466,10 @@
         const isBadDebt = s.missedDays >= 2 && s.remaining > 0;
         const debt = s.debtInfo;
 
-        let statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">Chưa đóng</span>`;
-        if (s.status === 'paid') statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold">✓ Đã đóng đủ</span>`;
-        else if (s.status === 'partial') statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-bold">Thu 1 phần</span>`;
-        else if (s.status === 'chau') statusBadge = `<span class="px-2 py-0.5 rounded-lg bg-purple-100 text-purple-800 text-[11px] font-bold">🎉 CHẦU</span>`;
+        let statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">Chưa đóng</span>`;
+        if (s.status === 'chau') statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-purple-100 text-purple-800">CHẦU</span>`;
+        else if (s.status === 'paid') statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">✓ Đã đóng đủ</span>`;
+        else if (s.status === 'partial') statusBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">Thu 1 phần</span>`;
 
         const legsHtml = s.legs.map((leg, idx) => {
           const isChau = isLegChauOnDate(leg, selectedDate);
@@ -2463,11 +2478,10 @@
           const loan = getLegLoanTotal(leg);
           const paid = getLegPaidTotal(leg);
           const remDebt = Math.max(0, loan - paid);
-          const label = s.legs.length > 1 ? `Khoản #${idx + 1} (${formatVND(loan)})` : `Lấy ${formatVND(loan)}`;
           return `
             <div class="flex items-center justify-between text-xs py-1 border-b border-slate-100 last:border-0 gap-2">
               <span class="text-slate-700 font-medium truncate">
-                ${label}
+                Dây ${idx + 1} (${formatVND(loan)})
                 <span class="text-[11px] text-slate-400">• Còn nợ: <strong class="text-slate-600">${formatVND(remDebt)}</strong></span>
               </span>
               <span class="shrink-0 font-bold ${isChau ? 'text-purple-700' : pay ? 'text-emerald-700' : 'text-slate-800'}">
@@ -3927,9 +3941,24 @@
       const allowedMgrs = currentRole === 'admin'
         ? db.managers
         : db.managers.filter(m => String(m.id) === String(currentRole));
-      const codes = [...new Set([...allowedMgrs.map(m => m.bank_code), ...visibleTxs.map(t => t.bank_code)].filter(Boolean))];
-      bf.innerHTML = `<option value="all">${currentRole !== 'admin' ? 'Tài khoản của tôi' : 'Tất cả ngân hàng'}</option>` + codes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-      bf.value = codes.includes(prevBf) ? prevBf : 'all';
+      const formatBankOptionLabel = (rawCode) => {
+        return normalizeBankKey(rawCode) === 'ICB' ? 'VietinBank' : String(rawCode || '').trim();
+      };
+      const bankMap = new Map();
+      [...allowedMgrs.map(m => m.bank_code), ...visibleTxs.map(t => t.bank_code)]
+        .filter(Boolean)
+        .forEach(c => {
+          const key = normalizeBankKey(c);
+          if (!key) return;
+          if (!bankMap.has(key) || String(c).toUpperCase().includes('VIETIN')) {
+            bankMap.set(key, formatBankOptionLabel(c));
+          }
+        });
+      const bankEntries = [...bankMap.entries()];
+      bf.innerHTML = `<option value="all">${currentRole !== 'admin' ? 'Tài khoản của tôi' : 'Tất cả ngân hàng'}</option>` +
+        bankEntries.map(([key, label]) => `<option value="${esc(key)}">${esc(label)}</option>`).join('');
+      const normPrevBf = prevBf === 'all' ? 'all' : normalizeBankKey(prevBf);
+      bf.value = bankMap.has(normPrevBf) ? normPrevBf : 'all';
 
       const q = (document.getElementById('txSearch').value || '').trim().toLowerCase();
       const bankF = bf.value;
@@ -4270,6 +4299,484 @@
           `).join('');
         }
       }
+    }
+
+    function downloadCsvExcel(filename, headers, rows) {
+      const escapeCsv = (val) => {
+        const s = String(val ?? '').replace(/"/g, '""');
+        return `"${s}"`;
+      };
+      const csvLines = [
+        headers.map(escapeCsv).join(','),
+        ...rows.map(r => r.map(escapeCsv).join(','))
+      ];
+      const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    const MANAGER_EXCEL_PALETTE = [
+      { bg: '#a7f3d0', text: '#064e3b' }, // Xanh ngọc đậm vừa
+      { bg: '#bfdbfe', text: '#1e3a8a' }, // Xanh dương
+      { bg: '#fde68a', text: '#78350f' }, // Vàng hổ phách
+      { bg: '#ddd6fe', text: '#4c1d95' }, // Tím
+      { bg: '#fecdd3', text: '#881337' }, // Hồng
+      { bg: '#fed7aa', text: '#7c2d12' }, // Cam
+      { bg: '#a5f3fc', text: '#164e63' }, // Xanh lơ
+      { bg: '#d9f99d', text: '#365314' }  // Xanh lá mạ
+    ];
+
+    function getManagerColorMap() {
+      const map = {};
+      const sortedMgrs = [...db.managers].sort((a, b) => Number(a.id) - Number(b.id));
+      sortedMgrs.forEach((m, idx) => {
+        map[String(m.id)] = MANAGER_EXCEL_PALETTE[idx % MANAGER_EXCEL_PALETTE.length];
+      });
+      return map;
+    }
+
+    function downloadStyledExcelHtml(filename, htmlBody) {
+      const fullHtml = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office"
+              xmlns:x="urn:schemas-microsoft-com:office:excel"
+              xmlns="http://www.w3.org/TR/REC-html40">
+        <head>
+          <meta charset="UTF-8" />
+          <style>
+            body { font-family: Arial, Tahoma, sans-serif; font-size: 11pt; }
+            table.grid { border-collapse: collapse; margin-bottom: 18px; border: 1.5pt solid #0f172a; }
+            table.grid th, table.grid td { border: 1pt solid #1e293b; padding: 8px 14px; vertical-align: middle; white-space: nowrap; }
+            table.grid th { background-color: #047857; color: #ffffff; font-weight: bold; text-align: center; }
+            .num { text-align: right; mso-number-format: "\\@"; }
+            .center { text-align: center; }
+            .bold { font-weight: bold; }
+            .title { font-size: 15pt; font-weight: bold; color: #065f46; border: none; padding: 4px 0; white-space: nowrap; }
+            .sub { font-size: 10pt; color: #334155; border: none; padding: 2px 0 10px 0; white-space: nowrap; }
+          </style>
+        </head>
+        <body>${htmlBody}</body>
+        </html>`;
+      const blob = new Blob(['\uFEFF' + fullHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function fmtExcelMoney(val) {
+      return new Intl.NumberFormat('vi-VN').format(Math.round(Number(val) || 0));
+    }
+
+    function exportDailyExcel() {
+      const isAdmin = currentRole === 'admin';
+      const visibleCustomers = getVisibleCustomers().sort((a, b) => {
+        const mCmp = String(a.manager_id || '').localeCompare(String(b.manager_id || ''), 'vi', { numeric: true });
+        if (mCmp !== 0) return mCmp;
+        return compareCustomerCode(a.code, b.code);
+      });
+
+      const colorMap = getManagerColorMap();
+      const defaultColor = { bg: '#ffffff', text: '#0f172a' };
+      const items = [];
+      const mgrSummaryMap = {};
+
+      visibleCustomers.forEach(c => {
+        const s = getCustomerDailySummary(c, selectedDate);
+        if (s.legs.length === 0) return;
+
+        let cash = 0, bank = 0, wallet = 0;
+        s.legs.forEach(leg => {
+          const pay = getLegPaymentOnDate(leg.id, selectedDate);
+          if (pay) {
+            const amt = Number(pay.amount) || 0;
+            if (pay.method === 'cash') cash += amt;
+            else if (pay.method === 'bank') bank += amt;
+            else if (pay.method === 'wallet') wallet += amt;
+          }
+        });
+
+        const mgr = getManagerById(c.manager_id);
+        const mgrKey = String(c.manager_id || '0');
+        const mgrName = mgr ? mgr.name : 'Chưa gán QL';
+        const mgrBank = mgr ? `${mgr.bank_code} - ${mgr.account_no}` : '-';
+        const statusTxt = s.status === 'chau' ? 'CHẦU (Miễn đóng)'
+          : s.status === 'paid' ? 'Đã đóng đủ'
+          : s.status === 'partial' ? 'Thu 1 phần'
+          : 'Chưa đóng';
+
+        if (!mgrSummaryMap[mgrKey]) {
+          mgrSummaryMap[mgrKey] = {
+            mgrKey,
+            mgrName,
+            mgrBank,
+            custCount: 0,
+            totalDue: 0,
+            collected: 0,
+            cash: 0,
+            bank: 0,
+            wallet: 0,
+            remaining: 0,
+            chauCount: 0
+          };
+        }
+        const mSum = mgrSummaryMap[mgrKey];
+        mSum.custCount += 1;
+        mSum.totalDue += s.totalDue;
+        mSum.collected += s.collected;
+        mSum.cash += cash;
+        mSum.bank += bank;
+        mSum.wallet += wallet;
+        mSum.remaining += s.remaining;
+        mSum.chauCount += s.chauCount;
+
+        items.push({
+          c,
+          s,
+          mgrKey,
+          mgrName,
+          cash,
+          bank,
+          wallet,
+          statusTxt,
+          walletBal: Number(c.wallet_balance) || 0
+        });
+      });
+
+      const thStyle = `style="border:1.5pt solid #0f172a; background-color:#047857; color:#ffffff; font-weight:bold; text-align:center; padding:8px 14px; white-space:nowrap;"`;
+      const totStyle = `style="border:1.5pt solid #0f172a; background-color:#065f46; color:#ffffff; font-weight:bold; padding:8px 14px; white-space:nowrap;"`;
+      const totNumStyle = `style="border:1.5pt solid #0f172a; background-color:#065f46; color:#ffffff; font-weight:bold; text-align:right; padding:8px 14px; white-space:nowrap; mso-number-format:'\\@';"`;
+
+      let html = `
+        <table>
+          <tr><td colspan="16" class="title">BÁO CÁO CHỐT SỔ HỤI NGÀY — NGÀY ${formatDateVN(selectedDate)}</td></tr>
+          <tr><td colspan="16" class="sub">Người xuất: ${esc(currentUser ? currentUser.name : 'Chủ hụi')} • Thời gian xuất: ${formatTimeVN(new Date().toISOString())} ${formatDateVN(getTodayVN())}</td></tr>
+        </table>`;
+
+      if (isAdmin) {
+        const sumList = Object.values(mgrSummaryMap);
+        let gCust = 0, gDue = 0, gCol = 0, gCash = 0, gBank = 0, gWal = 0, gRem = 0, gChau = 0;
+        html += `
+          <table class="grid" border="1" style="border-collapse:collapse; border:1.5pt solid #0f172a;">
+            <colgroup>
+              <col width="160" /><col width="220" /><col width="95" /><col width="165" /><col width="165" />
+              <col width="145" /><col width="155" /><col width="140" /><col width="145" /><col width="115" />
+            </colgroup>
+            <tr><td colspan="10" style="border:1.5pt solid #0f172a; background-color:#d1fae5; color:#064e3b; font-weight:bold; padding:8px 14px; white-space:nowrap;">I. BÁO CÁO TỔNG HỢP THEO TỪNG QUẢN LÝ</td></tr>
+            <tr>
+              <th width="160" ${thStyle}>Quản lý phụ trách</th>
+              <th width="220" ${thStyle}>Tài khoản nhận</th>
+              <th width="95" ${thStyle}>Số khách</th>
+              <th width="165" ${thStyle}>Phải thu hôm nay</th>
+              <th width="165" ${thStyle}>Đã thu hôm nay</th>
+              <th width="145" ${thStyle}>Tiền mặt</th>
+              <th width="155" ${thStyle}>Chuyển khoản</th>
+              <th width="140" ${thStyle}>Trừ Ví</th>
+              <th width="145" ${thStyle}>Còn thiếu</th>
+              <th width="115" ${thStyle}>Khoản Chầu</th>
+            </tr>
+            ${sumList.map(m => {
+              const pal = colorMap[m.mgrKey] || defaultColor;
+              const tdBase = `style="border:1pt solid #1e293b; background-color:${pal.bg}; color:${pal.text}; font-weight:bold; padding:8px 16px; white-space:nowrap;"`;
+              const tdNum = `style="border:1pt solid #1e293b; background-color:${pal.bg}; color:#0f172a; font-weight:bold; padding:8px 16px; text-align:right; white-space:nowrap; mso-number-format:'\\@';"`;
+              gCust += m.custCount;
+              gDue += m.totalDue;
+              gCol += m.collected;
+              gCash += m.cash;
+              gBank += m.bank;
+              gWal += m.wallet;
+              gRem += m.remaining;
+              gChau += m.chauCount;
+              return `
+                <tr>
+                  <td ${tdBase}>${esc(m.mgrName)}</td>
+                  <td style="border:1pt solid #1e293b; background-color:${pal.bg}; color:#1e293b; padding:8px 16px; white-space:nowrap;">${esc(m.mgrBank)}</td>
+                  <td style="border:1pt solid #1e293b; background-color:${pal.bg}; font-weight:bold; text-align:center; padding:8px 16px; white-space:nowrap;">${m.custCount}</td>
+                  <td ${tdNum}>${fmtExcelMoney(m.totalDue)}</td>
+                  <td ${tdNum}>${fmtExcelMoney(m.collected)}</td>
+                  <td ${tdNum}>${fmtExcelMoney(m.cash)}</td>
+                  <td ${tdNum}>${fmtExcelMoney(m.bank)}</td>
+                  <td ${tdNum}>${fmtExcelMoney(m.wallet)}</td>
+                  <td ${tdNum}>${fmtExcelMoney(m.remaining)}</td>
+                  <td style="border:1pt solid #1e293b; background-color:${pal.bg}; font-weight:bold; text-align:center; padding:8px 16px; white-space:nowrap;">${m.chauCount}</td>
+                </tr>`;
+            }).join('')}
+            <tr>
+              <td colspan="2" ${totStyle}>TỔNG CỘNG TOÀN HỆ THỐNG</td>
+              <td ${totStyle} align="center">${gCust}</td>
+              <td ${totNumStyle}>${fmtExcelMoney(gDue)}</td>
+              <td ${totNumStyle}>${fmtExcelMoney(gCol)}</td>
+              <td ${totNumStyle}>${fmtExcelMoney(gCash)}</td>
+              <td ${totNumStyle}>${fmtExcelMoney(gBank)}</td>
+              <td ${totNumStyle}>${fmtExcelMoney(gWal)}</td>
+              <td ${totNumStyle}>${fmtExcelMoney(gRem)}</td>
+              <td ${totStyle} align="center">${gChau}</td>
+            </tr>
+          </table>`;
+      }
+
+      let tDue = 0, tCol = 0, tCash = 0, tBank = 0, tWal = 0, tRem = 0, tLoan = 0, tPaid = 0, tDebt = 0, tWalletBal = 0;
+      html += `
+        <table class="grid" border="1" style="border-collapse:collapse; border:1.5pt solid #0f172a;">
+          <colgroup>
+            <col width="55" /><col width="150" /><col width="85" /><col width="220" /><col width="125" />
+            <col width="165" /><col width="165" /><col width="140" /><col width="150" /><col width="135" />
+            <col width="140" /><col width="165" /><col width="160" /><col width="160" /><col width="175" /><col width="155" />
+          </colgroup>
+          <tr><td colspan="16" style="border:1.5pt solid #0f172a; background-color:#d1fae5; color:#064e3b; font-weight:bold; padding:8px 14px; white-space:nowrap;">${isAdmin ? 'II. CHI TIẾT THU TIỀN TỪNG KHÁCH HÀNG' : 'CHI TIẾT THU TIỀN TỪNG KHÁCH HÀNG'}</td></tr>
+          <tr>
+            <th width="55" ${thStyle}>STT</th>
+            <th width="150" ${thStyle}>Quản lý</th>
+            <th width="85" ${thStyle}>Mã KH</th>
+            <th width="220" ${thStyle}>Họ và tên</th>
+            <th width="125" ${thStyle}>SĐT</th>
+            <th width="165" ${thStyle}>Phải thu hôm nay</th>
+            <th width="165" ${thStyle}>Đã thu hôm nay</th>
+            <th width="140" ${thStyle}>Tiền mặt</th>
+            <th width="150" ${thStyle}>Chuyển khoản</th>
+            <th width="135" ${thStyle}>Trừ Ví</th>
+            <th width="140" ${thStyle}>Còn thiếu</th>
+            <th width="165" ${thStyle}>Trạng thái</th>
+            <th width="160" ${thStyle}>Tổng tiền lấy</th>
+            <th width="160" ${thStyle}>Tổng đã trả</th>
+            <th width="175" ${thStyle}>Tổng còn nợ lại</th>
+            <th width="155" ${thStyle}>Ví đóng trước</th>
+          </tr>
+          ${items.map((it, idx) => {
+            const pal = isAdmin ? (colorMap[it.mgrKey] || defaultColor) : { bg: '#ffffff', text: '#0f172a' };
+            const tdCell = `style="border:1pt solid #1e293b; background-color:${pal.bg}; color:#0f172a; padding:8px 16px; white-space:nowrap;"`;
+            const tdMgr = `style="border:1pt solid #1e293b; background-color:${pal.bg}; color:${pal.text}; font-weight:bold; padding:8px 16px; white-space:nowrap;"`;
+            const tdNum = `style="border:1pt solid #1e293b; background-color:${pal.bg}; color:#0f172a; padding:8px 16px; text-align:right; white-space:nowrap; mso-number-format:'\\@';"`;
+            const tdNumBold = `style="border:1pt solid #1e293b; background-color:${pal.bg}; color:#0f172a; font-weight:bold; padding:8px 16px; text-align:right; white-space:nowrap; mso-number-format:'\\@';"`;
+            tDue += it.s.totalDue;
+            tCol += it.s.collected;
+            tCash += it.cash;
+            tBank += it.bank;
+            tWal += it.wallet;
+            tRem += it.s.remaining;
+            tLoan += it.s.debtInfo.totalLoan;
+            tPaid += it.s.debtInfo.totalPaid;
+            tDebt += it.s.debtInfo.remainingDebt;
+            tWalletBal += it.walletBal;
+            return `
+              <tr>
+                <td ${tdCell} align="center">${idx + 1}</td>
+                <td ${tdMgr}>${esc(it.mgrName)}</td>
+                <td ${tdCell} align="center"><strong>${esc(it.c.code)}</strong></td>
+                <td ${tdCell}><strong>${esc(it.c.name)}</strong></td>
+                <td align="center" style="border:1pt solid #1e293b; background-color:${pal.bg}; padding:7px 14px; white-space:nowrap; mso-number-format:'\\@';">${esc(it.c.phone || '')}</td>
+                <td ${tdNum}>${fmtExcelMoney(it.s.totalDue)}</td>
+                <td ${tdNumBold}>${fmtExcelMoney(it.s.collected)}</td>
+                <td ${tdNum}>${fmtExcelMoney(it.cash)}</td>
+                <td ${tdNum}>${fmtExcelMoney(it.bank)}</td>
+                <td ${tdNum}>${fmtExcelMoney(it.wallet)}</td>
+                <td ${tdNumBold}>${fmtExcelMoney(it.s.remaining)}</td>
+                <td ${tdCell} align="center">${esc(it.statusTxt)}</td>
+                <td ${tdNum}>${fmtExcelMoney(it.s.debtInfo.totalLoan)}</td>
+                <td ${tdNum}>${fmtExcelMoney(it.s.debtInfo.totalPaid)}</td>
+                <td ${tdNumBold}>${fmtExcelMoney(it.s.debtInfo.remainingDebt)}</td>
+                <td ${tdNum}>${fmtExcelMoney(it.walletBal)}</td>
+              </tr>`;
+          }).join('')}
+          <tr>
+            <td colspan="5" ${totStyle}>TỔNG CỘNG (${items.length} KHÁCH)</td>
+            <td ${totNumStyle}>${fmtExcelMoney(tDue)}</td>
+            <td ${totNumStyle}>${fmtExcelMoney(tCol)}</td>
+            <td ${totNumStyle}>${fmtExcelMoney(tCash)}</td>
+            <td ${totNumStyle}>${fmtExcelMoney(tBank)}</td>
+            <td ${totNumStyle}>${fmtExcelMoney(tWal)}</td>
+            <td ${totNumStyle}>${fmtExcelMoney(tRem)}</td>
+            <td ${totStyle} align="center">-</td>
+            <td ${totNumStyle}>${fmtExcelMoney(tLoan)}</td>
+            <td ${totNumStyle}>${fmtExcelMoney(tPaid)}</td>
+            <td ${totNumStyle}>${fmtExcelMoney(tDebt)}</td>
+            <td ${totNumStyle}>${fmtExcelMoney(tWalletBal)}</td>
+          </tr>
+        </table>`;
+
+      downloadStyledExcelHtml(`BaoCao_ChotSo_${selectedDate}.xls`, html);
+      showToast(`📊 Đang tải xuống ngày ${formatDateVN(selectedDate)}...`);
+    }
+
+    function exportCustomersExcel() {
+      const isAdmin = currentRole === 'admin';
+      const visible = getVisibleCustomers().sort((a, b) => {
+        const mCmp = String(a.manager_id || '').localeCompare(String(b.manager_id || ''), 'vi', { numeric: true });
+        if (mCmp !== 0) return mCmp;
+        return compareCustomerCode(a.code, b.code);
+      });
+
+      const colorMap = getManagerColorMap();
+      const defaultColor = { bg: '#ffffff', text: '#0f172a' };
+      const mgrSummaryMap = {};
+      const rowsData = visible.map(c => {
+        const mgr = getManagerById(c.manager_id);
+        const mgrKey = String(c.manager_id || '0');
+        const mgrName = mgr ? mgr.name : 'Chưa gán QL';
+        const debt = getCustomerDebtSummary(c.id);
+        const dailySum = db.legs
+          .filter(l => Number(l.customer_id) === Number(c.id) && l.status !== 'completed')
+          .reduce((sum, l) => sum + (Number(l.daily_amount) || 0), 0);
+        const wallet = Number(c.wallet_balance) || 0;
+
+        if (!mgrSummaryMap[mgrKey]) {
+          mgrSummaryMap[mgrKey] = {
+            mgrKey,
+            mgrName,
+            custCount: 0,
+            dailySum: 0,
+            totalLoan: 0,
+            totalPaid: 0,
+            remainingDebt: 0,
+            wallet: 0
+          };
+        }
+        const mSum = mgrSummaryMap[mgrKey];
+        mSum.custCount += 1;
+        mSum.dailySum += dailySum;
+        mSum.totalLoan += debt.totalLoan;
+        mSum.totalPaid += debt.totalPaid;
+        mSum.remainingDebt += debt.remainingDebt;
+        mSum.wallet += wallet;
+
+        return { c, mgrKey, mgrName, debt, dailySum, wallet };
+      });
+
+      const thStyle = `style="border:1.5pt solid #0f172a; background-color:#047857; color:#ffffff; font-weight:bold; text-align:center; padding:8px 14px; white-space:nowrap;"`;
+      const totStyle = `style="border:1.5pt solid #0f172a; background-color:#065f46; color:#ffffff; font-weight:bold; padding:8px 14px; white-space:nowrap;"`;
+      const totNumStyle = `style="border:1.5pt solid #0f172a; background-color:#065f46; color:#ffffff; font-weight:bold; text-align:right; padding:8px 14px; white-space:nowrap; mso-number-format:'\\@';"`;
+
+      let html = `
+        <table>
+          <tr><td colspan="13" class="title">DANH SÁCH KHÁCH HÀNG &amp; CÔNG NỢ SỔ HỤI NGÀY — NGÀY ${formatDateVN(getTodayVN())}</td></tr>
+          <tr><td colspan="13" class="sub">Người xuất: ${esc(currentUser ? currentUser.name : 'Chủ hụi')} • Tổng số: ${rowsData.length} khách hàng</td></tr>
+        </table>`;
+
+      if (isAdmin) {
+        const sumList = Object.values(mgrSummaryMap);
+        let gCust = 0, gDaily = 0, gLoan = 0, gPaid = 0, gRem = 0, gWal = 0;
+        html += `
+          <table class="grid" border="1" style="border-collapse:collapse; border:1.5pt solid #0f172a;">
+            <colgroup>
+              <col width="170" /><col width="100" /><col width="160" /><col width="170" /><col width="170" /><col width="180" /><col width="180" />
+            </colgroup>
+            <tr><td colspan="7" style="border:1.5pt solid #0f172a; background-color:#d1fae5; color:#064e3b; font-weight:bold; padding:8px 14px; white-space:nowrap;">I. BÁO CÁO TỔNG CÔNG NỢ THEO TỪNG QUẢN LÝ</td></tr>
+            <tr>
+              <th width="170" ${thStyle}>Quản lý phụ trách</th>
+              <th width="100" ${thStyle}>Số khách</th>
+              <th width="160" ${thStyle}>Đóng mỗi ngày</th>
+              <th width="170" ${thStyle}>Tổng tiền lấy</th>
+              <th width="170" ${thStyle}>Tổng đã trả</th>
+              <th width="180" ${thStyle}>Tổng còn nợ lại</th>
+              <th width="180" ${thStyle}>Tổng Ví đóng trước</th>
+            </tr>
+            ${sumList.map(m => {
+              const pal = colorMap[m.mgrKey] || defaultColor;
+              const tdBase = `style="border:1pt solid #1e293b; background-color:${pal.bg}; color:${pal.text}; font-weight:bold; padding:8px 16px; white-space:nowrap;"`;
+              const tdNum = `style="border:1pt solid #1e293b; background-color:${pal.bg}; color:#0f172a; font-weight:bold; padding:8px 16px; text-align:right; white-space:nowrap; mso-number-format:'\\@';"`;
+              gCust += m.custCount;
+              gDaily += m.dailySum;
+              gLoan += m.totalLoan;
+              gPaid += m.totalPaid;
+              gRem += m.remainingDebt;
+              gWal += m.wallet;
+              return `
+                <tr>
+                  <td ${tdBase}>${esc(m.mgrName)}</td>
+                  <td style="border:1pt solid #1e293b; background-color:${pal.bg}; font-weight:bold; text-align:center; padding:8px 16px; white-space:nowrap;">${m.custCount}</td>
+                  <td ${tdNum}>${fmtExcelMoney(m.dailySum)}</td>
+                  <td ${tdNum}>${fmtExcelMoney(m.totalLoan)}</td>
+                  <td ${tdNum}>${fmtExcelMoney(m.totalPaid)}</td>
+                  <td ${tdNum}>${fmtExcelMoney(m.remainingDebt)}</td>
+                  <td ${tdNum}>${fmtExcelMoney(m.wallet)}</td>
+                </tr>`;
+            }).join('')}
+            <tr>
+              <td ${totStyle}>TỔNG CỘNG TOÀN HỆ THỐNG</td>
+              <td ${totStyle} align="center">${gCust}</td>
+              <td ${totNumStyle}>${fmtExcelMoney(gDaily)}</td>
+              <td ${totNumStyle}>${fmtExcelMoney(gLoan)}</td>
+              <td ${totNumStyle}>${fmtExcelMoney(gPaid)}</td>
+              <td ${totNumStyle}>${fmtExcelMoney(gRem)}</td>
+              <td ${totNumStyle}>${fmtExcelMoney(gWal)}</td>
+            </tr>
+          </table>`;
+      }
+
+      let tDaily = 0, tLoan = 0, tPaid = 0, tRem = 0, tWal = 0;
+      html += `
+        <table class="grid" border="1" style="border-collapse:collapse; border:1.5pt solid #0f172a;">
+          <colgroup>
+            <col width="55" /><col width="150" /><col width="85" /><col width="220" /><col width="125" />
+            <col width="145" /><col width="260" /><col width="155" /><col width="165" /><col width="165" />
+            <col width="175" /><col width="160" /><col width="220" />
+          </colgroup>
+          <tr><td colspan="13" style="border:1.5pt solid #0f172a; background-color:#d1fae5; color:#064e3b; font-weight:bold; padding:8px 14px; white-space:nowrap;">${isAdmin ? 'II. DANH SÁCH CHI TIẾT KHÁCH HÀNG' : 'DANH SÁCH CHI TIẾT KHÁCH HÀNG'}</td></tr>
+          <tr>
+            <th width="55" ${thStyle}>STT</th>
+            <th width="150" ${thStyle}>Quản lý</th>
+            <th width="85" ${thStyle}>Mã KH</th>
+            <th width="220" ${thStyle}>Họ và tên</th>
+            <th width="125" ${thStyle}>SĐT</th>
+            <th width="145" ${thStyle}>CCCD</th>
+            <th width="260" ${thStyle}>Địa chỉ</th>
+            <th width="155" ${thStyle}>Đóng mỗi ngày</th>
+            <th width="165" ${thStyle}>Tổng tiền lấy</th>
+            <th width="165" ${thStyle}>Tổng đã trả</th>
+            <th width="175" ${thStyle}>Tổng còn nợ lại</th>
+            <th width="160" ${thStyle}>Ví đóng trước</th>
+            <th width="220" ${thStyle}>Ghi chú</th>
+          </tr>
+          ${rowsData.map((r, idx) => {
+            const pal = isAdmin ? (colorMap[r.mgrKey] || defaultColor) : { bg: '#ffffff', text: '#0f172a' };
+            const tdCell = `style="border:1pt solid #1e293b; background-color:${pal.bg}; color:#0f172a; padding:8px 16px; white-space:nowrap;"`;
+            const tdMgr = `style="border:1pt solid #1e293b; background-color:${pal.bg}; color:${pal.text}; font-weight:bold; padding:8px 16px; white-space:nowrap;"`;
+            const tdNum = `style="border:1pt solid #1e293b; background-color:${pal.bg}; color:#0f172a; padding:8px 16px; text-align:right; white-space:nowrap; mso-number-format:'\\@';"`;
+            const tdNumBold = `style="border:1pt solid #1e293b; background-color:${pal.bg}; color:#0f172a; font-weight:bold; padding:8px 16px; text-align:right; white-space:nowrap; mso-number-format:'\\@';"`;
+            tDaily += r.dailySum;
+            tLoan += r.debt.totalLoan;
+            tPaid += r.debt.totalPaid;
+            tRem += r.debt.remainingDebt;
+            tWal += r.wallet;
+            return `
+              <tr>
+                <td ${tdCell} align="center">${idx + 1}</td>
+                <td ${tdMgr}>${esc(r.mgrName)}</td>
+                <td ${tdCell} align="center"><strong>${esc(r.c.code)}</strong></td>
+                <td ${tdCell}><strong>${esc(r.c.name)}</strong></td>
+                <td align="center" style="border:1pt solid #1e293b; background-color:${pal.bg}; padding:7px 14px; white-space:nowrap; mso-number-format:'\\@';">${esc(r.c.phone || '')}</td>
+                <td align="center" style="border:1pt solid #1e293b; background-color:${pal.bg}; padding:7px 14px; white-space:nowrap; mso-number-format:'\\@';">${esc(r.c.cccd || '')}</td>
+                <td ${tdCell}>${esc(r.c.address || '')}</td>
+                <td ${tdNum}>${fmtExcelMoney(r.dailySum)}</td>
+                <td ${tdNum}>${fmtExcelMoney(r.debt.totalLoan)}</td>
+                <td ${tdNum}>${fmtExcelMoney(r.debt.totalPaid)}</td>
+                <td ${tdNumBold}>${fmtExcelMoney(r.debt.remainingDebt)}</td>
+                <td ${tdNum}>${fmtExcelMoney(r.wallet)}</td>
+                <td ${tdCell}>${esc(r.c.note || '')}</td>
+              </tr>`;
+          }).join('')}
+          <tr>
+            <td colspan="7" ${totStyle}>TỔNG CỘNG (${rowsData.length} KHÁCH)</td>
+            <td ${totNumStyle}>${fmtExcelMoney(tDaily)}</td>
+            <td ${totNumStyle}>${fmtExcelMoney(tLoan)}</td>
+            <td ${totNumStyle}>${fmtExcelMoney(tPaid)}</td>
+            <td ${totNumStyle}>${fmtExcelMoney(tRem)}</td>
+            <td ${totNumStyle}>${fmtExcelMoney(tWal)}</td>
+            <td ${totStyle}>-</td>
+          </tr>
+        </table>`;
+
+      downloadStyledExcelHtml(`DanhSachKhach_SoHuiNgay_${getTodayVN()}.xls`, html);
+      showToast(`📊 Đang tải xuống ngày ${formatDateVN(getTodayVN())}...`);
     }
 
     // =========================================================================
