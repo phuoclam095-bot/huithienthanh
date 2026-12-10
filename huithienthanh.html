@@ -11,7 +11,7 @@
   <meta name="theme-color" content="#0f172a" />
   <link id="pwaDashIcon" rel="apple-touch-icon" href="" />
   <link id="pwaDashFavicon" rel="icon" type="image/png" href="" />
-  <link id="pwaDashManifest" rel="manifest" href="" />
+  <link id="pwaDashManifest" rel="manifest" href="data:application/manifest+json;charset=utf-8,%7B%22name%22%3A%22Dashboard%20Ch%E1%BB%A7%20H%E1%BB%A5i%22%2C%22short_name%22%3A%22Ch%E1%BB%A7%20H%E1%BB%A5i%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23f8fafc%22%2C%22theme_color%22%3A%22%230f172a%22%7D" />
   <title>Dashboard Chủ Hụi — Tổng Quan Tài Chính & Khách Hàng</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -1074,36 +1074,30 @@
       }
 
       try {
+        const cleanUrl = window.location.href.split('#')[0];
+        const scopeUrl = cleanUrl.substring(0, cleanUrl.lastIndexOf('/') + 1) || '/';
         const manifest = {
+          id: cleanUrl,
           name: 'Dashboard Chủ Hụi — Tài Chính',
           short_name: 'Chủ Hụi',
           description: 'Theo dõi tổng quan tài chính & công nợ khách hàng dành cho Chủ hụi',
-          start_url: window.location.href.split('#')[0],
-          scope: './',
+          start_url: cleanUrl,
+          scope: scopeUrl,
           display: 'standalone',
+          display_override: ['standalone', 'minimal-ui'],
           orientation: 'portrait',
           background_color: '#f8fafc',
           theme_color: '#0f172a',
           icons: [
-            ...(icon192 ? [{ src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' }] : []),
-            ...(icon512 ? [{ src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] : [])
+            ...(icon192 ? [{ src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any' }] : []),
+            ...(icon512 ? [{ src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any' }] : [])
           ]
         };
-        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
         const link = document.getElementById('pwaDashManifest');
-        if (link) link.href = URL.createObjectURL(blob);
+        if (link) {
+          link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
+        }
       } catch (e) {}
-
-      if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
-        const sw = `
-          self.addEventListener('install', () => self.skipWaiting());
-          self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
-          self.addEventListener('fetch', () => {});
-        `;
-        try {
-          navigator.serviceWorker.register(URL.createObjectURL(new Blob([sw], { type: 'application/javascript' }))).catch(() => {});
-        } catch (e) {}
-      }
 
       const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
       const btn = document.getElementById('btnInstallDash');
@@ -1132,17 +1126,21 @@
 
       const ua = navigator.userAgent || '';
       const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isHttps = window.location.protocol === 'https:';
       const body = document.getElementById('installGuideBody');
       body.innerHTML = isIOS
         ? `<div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 leading-relaxed">
              <p class="font-bold text-slate-900">Trên iPhone / iPad (Safari):</p>
-             <p>1. Bấm nút <strong>Chia sẻ (biểu tượng mũi tên hướng lên)</strong> ở thanh dưới cùng Safari.</p>
-             <p>2. Cuộn xuống chọn <strong>"Thêm vào MH chính"</strong> → bấm <strong>Thêm</strong>.</p>
+             <p>1. Mở trực tiếp đường dẫn web <strong>https://...</strong> bằng trình duyệt <strong>Safari</strong> (không mở trong Zalo).</p>
+             <p>2. Bấm nút <strong>Chia sẻ (biểu tượng mũi tên hướng lên)</strong> ở thanh dưới cùng Safari.</p>
+             <p>3. Cuộn xuống chọn <strong>"Thêm vào MH chính"</strong> → bấm <strong>Thêm</strong>.</p>
            </div>`
         : `<div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 leading-relaxed">
              <p class="font-bold text-slate-900">Trên điện thoại Android (Chrome):</p>
-             <p>1. Bấm dấu <strong>3 chấm (⋮)</strong> ở góc trên bên phải trình duyệt Chrome.</p>
-             <p>2. Chọn <strong>"Thêm vào màn hình chính"</strong> hoặc <strong>"Cài đặt ứng dụng"</strong>.</p>
+             ${!isHttps ? `<p class="text-rose-700 font-bold">⚠️ Bạn đang mở file cục bộ hoặc khung xem trước. Hãy đưa file lên hosting HTTPS và mở bằng Google Chrome để hiện nút "Cài đặt ứng dụng"!</p>` : ''}
+             <p>1. Mở đường dẫn web trực tiếp bằng <strong>Google Chrome</strong> (không mở qua trình duyệt trong Zalo/Facebook).</p>
+             <p>2. Bấm dấu <strong>3 chấm (⋮)</strong> ở góc trên bên phải Chrome.</p>
+             <p>3. Chọn <strong>"Cài đặt ứng dụng"</strong> (hoặc <em>Thêm vào màn hình chính → Cài đặt</em>) để mở toàn màn hình không có thanh link.</p>
            </div>`;
       const modal = document.getElementById('installGuideModal');
       modal.classList.remove('hidden');
