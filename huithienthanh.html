@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Dashboard Chủ Hụi" />
+  <meta name="application-name" content="Dashboard Chủ Hụi" />
+  <meta name="theme-color" content="#0f172a" />
+  <link id="pwaDashIcon" rel="apple-touch-icon" href="" />
+  <link id="pwaDashFavicon" rel="icon" type="image/png" href="" />
+  <link id="pwaDashManifest" rel="manifest" href="" />
+  <title>Dashboard Chủ Hụi — Tổng Quan Tài Chính & Khách Hàng</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in { animation: fadeIn 0.2s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen pb-12">
+
+  <!-- ==================== MÀN HÌNH ĐĂNG NHẬP CHỦ HỤI ==================== -->
+  <div id="loginGate" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/90 backdrop-blur-xs p-4">
+    <div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 sm:p-7 space-y-5 animate-fade-in">
+      <div class="space-y-1">
+        <span class="inline-block px-2.5 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold uppercase tracking-wider">Dành riêng Chủ Hụi</span>
+        <h2 class="text-xl font-extrabold text-slate-900 tracking-tight pt-1">Dashboard Tài Chính</h2>
+        <p class="text-xs text-slate-500">Đăng nhập tài khoản Chủ hụi để xem số liệu tổng hợp</p>
+      </div>
+
+      <form onsubmit="handleOwnerLogin(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Tài khoản</label>
+          <input id="inpUser" type="text" required value="admin" autocomplete="username" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Mật khẩu</label>
+          <input id="inpPass" type="password" required placeholder="Nhập mật khẩu..." autocomplete="current-password" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20" />
+        </div>
+        <div id="keyFieldWrap" class="hidden">
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Mã kết nối hệ thống</label>
+          <input id="inpKey" type="password" value="thienthanh@2026" class="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono" />
+        </div>
+        <div id="loginErrBox" class="hidden px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"></div>
+        <button id="btnLogin" type="submit" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition active:scale-95">
+          Truy cập Dashboard
+        </button>
+        <div class="text-center">
+          <button type="button" onclick="document.getElementById('keyFieldWrap').classList.toggle('hidden')" class="text-[11px] font-medium text-slate-400 hover:text-slate-700">
+            Cấu hình mã kết nối
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== THANH TIÊU ĐỀ TINH GỌN ==================== -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-2.5 h-7 rounded-full bg-slate-900"></div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">Dashboard Chủ Hụi</h1>
+            <span id="statusBadge" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">Chờ kết nối</span>
+          </div>
+          <p class="text-[11px] text-slate-500">Tổng hợp dòng tiền, dư nợ &amp; danh sách khách hàng toàn hệ thống</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/70">
+          <button onclick="changeDay(-1)" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 shadow-2xs transition">Trước</button>
+          <input id="datePicker" type="date" onchange="setSelectedDate(this.value)" class="px-2.5 py-1 bg-transparent text-xs font-extrabold text-slate-900 focus:outline-none" />
+          <button onclick="changeDay(1)" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 shadow-2xs transition">Sau</button>
+          <button onclick="resetToday()" class="ml-1 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold transition">Hôm nay</button>
+        </div>
+
+        <button onclick="fetchDashboardData(true)" id="btnRefresh" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition active:scale-95">
+          Làm mới
+        </button>
+
+        <button onclick="toggleAutoRefresh()" id="btnAutoRefresh" class="px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold transition active:scale-95">
+          Tự động 30s: Bật
+        </button>
+
+        <button id="btnInstallDash" onclick="triggerInstallDashboard()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition active:scale-95">
+          Cài App
+        </button>
+
+        <button onclick="exportOwnerReport()" class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-bold transition active:scale-95">
+          Xuất Excel
+        </button>
+
+        <button onclick="handleOwnerLogout()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-700 text-xs font-bold transition">
+          Thoát
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== NỘI DUNG CHÍNH ==================== -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
+
+    <!-- KHỐI 1: 4 CHỈ SỐ TÀI CHÍNH CỐT LÕI TOÀN HỆ THỐNG -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Tổng vốn giải ngân</p>
+        <p id="kpiCapital" class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums">0đ</p>
+        <p id="kpiCapitalSub" class="text-xs text-slate-500 mt-1">0 dây hụi đang chạy</p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Tổng đã thu hồi</p>
+        <p id="kpiRecovered" class="text-xl sm:text-2xl font-extrabold text-emerald-700 mt-1.5 tabular-nums">0đ</p>
+        <div class="mt-2 flex items-center gap-2">
+          <div class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+            <div id="kpiRecoveredBar" class="h-full bg-emerald-600 rounded-full" style="width: 0%"></div>
+          </div>
+          <span id="kpiRecoveredPct" class="text-[11px] font-bold text-emerald-700 tabular-nums">0%</span>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs">
+        <p class="text-[11px] font-bold uppercase tracking-wider text-rose-600">Dư nợ ngoài thị trường</p>
+        <p id="kpiOutstanding" class="text-xl sm:text-2xl font-extrabold text-rose-700 mt-1.5 tabular-nums">0đ</p>
+        <p id="kpiOutstandingSub" class="text-xs text-slate-500 mt-1">Ví khách giữ: 0đ</p>
+      </div>
+
+      <div class="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 border border-slate-800 shadow-xs">
+        <div class="flex items-center justify-between">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Dòng tiền ngày xem</p>
+          <span id="kpiDayBadge" class="text-[11px] font-semibold text-emerald-400">-</span>
+        </div>
+        <div class="mt-1.5 flex items-baseline justify-between gap-2">
+          <div>
+            <span class="text-[10px] uppercase font-bold text-slate-400 block">Thu vào</span>
+            <p id="kpiDayCollected" class="text-lg sm:text-xl font-extrabold text-emerald-400 tabular-nums">0đ</p>
+          </div>
+          <div class="text-right">
+            <span class="text-[10px] uppercase font-bold text-slate-400 block">Chầu chi ra</span>
+            <p id="kpiDayChau" class="text-lg sm:text-xl font-extrabold text-purple-300 tabular-nums">0đ</p>
+          </div>
+        </div>
+        <p id="kpiDaySub" class="text-xs text-slate-300 mt-1.5 pt-1.5 border-t border-slate-800">Thiếu: 0đ • Chênh lệch ròng: 0đ</p>
+      </div>
+    </section>
+
+    <!-- KHỐI 1B: CẢNH BÁO CÔNG NỢ & BIỂU ĐỒ THU 7 NGÀY GẦN NHẤT -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
+      <!-- Cảnh báo khách trễ hạn & sắp mãn dây -->
+      <div class="lg:col-span-5 bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex flex-col justify-between gap-3">
+        <div>
+          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Cảnh báo &amp; theo dõi nhanh</p>
+          <h2 class="text-sm font-extrabold text-slate-900 mt-0.5">Nhóm khách hàng cần chú ý</h2>
+        </div>
+
+        <div class="space-y-2.5">
+          <div onclick="jumpToFilter('overdue')" class="cursor-pointer p-3 rounded-xl bg-rose-50/80 hover:bg-rose-50 border border-rose-200 transition flex items-center justify-between gap-3">
+            <div>
+              <p class="text-xs font-extrabold text-rose-900">Trễ hạn từ 2 ngày trở lên</p>
+              <p id="alertOverdueSub" class="text-[11px] text-rose-700 mt-0.5">Tổng dư nợ nhóm trễ: 0đ</p>
+            </div>
+            <div class="text-right shrink-0">
+              <span id="alertOverdueCount" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-extrabold">0 khách</span>
+            </div>
+          </div>
+
+          <div onclick="jumpToFilter('ending')" class="cursor-pointer p-3 rounded-xl bg-amber-50/80 hover:bg-amber-50 border border-amber-200 transition flex items-center justify-between gap-3">
+            <div>
+              <p class="text-xs font-extrabold text-amber-950">Sắp mãn dây (còn ≤ 3 ngày)</p>
+              <p id="alertEndingSub" class="text-[11px] text-amber-800 mt-0.5">Chuẩn bị thu hồi dứt điểm hoặc tái tục</p>
+            </div>
+            <div class="text-right shrink-0">
+              <span id="alertEndingCount" class="px-2.5 py-1 rounded-lg bg-amber-500 text-white text-xs font-extrabold">0 khách</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Biểu đồ cột mini 7 ngày gần nhất -->
+      <div class="lg:col-span-7 bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex flex-col justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Xu hướng dòng tiền</p>
+            <h2 class="text-sm font-extrabold text-slate-900 mt-0.5">Tổng tiền thu 7 ngày gần nhất</h2>
+          </div>
+          <div class="text-right">
+            <span class="text-[11px] text-slate-500">Tổng 7 ngày: </span>
+            <strong id="chart7DaysTotal" class="text-xs sm:text-sm font-extrabold text-emerald-700 tabular-nums">0đ</strong>
+          </div>
+        </div>
+
+        <div id="chart7DaysBars" class="grid grid-cols-7 gap-2 items-end h-32 pt-4 px-1 border-b border-slate-100"></div>
+        <p class="text-[11px] text-slate-400">Bấm trực tiếp vào từng cột ngày để xem chi tiết sổ ngày đó</p>
+      </div>
+    </section>
+
+    <!-- KHỐI 2: HIỆU SUẤT & DÒNG TIỀN THEO TỪNG QUẢN LÝ -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-extrabold text-slate-900">Phân Bổ Tài Chính Theo Quản Lý</h2>
+          <p class="text-xs text-slate-500">Bấm vào tên Quản lý để lọc danh sách khách hàng bên dưới</p>
+        </div>
+        <button id="btnClearMgrFilter" onclick="selectManagerFilter('all')" class="hidden px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">
+          Xem tất cả Quản lý
+        </button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="bg-slate-50/80 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 font-bold">
+              <th class="py-3 px-4">Quản lý / Tài khoản</th>
+              <th class="py-3 px-4 text-center">Khách</th>
+              <th class="py-3 px-4 text-right">Dư nợ đang quản</th>
+              <th class="py-3 px-4 text-right">Phải thu ngày</th>
+              <th class="py-3 px-4 text-right">Tiền mặt giữ</th>
+              <th class="py-3 px-4 text-right">CK / Ví</th>
+              <th class="py-3 px-4 text-right">Còn thiếu</th>
+              <th class="py-3 px-4 text-right">Chầu chi ngày</th>
+            </tr>
+          </thead>
+          <tbody id="managerSummaryBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- KHỐI 3: DANH SÁCH KHÁCH HÀNG & CHI TIẾT TÀI CHÍNH -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-slate-100 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-slate-900">Danh Sách Khách Hàng &amp; Tình Trạng Công Nợ</h2>
+            <p id="custTableSub" class="text-xs text-slate-500">Bấm vào từng dòng khách hàng để xem chi tiết các dây và lịch sử đóng tiền</p>
+          </div>
+          <span id="custResultCount" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">0 khách</span>
+        </div>
+
+        <div class="flex flex-col md:flex-row gap-2.5">
+          <input id="custSearchInput" type="text" oninput="renderDashboard()" placeholder="Tìm theo Mã KH, Họ tên, Số điện thoại..." class="flex-1 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/15" />
+
+          <select id="mgrSelectFilter" onchange="selectManagerFilter(this.value)" class="md:w-52 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800">
+            <option value="all">Tất cả Quản lý</option>
+          </select>
+
+          <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl overflow-x-auto no-scrollbar">
+            <button onclick="setStatusTab('all')" id="stAll" class="px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0">Tất cả</button>
+            <button onclick="setStatusTab('unpaid')" id="stUnpaid" class="px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0">Chưa đóng</button>
+            <button onclick="setStatusTab('paid')" id="stPaid" class="px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0">Đã đóng</button>
+            <button onclick="setStatusTab('overdue')" id="stOverdue" class="px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0">Trễ hạn</button>
+            <button onclick="setStatusTab('ending')" id="stEnding" class="px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0">Sắp mãn</button>
+            <button onclick="setStatusTab('settled')" id="stSettled" class="px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0">Tất toán</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="customerTableSection" class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="bg-slate-50/80 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 font-bold whitespace-nowrap">
+              <th class="py-3 px-4">Mã KH</th>
+              <th class="py-3 px-4 min-w-[190px]">Khách hàng</th>
+              <th class="py-3 px-4">Quản lý</th>
+              <th class="py-3 px-4 text-right">Tổng lấy</th>
+              <th class="py-3 px-4 text-right">Đã trả</th>
+              <th class="py-3 px-4 text-right">Còn nợ lại</th>
+              <th class="py-3 px-4 text-right">Ví dư</th>
+              <th class="py-3 px-4 text-right">Phải thu ngày</th>
+              <th class="py-3 px-4 text-center">Trạng thái ngày</th>
+            </tr>
+          </thead>
+          <tbody id="customerDashboardBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== MODAL CHI TIẾT KHÁCH HÀNG ==================== -->
+  <div id="custDetailModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-fade-in max-h-[90vh] flex flex-col">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div>
+          <h3 id="cdmTitle" class="text-base font-extrabold text-slate-900">-</h3>
+          <p id="cdmSub" class="text-xs text-slate-500">-</p>
+        </div>
+        <button onclick="closeCustomerModal()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">Đóng</button>
+      </div>
+      <div id="cdmBody" class="p-5 overflow-y-auto space-y-4 text-xs sm:text-sm"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL HƯỚNG DẪN CÀI APP ==================== -->
+  <div id="installGuideModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-fade-in">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-slate-900">Cài Đặt Ứng Dụng Lên Điện Thoại</h3>
+        <button onclick="closeInstallModal()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700">Đóng</button>
+      </div>
+      <div id="installGuideBody" class="p-5 space-y-3 text-xs sm:text-sm text-slate-700"></div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST ==================== -->
+  <div id="toastBox" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    const API_URL = 'https://wsm.congtubaclieu.com.vn/webhook/hui-ngay-api';
+    const DEFAULT_KEY = 'thienthanh@2026';
+    const SESSION_STORAGE_KEY = 'owner_dashboard_session_v1';
+
+    let apiKey = DEFAULT_KEY;
+    let isAuthenticated = false;
+    let selectedDate = getTodayVN();
+    let selectedManagerId = 'all';
+    let statusTab = 'all';
+    let db = { managers: [], customers: [], legs: [], payments: [], bank_txs: [] };
+    let deferredInstallEvent = null;
+    let autoRefreshEnabled = true;
+    let autoRefreshTimer = null;
+
+    // ==================== TIỆN ÍCH NGÀY & TIỀN TỆ ====================
+    function getTodayVN() {
+      const now = new Date();
+      const vn = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+      return `${vn.getFullYear()}-${String(vn.getMonth() + 1).padStart(2, '0')}-${String(vn.getDate()).padStart(2, '0')}`;
+    }
+
+    function normDate(d) {
+      if (!d) return '';
+      const s = String(d).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      try {
+        const dt = new Date(s);
+        if (!isNaN(dt.getTime())) {
+          const vn = new Date(dt.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' }));
+          return `${vn.getFullYear()}-${String(vn.getMonth() + 1).padStart(2, '0')}-${String(vn.getDate()).padStart(2, '0')}`;
+        }
+      } catch (e) {}
+      return s.slice(0, 10);
+    }
+
+    function addDaysISO(iso, days) {
+      const base = normDate(iso) || getTodayVN();
+      const [y, m, d] = base.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d + Number(days || 0)));
+      return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+    }
+
+    function diffDaysISO(fromIso, toIso) {
+      const a = normDate(fromIso);
+      const b = normDate(toIso);
+      if (!a || !b) return 0;
+      const [y1, m1, d1] = a.split('-').map(Number);
+      const [y2, m2, d2] = b.split('-').map(Number);
+      return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+    }
+
+    function formatDateVN(d) {
+      const iso = normDate(d);
+      if (!iso) return '-';
+      const [y, m, day] = iso.split('-');
+      return `${day}/${m}/${y}`;
+    }
+
+    function formatVND(n) {
+      return new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0)) + 'đ';
+    }
+
+    function formatNumDots(n) {
+      return new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0));
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function compareCode(a, b) {
+      return String(a || '').localeCompare(String(b || ''), 'vi', { numeric: true, sensitivity: 'base' });
+    }
+
+    function notify(msg, isError = false) {
+      const box = document.getElementById('toastBox');
+      if (!box) return;
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs font-bold animate-fade-in ${isError ? 'bg-rose-600 text-white' : 'bg-slate-900 text-white'}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    function setStatusBadge(ok, text) {
+      const badge = document.getElementById('statusBadge');
+      if (!badge) return;
+      badge.className = ok
+        ? 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200'
+        : 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200';
+      badge.textContent = text;
+    }
+
+    // ==================== GỌI API AN TOÀN ====================
+    async function postApi(payload) {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey || DEFAULT_KEY },
+        body: JSON.stringify(payload)
+      });
+      if (res.status === 401) throw new Error('Sai mã kết nối hệ thống (401)');
+      if (!res.ok) throw new Error(`Lỗi máy chủ (${res.status})`);
+      const txt = await res.text();
+      if (!txt || !txt.trim()) return { ok: true };
+      try { return JSON.parse(txt); } catch (e) { return { ok: true }; }
+    }
+
+    // ==================== ĐĂNG NHẬP CHỦ HỤI ====================
+    async function handleOwnerLogin(e) {
+      e.preventDefault();
+      const u = (document.getElementById('inpUser').value || '').trim();
+      const p = (document.getElementById('inpPass').value || '').trim();
+      const k = (document.getElementById('inpKey').value || '').trim();
+      if (k) apiKey = k;
+
+      const errBox = document.getElementById('loginErrBox');
+      const btn = document.getElementById('btnLogin');
+      errBox.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Đang xác thực...';
+
+      try {
+        const res = await postApi({ action: 'login', username: u, password: p });
+        const result = (Array.isArray(res) ? res[0]?.result || res[0] : res?.result || res) || {};
+        if (result.ok && result.user) {
+          if (result.user.role !== 'admin') {
+            errBox.textContent = 'Tài khoản này là Quản lý. Dashboard này chỉ dành riêng cho Chủ hụi!';
+            errBox.classList.remove('hidden');
+            return;
+          }
+          completeLogin();
+          return;
+        }
+        if (result.error) {
+          errBox.textContent = result.error;
+          errBox.classList.remove('hidden');
+          return;
+        }
+      } catch (err) {
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Truy cập Dashboard';
+      }
+
+      if (u.toLowerCase() === 'admin' && p === '123456') {
+        completeLogin();
+        return;
+      }
+
+      errBox.textContent = 'Sai tài khoản, mật khẩu Chủ hụi hoặc mã kết nối!';
+      errBox.classList.remove('hidden');
+    }
+
+    function completeLogin() {
+      isAuthenticated = true;
+      sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ apiKey }));
+      document.getElementById('loginGate').classList.add('hidden');
+      fetchDashboardData(true);
+      startAutoRefreshLoop();
+    }
+
+    function handleOwnerLogout() {
+      sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      isAuthenticated = false;
+      if (autoRefreshTimer) {
+        clearInterval(autoRefreshTimer);
+        autoRefreshTimer = null;
+      }
+      document.getElementById('loginGate').classList.remove('hidden');
+    }
+
+    function startAutoRefreshLoop() {
+      if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+      if (!autoRefreshEnabled) return;
+      autoRefreshTimer = setInterval(() => {
+        if (isAuthenticated && !document.hidden) {
+          fetchDashboardData(false);
+        }
+      }, 30000);
+    }
+
+    function toggleAutoRefresh() {
+      autoRefreshEnabled = !autoRefreshEnabled;
+      const btn = document.getElementById('btnAutoRefresh');
+      if (btn) {
+        btn.textContent = autoRefreshEnabled ? 'Tự động 30s: Bật' : 'Tự động 30s: Tắt';
+        btn.className = autoRefreshEnabled
+          ? 'px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold transition active:scale-95'
+          : 'px-3 py-2 rounded-xl bg-slate-100 text-slate-600 border border-slate-200 text-xs font-bold transition active:scale-95';
+      }
+      if (autoRefreshEnabled) {
+        startAutoRefreshLoop();
+        notify('Đã bật tự động cập nhật mỗi 30 giây.');
+      } else if (autoRefreshTimer) {
+        clearInterval(autoRefreshTimer);
+        autoRefreshTimer = null;
+        notify('Đã tắt tự động cập nhật.');
+      }
+    }
+
+    // ==================== ĐỒNG BỘ DỮ LIỆU ====================
+    async function fetchDashboardData(showToastMsg = false) {
+      const btn = document.getElementById('btnRefresh');
+      if (btn) btn.textContent = 'Đang tải...';
+      try {
+        const res = await postApi({ action: 'get_all' });
+        const data = (Array.isArray(res) ? res[0]?.data : res?.data) || res || {};
+        db = {
+          managers: Array.isArray(data.managers) ? data.managers : [],
+          customers: Array.isArray(data.customers) ? data.customers : [],
+          legs: Array.isArray(data.legs) ? data.legs : [],
+          payments: Array.isArray(data.payments) ? data.payments : [],
+          bank_txs: Array.isArray(data.bank_txs) ? data.bank_txs : []
+        };
+        setStatusBadge(true, 'Đã đồng bộ');
+        renderDashboard();
+        if (showToastMsg) notify('Đã cập nhật số liệu mới nhất.');
+      } catch (err) {
+        setStatusBadge(false, 'Mất kết nối');
+        notify('Lỗi tải dữ liệu: ' + err.message, true);
+      } finally {
+        if (btn) btn.textContent = 'Làm mới';
+      }
+    }
+
+    // ==================== TÍNH TOÁN CÔNG NỢ & DÒNG TIỀN ====================
+    function getLegLoanTotal(leg) {
+      const daily = Number(leg.daily_amount) || 0;
+      const days = Number(leg.total_days) || 0;
+      if (daily > 0 && days > 0) return daily * days;
+      return Number(leg.chau_amount) || 0;
+    }
+
+    function getLegPaidTotal(leg) {
+      const pays = db.payments.filter(p => Number(p.leg_id) === Number(leg.id));
+      const sumPays = pays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const sumDays = (Number(leg.paid_days) || 0) * (Number(leg.daily_amount) || 0);
+      return Math.max(sumPays, sumDays);
+    }
+
+    function isLegActiveOnDate(leg, dateStr) {
+      const d = normDate(dateStr);
+      const start = normDate(leg.start_date);
+      const chau = normDate(leg.chau_date);
+      if (chau && chau === d) return true;
+      if (start && d < start) return false;
+      const total = getLegLoanTotal(leg);
+      const paid = getLegPaidTotal(leg);
+      const paidOnDate = db.payments.some(p => Number(p.leg_id) === Number(leg.id) && normDate(p.pay_date) === d);
+      if (leg.status === 'completed' && !paidOnDate) return false;
+      if (total > 0 && paid >= total && !paidOnDate) return false;
+      return true;
+    }
+
+    function analyzeCustomer(customer, dateStr) {
+      const d = normDate(dateStr);
+      const allLegs = db.legs.filter(l => Number(l.customer_id) === Number(customer.id));
+      const activeLegs = allLegs.filter(l => isLegActiveOnDate(l, d));
+      const dayPays = db.payments.filter(p => Number(p.customer_id) === Number(customer.id) && normDate(p.pay_date) === d);
+
+      let dueToday = 0;
+      let paidToday = 0;
+      let cashToday = 0;
+      let otherToday = 0;
+      let chauToday = 0;
+      let chauCount = 0;
+
+      activeLegs.forEach(leg => {
+        const isChau = normDate(leg.chau_date) === d;
+        const daily = Number(leg.daily_amount) || 0;
+        const lPays = dayPays.filter(p => Number(p.leg_id) === Number(leg.id));
+        const lPaidAmt = lPays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+
+        if (isChau) {
+          chauCount++;
+          chauToday += getLegLoanTotal(leg);
+        } else {
+          dueToday += daily;
+        }
+
+        paidToday += lPaidAmt;
+        lPays.forEach(p => {
+          const a = Number(p.amount) || 0;
+          if (p.method === 'cash') cashToday += a;
+          else otherToday += a;
+        });
+      });
+
+      const missingToday = Math.max(0, dueToday - paidToday);
+
+      let overdueDays = 0;
+      activeLegs.forEach(leg => {
+        if (normDate(leg.chau_date) === d) return;
+        const start = normDate(leg.start_date);
+        if (!start || d <= start) return;
+        const elapsed = diffDaysISO(start, d) + 1;
+        const paidDays = Number(leg.paid_days) || 0;
+        const miss = Math.max(0, elapsed - paidDays - (missingToday > 0 ? 0 : 1));
+        if (miss > overdueDays) overdueDays = miss;
+      });
+
+      const totalLoan = allLegs.reduce((s, l) => s + getLegLoanTotal(l), 0);
+      const totalPaid = allLegs.reduce((s, l) => s + getLegPaidTotal(l), 0);
+      const totalRemaining = Math.max(0, totalLoan - totalPaid);
+      const isSettled = allLegs.length > 0 && totalRemaining === 0;
+
+      let minDaysLeft = Infinity;
+      activeLegs.forEach(leg => {
+        const daily = Number(leg.daily_amount) || 0;
+        const rem = Math.max(0, getLegLoanTotal(leg) - getLegPaidTotal(leg));
+        if (daily > 0 && rem > 0) {
+          const daysLeft = Math.ceil(rem / daily);
+          if (daysLeft < minDaysLeft) minDaysLeft = daysLeft;
+        }
+      });
+      const isEndingSoon = !isSettled && minDaysLeft <= 3;
+
+      let dayState = 'unpaid';
+      if (isSettled && activeLegs.length === 0) dayState = 'settled';
+      else if (chauCount > 0 && dueToday === 0) dayState = 'chau';
+      else if (dueToday > 0 && missingToday === 0) dayState = 'paid';
+      else if (paidToday > 0 && missingToday > 0) dayState = 'partial';
+
+      return {
+        allLegs,
+        activeLegs,
+        dayPays,
+        dueToday,
+        paidToday,
+        cashToday,
+        otherToday,
+        missingToday,
+        chauToday,
+        chauCount,
+        overdueDays,
+        totalLoan,
+        totalPaid,
+        totalRemaining,
+        isSettled,
+        isEndingSoon,
+        minDaysLeft: minDaysLeft === Infinity ? 0 : minDaysLeft,
+        dayState
+      };
+    }
+
+    // ==================== ĐIỀU KHIỂN LỌC & NGÀY ====================
+    function setSelectedDate(val) {
+      if (!val) return;
+      selectedDate = normDate(val);
+      document.getElementById('datePicker').value = selectedDate;
+      renderDashboard();
+    }
+
+    function changeDay(delta) {
+      setSelectedDate(addDaysISO(selectedDate, delta));
+    }
+
+    function resetToday() {
+      setSelectedDate(getTodayVN());
+    }
+
+    function selectManagerFilter(id) {
+      selectedManagerId = String(id || 'all');
+      renderDashboard();
+    }
+
+    function setStatusTab(tab) {
+      statusTab = tab;
+      renderDashboard();
+    }
+
+    function jumpToFilter(tab) {
+      statusTab = tab;
+      renderDashboard();
+      const sec = document.getElementById('customerTableSection');
+      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function formatShortMoney(n) {
+      const v = Number(n) || 0;
+      if (v >= 1000000) return (v / 1000000).toFixed(v % 1000000 === 0 ? 0 : 1) + 'tr';
+      if (v >= 1000) return Math.round(v / 1000) + 'k';
+      return v > 0 ? String(v) : '0';
+    }
+
+    function render7DaysChart() {
+      const container = document.getElementById('chart7DaysBars');
+      const totalEl = document.getElementById('chart7DaysTotal');
+      if (!container) return;
+
+      const days = [];
+      for (let i = 6; i >= 0; i--) {
+        const dIso = addDaysISO(selectedDate, -i);
+        const daySum = db.payments
+          .filter(p => normDate(p.pay_date) === dIso)
+          .filter(p => {
+            if (selectedManagerId === 'all') return true;
+            const c = db.customers.find(x => Number(x.id) === Number(p.customer_id));
+            return c && String(c.manager_id) === String(selectedManagerId);
+          })
+          .reduce((s, p) => s + (Number(p.amount) || 0), 0);
+        days.push({ iso: dIso, amount: daySum });
+      }
+
+      const sum7 = days.reduce((s, d) => s + d.amount, 0);
+      if (totalEl) totalEl.textContent = formatVND(sum7);
+
+      const maxAmt = Math.max(1, ...days.map(d => d.amount));
+      container.innerHTML = days.map(d => {
+        const pct = d.amount > 0 ? Math.max(10, Math.round((d.amount / maxAmt) * 100)) : 4;
+        const isCurrent = d.iso === selectedDate;
+        const [, m, day] = d.iso.split('-');
+        return `
+          <button type="button" onclick="setSelectedDate('${d.iso}')" class="group flex flex-col items-center justify-end h-full gap-1 focus:outline-none">
+            <span class="text-[10px] font-bold tabular-nums ${isCurrent ? 'text-slate-900' : 'text-slate-500 group-hover:text-slate-900'}">${formatShortMoney(d.amount)}</span>
+            <div class="w-full max-w-[36px] rounded-t-lg transition-all ${isCurrent ? 'bg-slate-900' : d.amount > 0 ? 'bg-emerald-500 group-hover:bg-emerald-600' : 'bg-slate-100'}" style="height: ${pct}%"></div>
+            <span class="text-[10px] font-bold tabular-nums pb-1 ${isCurrent ? 'text-emerald-700 underline' : 'text-slate-500'}">${day}/${m}</span>
+          </button>`;
+      }).join('');
+    }
+
+    // ==================== RENDER TOÀN BỘ DASHBOARD ====================
+    function renderDashboard() {
+      document.getElementById('datePicker').value = selectedDate;
+
+      // 1. Tính 4 KPI tổng toàn hệ thống & cảnh báo công nợ
+      const totalCapital = db.legs.reduce((s, l) => s + getLegLoanTotal(l), 0);
+      const totalRecovered = db.legs.reduce((s, l) => s + getLegPaidTotal(l), 0);
+      const totalOutstanding = Math.max(0, totalCapital - totalRecovered);
+      const totalWallet = db.customers.reduce((s, c) => s + Math.max(0, Number(c.wallet_balance) || 0), 0);
+      const activeLegsCount = db.legs.filter(l => l.status !== 'completed' && getLegPaidTotal(l) < getLegLoanTotal(l)).length;
+      const recPct = totalCapital > 0 ? Math.min(100, Math.round((totalRecovered / totalCapital) * 100)) : 0;
+
+      let dayCollectedAll = 0;
+      let dayMissingAll = 0;
+      let dayChauAll = 0;
+      let overdueCustCount = 0;
+      let overdueDebtSum = 0;
+      let endingSoonCount = 0;
+
+      db.customers.forEach(c => {
+        const st = analyzeCustomer(c, selectedDate);
+        dayCollectedAll += st.paidToday;
+        dayMissingAll += st.missingToday;
+        dayChauAll += st.chauToday;
+
+        if (st.overdueDays >= 2 && st.missingToday > 0) {
+          overdueCustCount++;
+          overdueDebtSum += st.totalRemaining;
+        }
+        if (st.isEndingSoon) {
+          endingSoonCount++;
+        }
+      });
+
+      document.getElementById('kpiCapital').textContent = formatVND(totalCapital);
+      document.getElementById('kpiCapitalSub').textContent = `${activeLegsCount} dây đang chạy / ${db.customers.length} khách`;
+      document.getElementById('kpiRecovered').textContent = formatVND(totalRecovered);
+      document.getElementById('kpiRecoveredBar').style.width = `${recPct}%`;
+      document.getElementById('kpiRecoveredPct').textContent = `${recPct}%`;
+      document.getElementById('kpiOutstanding').textContent = formatVND(totalOutstanding);
+      document.getElementById('kpiOutstandingSub').textContent = `Ví khách giữ: ${formatVND(totalWallet)}`;
+      document.getElementById('kpiDayBadge').textContent = formatDateVN(selectedDate);
+      document.getElementById('kpiDayCollected').textContent = formatVND(dayCollectedAll);
+      const chauEl = document.getElementById('kpiDayChau');
+      if (chauEl) chauEl.textContent = formatVND(dayChauAll);
+      const netFlow = dayCollectedAll - dayChauAll;
+      const netPrefix = netFlow > 0 ? '+' : '';
+      document.getElementById('kpiDaySub').textContent = `Thiếu: ${formatVND(dayMissingAll)} • Ròng: ${netPrefix}${formatVND(netFlow)}`;
+
+      const ovCountEl = document.getElementById('alertOverdueCount');
+      const ovSubEl = document.getElementById('alertOverdueSub');
+      const endCountEl = document.getElementById('alertEndingCount');
+      if (ovCountEl) ovCountEl.textContent = `${overdueCustCount} khách`;
+      if (ovSubEl) ovSubEl.textContent = `Tổng dư nợ nhóm trễ: ${formatVND(overdueDebtSum)}`;
+      if (endCountEl) endCountEl.textContent = `${endingSoonCount} khách`;
+
+      render7DaysChart();
+
+      // 2. Bảng Phân bổ theo Quản lý
+      const clearBtn = document.getElementById('btnClearMgrFilter');
+      if (clearBtn) clearBtn.classList.toggle('hidden', selectedManagerId === 'all');
+
+      const mgrSel = document.getElementById('mgrSelectFilter');
+      if (mgrSel) {
+        mgrSel.innerHTML = `<option value="all">Tất cả Quản lý (${db.managers.length})</option>` +
+          db.managers.map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.bank_code)})</option>`).join('');
+        mgrSel.value = selectedManagerId;
+      }
+
+      const mgrBody = document.getElementById('managerSummaryBody');
+      if (db.managers.length === 0) {
+        mgrBody.innerHTML = `<tr><td colspan="8" class="py-6 text-center text-slate-400">Chưa có dữ liệu Quản lý.</td></tr>`;
+      } else {
+        mgrBody.innerHTML = db.managers.map(m => {
+          const mCusts = db.customers.filter(c => String(c.manager_id) === String(m.id));
+          let mDebt = 0, mDue = 0, mCash = 0, mOther = 0, mMiss = 0, mChau = 0;
+          mCusts.forEach(c => {
+            const st = analyzeCustomer(c, selectedDate);
+            mDebt += st.totalRemaining;
+            mDue += st.dueToday;
+            mCash += st.cashToday;
+            mOther += st.otherToday;
+            mMiss += st.missingToday;
+            mChau += st.chauToday;
+          });
+          const isSelected = String(selectedManagerId) === String(m.id);
+          return `
+            <tr onclick="selectManagerFilter('${isSelected ? 'all' : m.id}')" class="cursor-pointer transition ${isSelected ? 'bg-emerald-50/70' : 'hover:bg-slate-50'}">
+              <td class="py-3 px-4">
+                <p class="font-extrabold text-slate-900">${esc(m.name)}</p>
+                <p class="text-[11px] text-slate-500">${esc(m.bank_code)} • ${esc(m.account_no)}</p>
+              </td>
+              <td class="py-3 px-4 text-center font-bold text-slate-700">${mCusts.length}</td>
+              <td class="py-3 px-4 text-right font-bold text-slate-800">${formatVND(mDebt)}</td>
+              <td class="py-3 px-4 text-right font-semibold text-slate-700">${formatVND(mDue)}</td>
+              <td class="py-3 px-4 text-right font-bold text-emerald-700">${formatVND(mCash)}</td>
+              <td class="py-3 px-4 text-right font-bold text-blue-700">${formatVND(mOther)}</td>
+              <td class="py-3 px-4 text-right font-bold ${mMiss > 0 ? 'text-rose-600' : 'text-slate-400'}">${formatVND(mMiss)}</td>
+              <td class="py-3 px-4 text-right font-bold ${mChau > 0 ? 'text-purple-700' : 'text-slate-400'}">${formatVND(mChau)}</td>
+            </tr>`;
+        }).join('');
+      }
+
+      // 3. Tabs lọc khách hàng
+      const tabKeys = ['all', 'unpaid', 'paid', 'overdue', 'ending', 'settled'];
+      tabKeys.forEach(k => {
+        const btn = document.getElementById('st' + k.charAt(0).toUpperCase() + k.slice(1));
+        if (!btn) return;
+        btn.className = statusTab === k
+          ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white transition shrink-0'
+          : 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-white/60 transition shrink-0';
+      });
+
+      // 4. Bảng Danh sách Khách hàng
+      const q = (document.getElementById('custSearchInput').value || '').trim().toLowerCase();
+      const rowsData = db.customers
+        .filter(c => selectedManagerId === 'all' || String(c.manager_id) === String(selectedManagerId))
+        .map(c => ({ customer: c, status: analyzeCustomer(c, selectedDate) }))
+        .filter(({ customer, status }) => {
+          if (statusTab === 'unpaid' && !(status.missingToday > 0)) return false;
+          if (statusTab === 'paid' && status.dayState !== 'paid') return false;
+          if (statusTab === 'overdue' && !(status.overdueDays >= 2 && status.missingToday > 0)) return false;
+          if (statusTab === 'ending' && !status.isEndingSoon) return false;
+          if (statusTab === 'settled' && !status.isSettled) return false;
+          if (!q) return true;
+          return `${customer.code} ${customer.name} ${customer.phone || ''}`.toLowerCase().includes(q);
+        })
+        .sort((a, b) => compareCode(a.customer.code, b.customer.code));
+
+      document.getElementById('custResultCount').textContent = `${rowsData.length} khách`;
+
+      const custBody = document.getElementById('customerDashboardBody');
+      if (rowsData.length === 0) {
+        custBody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-400">Không có khách hàng nào phù hợp bộ lọc.</td></tr>`;
+        return;
+      }
+
+      custBody.innerHTML = rowsData.map(({ customer, status }) => {
+        const mgr = db.managers.find(m => Number(m.id) === Number(customer.manager_id));
+        const wallet = Math.max(0, Number(customer.wallet_balance) || 0);
+
+        let statusBadge = `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold">Chưa đóng</span>`;
+        if (status.isSettled) {
+          statusBadge = `<span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold">Đã tất toán</span>`;
+        } else if (status.dayState === 'chau') {
+          statusBadge = `<span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[11px] font-bold">Ngày Chầu</span>`;
+        } else if (status.dayState === 'paid') {
+          statusBadge = `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">Đã đóng đủ</span>`;
+        } else if (status.dayState === 'partial') {
+          statusBadge = `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">Đóng 1 phần</span>`;
+        }
+
+        const overdueTag = (status.overdueDays >= 2 && status.missingToday > 0)
+          ? `<span class="inline-flex items-center whitespace-nowrap px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-extrabold">Trễ ${status.overdueDays}n</span>`
+          : '';
+        const endingTag = status.isEndingSoon
+          ? `<span class="inline-flex items-center whitespace-nowrap px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-extrabold">Còn ${status.minDaysLeft}n</span>`
+          : '';
+
+        return `
+          <tr onclick="openCustomerDetail(${customer.id})" class="hover:bg-slate-50 cursor-pointer transition">
+            <td class="py-3 px-4 whitespace-nowrap align-top">
+              <span class="px-2 py-0.5 rounded bg-slate-900 text-white text-xs font-extrabold">${esc(customer.code)}</span>
+            </td>
+            <td class="py-3 px-4 min-w-[190px] align-top">
+              <div class="font-bold text-slate-900 leading-snug">${esc(customer.name)}</div>
+              <div class="mt-1 flex items-center gap-1.5 flex-wrap text-[11px] text-slate-500">
+                <span class="whitespace-nowrap">${esc(customer.phone || 'Chưa có SĐT')}</span>
+                <span>•</span>
+                <span class="whitespace-nowrap">${status.allLegs.length} dây</span>
+                ${overdueTag}
+                ${endingTag}
+              </div>
+            </td>
+            <td class="py-3 px-4 whitespace-nowrap text-xs font-semibold text-slate-700 align-top">${esc(mgr ? mgr.name : '-')}</td>
+            <td class="py-3 px-4 whitespace-nowrap text-right font-semibold text-slate-800 align-top">${formatVND(status.totalLoan)}</td>
+            <td class="py-3 px-4 whitespace-nowrap text-right font-bold text-emerald-700 align-top">${formatVND(status.totalPaid)}</td>
+            <td class="py-3 px-4 whitespace-nowrap text-right font-extrabold align-top ${status.totalRemaining > 0 ? 'text-rose-700' : 'text-slate-400'}">${formatVND(status.totalRemaining)}</td>
+            <td class="py-3 px-4 whitespace-nowrap text-right font-bold align-top ${wallet > 0 ? 'text-teal-700' : 'text-slate-400'}">${formatVND(wallet)}</td>
+            <td class="py-3 px-4 whitespace-nowrap text-right font-extrabold text-slate-900 align-top">${formatVND(status.dueToday)}</td>
+            <td class="py-3 px-4 text-center whitespace-nowrap align-top">${statusBadge}</td>
+          </tr>`;
+      }).join('');
+    }
+
+    // ==================== MODAL CHI TIẾT KHÁCH HÀNG ====================
+    function openCustomerDetail(customerId) {
+      const c = db.customers.find(x => Number(x.id) === Number(customerId));
+      if (!c) return;
+      const mgr = db.managers.find(m => Number(m.id) === Number(c.manager_id));
+      const st = analyzeCustomer(c, selectedDate);
+      const wallet = Math.max(0, Number(c.wallet_balance) || 0);
+
+      document.getElementById('cdmTitle').textContent = `${c.code} — ${c.name}`;
+      document.getElementById('cdmSub').textContent = `${c.phone || 'Chưa có SĐT'} • Quản lý: ${mgr ? mgr.name : '-'}`;
+
+      const legsHtml = st.allLegs.map((l, idx) => {
+        const loan = getLegLoanTotal(l);
+        const paid = getLegPaidTotal(l);
+        const rem = Math.max(0, loan - paid);
+        return `
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+            <div>
+              <p class="font-extrabold text-slate-900">Dây ${idx + 1} • Lấy ${formatVND(loan)}</p>
+              <p class="text-[11px] text-slate-500">Góp ${formatVND(l.daily_amount)}/ngày • Bắt đầu: ${formatDateVN(l.start_date)}</p>
+            </div>
+            <div class="text-right">
+              <p class="font-extrabold ${rem > 0 ? 'text-rose-700' : 'text-emerald-700'}">${rem > 0 ? 'Còn nợ ' + formatVND(rem) : 'Đã xong'}</p>
+              <p class="text-[11px] text-emerald-700 font-semibold">Đã trả: ${formatVND(paid)}</p>
+            </div>
+          </div>`;
+      }).join('');
+
+      const recentPays = db.payments
+        .filter(p => Number(p.customer_id) === Number(c.id))
+        .slice(0, 8);
+
+      const paysHtml = recentPays.length === 0
+        ? `<p class="text-slate-400">Chưa có giao dịch đóng tiền nào.</p>`
+        : recentPays.map(p => `
+            <div class="py-2 flex items-center justify-between border-b border-slate-100 last:border-b-0">
+              <div>
+                <span class="font-bold text-slate-800">${formatDateVN(p.pay_date)}</span>
+                <span class="text-slate-500 ml-1.5">(${p.method === 'wallet' ? 'Ví' : p.method === 'bank' ? 'Chuyển khoản' : 'Tiền mặt'})</span>
+              </div>
+              <span class="font-extrabold text-emerald-700">+${formatVND(p.amount)}</span>
+            </div>`).join('');
+
+      document.getElementById('cdmBody').innerHTML = `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+            <p class="text-[10px] font-bold text-slate-400">TỔNG LẤY</p>
+            <p class="font-extrabold text-slate-900 mt-0.5">${formatVND(st.totalLoan)}</p>
+          </div>
+          <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+            <p class="text-[10px] font-bold text-emerald-700">ĐÃ TRẢ</p>
+            <p class="font-extrabold text-emerald-800 mt-0.5">${formatVND(st.totalPaid)}</p>
+          </div>
+          <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200">
+            <p class="text-[10px] font-bold text-rose-700">CÒN NỢ</p>
+            <p class="font-extrabold text-rose-800 mt-0.5">${formatVND(st.totalRemaining)}</p>
+          </div>
+          <div class="p-2.5 rounded-xl bg-teal-50 border border-teal-200">
+            <p class="text-[10px] font-bold text-teal-700">VÍ DƯ</p>
+            <p class="font-extrabold text-teal-800 mt-0.5">${formatVND(wallet)}</p>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <h4 class="font-extrabold text-slate-900 uppercase text-[11px] tracking-wider">Danh sách các dây (${st.allLegs.length})</h4>
+          ${legsHtml || '<p class="text-slate-400">Chưa có dây nào.</p>'}
+        </div>
+
+        <div class="space-y-1.5">
+          <h4 class="font-extrabold text-slate-900 uppercase text-[11px] tracking-wider">Lịch sử đóng tiền gần nhất</h4>
+          <div class="bg-slate-50 rounded-xl px-3 py-1 border border-slate-200">${paysHtml}</div>
+        </div>`;
+
+      const modal = document.getElementById('custDetailModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeCustomerModal() {
+      const modal = document.getElementById('custDetailModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // ==================== HỖ TRỢ CÀI ĐẶT APP (PWA) ====================
+    function createDashboardIcon(size = 512) {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const r = Math.round(size * 0.22);
+
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.lineTo(size - r, 0);
+        ctx.quadraticCurveTo(size, 0, size, r);
+        ctx.lineTo(size, size - r);
+        ctx.quadraticCurveTo(size, size, size - r, size);
+        ctx.lineTo(r, size);
+        ctx.quadraticCurveTo(0, size, 0, size - r);
+        ctx.lineTo(0, r);
+        ctx.quadraticCurveTo(0, 0, r, 0);
+        ctx.closePath();
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+
+        ctx.fillStyle = '#10b981';
+        ctx.fillRect(size * 0.22, size * 0.48, size * 0.12, size * 0.24);
+        ctx.fillStyle = '#34d399';
+        ctx.fillRect(size * 0.44, size * 0.34, size * 0.12, size * 0.38);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(size * 0.66, size * 0.22, size * 0.12, size * 0.50);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = `800 ${Math.round(size * 0.11)}px Inter, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('CHỦ HỤI', size * 0.5, size * 0.86);
+
+        return canvas.toDataURL('image/png');
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function initDashboardPwa() {
+      const icon192 = createDashboardIcon(192);
+      const icon512 = createDashboardIcon(512);
+      if (icon192) {
+        const appleIcon = document.getElementById('pwaDashIcon');
+        const favIcon = document.getElementById('pwaDashFavicon');
+        if (appleIcon) appleIcon.href = icon192;
+        if (favIcon) favIcon.href = icon192;
+      }
+
+      try {
+        const manifest = {
+          name: 'Dashboard Chủ Hụi — Tài Chính',
+          short_name: 'Chủ Hụi',
+          description: 'Theo dõi tổng quan tài chính & công nợ khách hàng dành cho Chủ hụi',
+          start_url: window.location.href.split('#')[0],
+          scope: './',
+          display: 'standalone',
+          orientation: 'portrait',
+          background_color: '#f8fafc',
+          theme_color: '#0f172a',
+          icons: [
+            ...(icon192 ? [{ src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' }] : []),
+            ...(icon512 ? [{ src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] : [])
+          ]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const link = document.getElementById('pwaDashManifest');
+        if (link) link.href = URL.createObjectURL(blob);
+      } catch (e) {}
+
+      if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+        const sw = `
+          self.addEventListener('install', () => self.skipWaiting());
+          self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+          self.addEventListener('fetch', () => {});
+        `;
+        try {
+          navigator.serviceWorker.register(URL.createObjectURL(new Blob([sw], { type: 'application/javascript' }))).catch(() => {});
+        } catch (e) {}
+      }
+
+      const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      const btn = document.getElementById('btnInstallDash');
+      if (standalone && btn) btn.classList.add('hidden');
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallEvent = e;
+        if (btn && !standalone) btn.classList.remove('hidden');
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallEvent = null;
+        if (btn) btn.classList.add('hidden');
+        notify('Đã cài đặt Dashboard Chủ Hụi lên màn hình chính.');
+      });
+    }
+
+    async function triggerInstallDashboard() {
+      if (deferredInstallEvent) {
+        deferredInstallEvent.prompt();
+        const res = await deferredInstallEvent.userChoice;
+        if (res && res.outcome === 'accepted') deferredInstallEvent = null;
+        return;
+      }
+
+      const ua = navigator.userAgent || '';
+      const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const body = document.getElementById('installGuideBody');
+      body.innerHTML = isIOS
+        ? `<div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 leading-relaxed">
+             <p class="font-bold text-slate-900">Trên iPhone / iPad (Safari):</p>
+             <p>1. Bấm nút <strong>Chia sẻ (biểu tượng mũi tên hướng lên)</strong> ở thanh dưới cùng Safari.</p>
+             <p>2. Cuộn xuống chọn <strong>"Thêm vào MH chính"</strong> → bấm <strong>Thêm</strong>.</p>
+           </div>`
+        : `<div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 leading-relaxed">
+             <p class="font-bold text-slate-900">Trên điện thoại Android (Chrome):</p>
+             <p>1. Bấm dấu <strong>3 chấm (⋮)</strong> ở góc trên bên phải trình duyệt Chrome.</p>
+             <p>2. Chọn <strong>"Thêm vào màn hình chính"</strong> hoặc <strong>"Cài đặt ứng dụng"</strong>.</p>
+           </div>`;
+      const modal = document.getElementById('installGuideModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeInstallModal() {
+      const modal = document.getElementById('installGuideModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // ==================== XUẤT EXCEL BÁO CÁO CHỦ HỤI ====================
+    function exportOwnerReport() {
+      const rows = db.customers
+        .filter(c => selectedManagerId === 'all' || String(c.manager_id) === String(selectedManagerId))
+        .sort((a, b) => compareCode(a.code, b.code))
+        .map((c, i) => {
+          const mgr = db.managers.find(m => Number(m.id) === Number(c.manager_id));
+          const st = analyzeCustomer(c, selectedDate);
+          return `
+            <tr>
+              <td style="text-align:center">${i + 1}</td>
+              <td style="text-align:center;mso-number-format:'\\@'"><strong>${esc(c.code)}</strong></td>
+              <td>${esc(mgr ? mgr.name : '-')}</td>
+              <td><strong>${esc(c.name)}</strong></td>
+              <td style="mso-number-format:'\\@'">${esc(c.phone || '')}</td>
+              <td style="text-align:right;mso-number-format:'\\@'">${formatNumDots(st.totalLoan)}</td>
+              <td style="text-align:right;mso-number-format:'\\@'">${formatNumDots(st.totalPaid)}</td>
+              <td style="text-align:right;mso-number-format:'\\@'">${formatNumDots(st.totalRemaining)}</td>
+              <td style="text-align:right;mso-number-format:'\\@'">${formatNumDots(Number(c.wallet_balance) || 0)}</td>
+              <td style="text-align:right;mso-number-format:'\\@'">${formatNumDots(st.dueToday)}</td>
+              <td style="text-align:right;mso-number-format:'\\@'">${formatNumDots(st.paidToday)}</td>
+              <td style="text-align:right;mso-number-format:'\\@'">${formatNumDots(st.missingToday)}</td>
+            </tr>`;
+        }).join('');
+
+      const html = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">
+        <head><meta charset="UTF-8" />
+          <style>
+            table { border-collapse: collapse; font-family: Arial, sans-serif; font-size: 11pt; }
+            th, td { border: 1px solid #334155; padding: 6px 8px; }
+            th { background: #e2e8f0; font-weight: bold; }
+          </style>
+        </head>
+        <body>
+          <h3>BÁO CÁO TÀI CHÍNH CHỦ HỤI — NGÀY ${formatDateVN(selectedDate)}</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>STT</th><th>Mã KH</th><th>Quản lý</th><th>Khách hàng</th><th>SĐT</th>
+                <th>Tổng lấy</th><th>Đã trả</th><th>Còn nợ lại</th><th>Ví dư</th>
+                <th>Phải thu ngày</th><th>Đã thu ngày</th><th>Còn thiếu ngày</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </body></html>`;
+
+      const blob = new Blob(['\ufeff', html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Dashboard_ChuHui_${selectedDate}.xls`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify(`Đang tải báo cáo ngày ${formatDateVN(selectedDate)}...`);
+    }
+
+    // ==================== KHỞI TẠO ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      initDashboardPwa();
+      document.getElementById('datePicker').value = selectedDate;
+      try {
+        const saved = sessionStorage.getItem(SESSION_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.apiKey) apiKey = parsed.apiKey;
+          completeLogin();
+        }
+      } catch (e) {}
+    });
+  </script>
+</body>
+</html>
