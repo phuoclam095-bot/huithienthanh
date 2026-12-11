@@ -2748,6 +2748,25 @@
       closeModal('addCustomerModal');
     }
 
+    function extractApiRecord(res, nestedKeys = []) {
+      const root = Array.isArray(res) ? (res[0] || {}) : (res || {});
+      const candidates = [
+        root.result,
+        ...nestedKeys.map(k => root[k]),
+        root.data,
+        root
+      ];
+      for (const item of candidates) {
+        if (item && typeof item === 'object' && !Array.isArray(item) && Number(item.id) > 0) {
+          return item;
+        }
+        if (Array.isArray(item) && item[0] && Number(item[0].id) > 0) {
+          return item[0];
+        }
+      }
+      return {};
+    }
+
     async function handleAddCustomer(e) {
       e.preventDefault();
       const editId = document.getElementById('acEditId').value;
@@ -2790,14 +2809,21 @@
           note
         }, false);
 
-        const created = (Array.isArray(custRes) ? custRes[0]?.customer || custRes[0] : custRes?.customer || custRes) || {};
+        const created = extractApiRecord(custRes, ['customer']);
         let newCustomerId = Number(created.id) || 0;
 
         if (!newCustomerId) {
           const allRes = await callApi({ action: 'get_all' }, false);
           const data = (Array.isArray(allRes) ? allRes[0]?.data : allRes?.data) || allRes || {};
-          const found = (data.customers || []).find(x => String(x.code || '').toUpperCase() === code);
-          if (found) newCustomerId = Number(found.id);
+          const matches = (data.customers || []).filter(x => String(x.code || '').trim().toUpperCase() === code);
+          if (matches.length > 0) {
+            matches.sort((a, b) => Number(b.id) - Number(a.id));
+            newCustomerId = Number(matches[0].id);
+          }
+        }
+
+        if (!newCustomerId) {
+          throw new Error('Không lấy được ID khách hàng vừa tạo từ máy chủ!');
         }
 
         const loanTotal = Math.max(0, Number(document.getElementById('acLoanTotal').value) || 0);
@@ -2807,8 +2833,21 @@
         const paidDays = Math.max(0, Math.floor(Number(document.getElementById('acLoanPaidDays').value) || 0));
         const totalDays = Math.max(1, Math.ceil(loanTotal / loanDaily));
 
-        if (newCustomerId && loanTotal > 0) {
-          const legRes = await callApi({
+        if (loanTotal > 0) {
+          let defaultGroupId = db.groups && db.groups.length > 0 ? Number(db.groups[0].id) : null;
+          if (!defaultGroupId) {
+            const grpRes = await callApi({
+              action: 'add_group',
+              name: 'Sổ Góp Ngày Chung',
+              daily_amount: loanDaily,
+              total_days: totalDays,
+              start_date: firstPayDate
+            }, false).catch(() => null);
+            const grpCreated = extractApiRecord(grpRes, ['group']);
+            if (Number(grpCreated.id) > 0) defaultGroupId = Number(grpCreated.id);
+          }
+
+          const legPayload = {
             action: 'add_leg',
             customer_id: newCustomerId,
             daily_amount: loanDaily,
@@ -2817,23 +2856,52 @@
             start_date: firstPayDate,
             chau_date: loanChauDate,
             chau_amount: loanTotal
-          }, false);
+          };
+          if (defaultGroupId) legPayload.group_id = defaultGroupId;
 
-          const legCreated = (Array.isArray(legRes) ? legRes[0]?.leg || legRes[0] : legRes?.leg || legRes) || {};
-          if (legCreated.id) {
-            await callApi({
-              action: 'mark_chau',
-              leg_id: Number(legCreated.id),
-              chau_date: loanChauDate,
-              chau_amount: loanTotal
-            }, false).catch(() => {});
+          const legRes = await callApi(legPayload, false);
+
+          const legCreated = extractApiRecord(legRes, ['leg']);
+          let newLegId = Number(legCreated.id) || 0;
+
+          if (!newLegId) {
+            const allRes2 = await callApi({ action: 'get_all' }, false);
+            const data2 = (Array.isArray(allRes2) ? allRes2[0]?.data : allRes2?.data) || allRes2 || {};
+            const custLegs = (data2.legs || []).filter(l => Number(l.customer_id) === newCustomerId);
+            if (custLegs.length > 0) {
+              custLegs.sort((a, b) => Number(b.id) - Number(a.id));
+              newLegId = Number(custLegs[0].id);
+            }
           }
+
+          if (!newLegId) {
+            throw new Error('Đã tạo khách hàng nhưng Database từ chối lưu khoản tiền lấy (kiểm tra cột group_id / chau_amount trên Supabase)!');
+          }
+
+          await callApi({
+            action: 'mark_chau',
+            leg_id: newLegId,
+            chau_date: loanChauDate,
+            chau_amount: loanTotal
+          }, false).catch(() => {});
+
+          await callApi({
+            action: 'update_leg',
+            leg_id: newLegId,
+            daily_amount: loanDaily,
+            total_days: totalDays,
+            paid_days: paidDays,
+            start_date: firstPayDate,
+            chau_date: loanChauDate,
+            status: paidDays >= totalDays ? 'completed' : 'active',
+            chau_amount: loanTotal
+          }, false).catch(() => {});
         }
 
         addAuditLog('Thêm khách hàng', `${code} - ${name} (Lấy ${formatVND(loanTotal)}, góp ${formatVND(loanDaily)}/ngày)`);
         closeAddCustomerModal();
         await syncAllData(false);
-        showToast(`🎉 Đã thêm khách ${code} - ${name} thành công!`);
+        showToast(`🎉 Đã thêm khách ${code} - ${name} (${formatVND(loanTotal)}) thành công!`);
       } catch (err) {
         showToast('Lỗi lưu khách hàng: ' + err.message, 'error');
       } finally {
@@ -2868,7 +2936,20 @@
       try {
         closeModal('addLoanModal');
         setLoading(true, 'Đang thêm khoản lấy mới...');
-        const legRes = await callApi({
+        let defaultGroupId = db.groups && db.groups.length > 0 ? Number(db.groups[0].id) : null;
+        if (!defaultGroupId) {
+          const grpRes = await callApi({
+            action: 'add_group',
+            name: 'Sổ Góp Ngày Chung',
+            daily_amount: daily,
+            total_days: totalDays,
+            start_date: firstPayDate
+          }, false).catch(() => null);
+          const grpCreated = extractApiRecord(grpRes, ['group']);
+          if (Number(grpCreated.id) > 0) defaultGroupId = Number(grpCreated.id);
+        }
+
+        const legPayload = {
           action: 'add_leg',
           customer_id: cid,
           daily_amount: daily,
@@ -2877,17 +2958,46 @@
           start_date: firstPayDate,
           chau_date: chauDateVal,
           chau_amount: total
-        }, false);
+        };
+        if (defaultGroupId) legPayload.group_id = defaultGroupId;
 
-        const legCreated = (Array.isArray(legRes) ? legRes[0]?.leg || legRes[0] : legRes?.leg || legRes) || {};
-        if (legCreated.id) {
-          await callApi({
-            action: 'mark_chau',
-            leg_id: Number(legCreated.id),
-            chau_date: chauDateVal,
-            chau_amount: total
-          }, false).catch(() => {});
+        const legRes = await callApi(legPayload, false);
+
+        const legCreated = extractApiRecord(legRes, ['leg']);
+        let newLegId = Number(legCreated.id) || 0;
+
+        if (!newLegId) {
+          const allRes = await callApi({ action: 'get_all' }, false);
+          const data = (Array.isArray(allRes) ? allRes[0]?.data : allRes?.data) || allRes || {};
+          const custLegs = (data.legs || []).filter(l => Number(l.customer_id) === cid);
+          if (custLegs.length > 0) {
+            custLegs.sort((a, b) => Number(b.id) - Number(a.id));
+            newLegId = Number(custLegs[0].id);
+          }
         }
+
+        if (!newLegId) {
+          throw new Error('Database không lưu được khoản lấy mới (kiểm tra bảng hn_legs trên Supabase)!');
+        }
+
+        await callApi({
+          action: 'mark_chau',
+          leg_id: newLegId,
+          chau_date: chauDateVal,
+          chau_amount: total
+        }, false).catch(() => {});
+
+        await callApi({
+          action: 'update_leg',
+          leg_id: newLegId,
+          daily_amount: daily,
+          total_days: totalDays,
+          paid_days: paidDays,
+          start_date: firstPayDate,
+          chau_date: chauDateVal,
+          status: paidDays >= totalDays ? 'completed' : 'active',
+          chau_amount: total
+        }, false).catch(() => {});
 
         addAuditLog('Thêm khoản lấy', `${c ? c.code + ' - ' + c.name : 'KH#' + cid}: Lấy thêm ${formatVND(total)}`);
         await syncAllData(false);
@@ -3938,7 +4048,92 @@
     }
 
     // PWA Install Setup
+    function generateAppIconUrl(size = 512) {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const r = Math.round(size * 0.22);
+
+        const grad = ctx.createLinearGradient(0, 0, size, size);
+        grad.addColorStop(0, '#059669');
+        grad.addColorStop(1, '#0f766e');
+
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.lineTo(size - r, 0);
+        ctx.quadraticCurveTo(size, 0, size, r);
+        ctx.lineTo(size, size - r);
+        ctx.quadraticCurveTo(size, size, size - r, size);
+        ctx.lineTo(r, size);
+        ctx.quadraticCurveTo(0, size, 0, size - r);
+        ctx.lineTo(0, r);
+        ctx.quadraticCurveTo(0, 0, r, 0);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `800 ${Math.round(size * 0.28)}px Inter, system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('SHN', size * 0.5, size * 0.45);
+
+        ctx.fillStyle = '#d1fae5';
+        ctx.font = `700 ${Math.round(size * 0.11)}px Inter, system-ui, sans-serif`;
+        ctx.fillText('SỔ HỤI NGÀY', size * 0.5, size * 0.70);
+
+        return canvas.toDataURL('image/png');
+      } catch (e) {
+        return '';
+      }
+    }
+
     function initAppPwa() {
+      const icon192 = generateAppIconUrl(192);
+      const icon512 = generateAppIconUrl(512);
+      if (icon192) {
+        const aIcon = document.getElementById('pwaAppIcon');
+        const fIcon = document.getElementById('pwaFavicon');
+        if (aIcon) aIcon.href = icon192;
+        if (fIcon) fIcon.href = icon192;
+      }
+
+      try {
+        const startUrl = window.location.href.split('#')[0];
+        const manifestObj = {
+          name: 'Sổ Hụi Ngày - Quản Lý & Gạch Nợ QR',
+          short_name: 'Sổ Hụi Ngày',
+          description: 'Phần mềm quản lý góp ngày, gạch nợ VietQR & chốt sổ tự động',
+          start_url: startUrl,
+          scope: './',
+          display: 'standalone',
+          orientation: 'portrait',
+          background_color: '#f8fafc',
+          theme_color: '#059669',
+          icons: [
+            ...(icon192 ? [{ src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' }] : []),
+            ...(icon512 ? [{ src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] : [])
+          ]
+        };
+        const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const linkEl = document.getElementById('pwaManifestLink');
+        if (linkEl) linkEl.href = URL.createObjectURL(blob);
+      } catch (e) {}
+
+      if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+        const swCode = `
+          self.addEventListener('install', () => self.skipWaiting());
+          self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+          self.addEventListener('fetch', () => {});
+        `;
+        try {
+          const swBlob = new Blob([swCode], { type: 'application/javascript' });
+          navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+        } catch (e) {}
+      }
+
       const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
       const btn = document.getElementById('btnInstallApp');
       if (isStandalone && btn) btn.classList.add('hidden');
