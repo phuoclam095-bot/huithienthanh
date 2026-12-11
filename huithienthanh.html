@@ -153,22 +153,22 @@
         <p id="kpiOutstandingSub" class="text-xs text-slate-500 mt-1">Ví khách giữ: 0đ</p>
       </div>
 
-      <div class="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 border border-slate-800 shadow-xs">
-        <div class="flex items-center justify-between">
-          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Dòng tiền ngày xem</p>
-          <span id="kpiDayBadge" class="text-[11px] font-semibold text-emerald-400">-</span>
+      <div class="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 border border-slate-800 shadow-xs overflow-hidden">
+        <div class="flex items-center justify-between gap-1">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 truncate">Dòng tiền ngày xem</p>
+          <span id="kpiDayBadge" class="text-[11px] font-semibold text-emerald-400 shrink-0">-</span>
         </div>
-        <div class="mt-1.5 flex items-baseline justify-between gap-2">
-          <div>
+        <div class="mt-2 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1.5 sm:gap-2">
+          <div class="min-w-0">
             <span class="text-[10px] uppercase font-bold text-slate-400 block">Thu vào</span>
-            <p id="kpiDayCollected" class="text-lg sm:text-xl font-extrabold text-emerald-400 tabular-nums">0đ</p>
+            <p id="kpiDayCollected" class="text-base sm:text-xl font-extrabold text-emerald-400 tabular-nums truncate">0đ</p>
           </div>
-          <div class="text-right">
+          <div class="min-w-0 sm:text-right">
             <span class="text-[10px] uppercase font-bold text-slate-400 block">Chầu chi ra</span>
-            <p id="kpiDayChau" class="text-lg sm:text-xl font-extrabold text-purple-300 tabular-nums">0đ</p>
+            <p id="kpiDayChau" class="text-base sm:text-xl font-extrabold text-purple-300 tabular-nums truncate">0đ</p>
           </div>
         </div>
-        <p id="kpiDaySub" class="text-xs text-slate-300 mt-1.5 pt-1.5 border-t border-slate-800">Thiếu: 0đ • Chênh lệch ròng: 0đ</p>
+        <p id="kpiDaySub" class="text-[11px] sm:text-xs text-slate-300 mt-2 pt-1.5 border-t border-slate-800 leading-snug">Thiếu: 0đ • Ròng: 0đ</p>
       </div>
     </section>
 
