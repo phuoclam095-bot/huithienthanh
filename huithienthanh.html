@@ -126,52 +126,51 @@
   </header>
 
   <!-- ==================== NỘI DUNG CHÍNH ==================== -->
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 pt-5 space-y-6">
+ <main class="max-w-7xl mx-auto px-3 sm:px-6 pt-5 space-y-6">
 
-    <!-- KHỐI 1: 4 CHỈ SỐ TÀI CHÍNH CỐT LÕI TOÀN HỆ THỐNG -->
-    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs">
-        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Tổng vốn giải ngân</p>
-        <p id="kpiCapital" class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums">0đ</p>
-        <p id="kpiCapitalSub" class="text-xs text-slate-500 mt-1">0 dây hụi đang chạy</p>
+  <!-- KHỐI 1: 4 CHỈ SỐ TÀI CHÍNH CỐT LÕI TOÀN HỆ THỐNG -->
+  <section class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
+    <div class="bg-white rounded-2xl p-3 sm:p-5 border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+      <p class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 leading-tight">Tổng vốn giải ngân</p>
+      <p id="kpiCapital" class="text-[15px] sm:text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums tracking-tight whitespace-nowrap truncate">0đ</p>
+      <p id="kpiCapitalSub" class="text-[11px] sm:text-xs text-slate-500 mt-1 leading-snug">0 dây hụi đang chạy</p>
+    </div>
+
+    <div class="bg-white rounded-2xl p-3 sm:p-5 border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+      <p class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-600 leading-tight">Tổng đã thu hồi</p>
+      <p id="kpiRecovered" class="text-[15px] sm:text-2xl font-extrabold text-emerald-700 mt-1.5 tabular-nums tracking-tight whitespace-nowrap truncate">0đ</p>
+      <div class="mt-2 flex items-center gap-2">
+        <div class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+          <div id="kpiRecoveredBar" class="h-full bg-emerald-600 rounded-full" style="width: 0%"></div>
+        </div>
+        <span id="kpiRecoveredPct" class="text-[10px] sm:text-[11px] font-bold text-emerald-700 tabular-nums shrink-0">0%</span>
       </div>
+    </div>
 
-      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs">
-        <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-600">Tổng đã thu hồi</p>
-        <p id="kpiRecovered" class="text-xl sm:text-2xl font-extrabold text-emerald-700 mt-1.5 tabular-nums">0đ</p>
-        <div class="mt-2 flex items-center gap-2">
-          <div class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-            <div id="kpiRecoveredBar" class="h-full bg-emerald-600 rounded-full" style="width: 0%"></div>
-          </div>
-          <span id="kpiRecoveredPct" class="text-[11px] font-bold text-emerald-700 tabular-nums">0%</span>
+    <div class="bg-white rounded-2xl p-3 sm:p-5 border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+      <p class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-rose-600 leading-tight">Dư nợ ngoài thị trường</p>
+      <p id="kpiOutstanding" class="text-[15px] sm:text-2xl font-extrabold text-rose-700 mt-1.5 tabular-nums tracking-tight whitespace-nowrap truncate">0đ</p>
+      <p id="kpiOutstandingSub" class="text-[11px] sm:text-xs text-slate-500 mt-1 leading-snug">Ví khách giữ: 0đ</p>
+    </div>
+
+    <div class="bg-slate-900 text-white rounded-2xl p-3 sm:p-5 border border-slate-800 shadow-xs min-w-0 overflow-hidden">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-1">
+        <p class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">Dòng tiền ngày xem</p>
+        <span id="kpiDayBadge" class="text-[10px] sm:text-[11px] font-semibold text-emerald-400 shrink-0">-</span>
+      </div>
+      <div class="mt-2 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1.5 sm:gap-2">
+        <div class="min-w-0">
+          <span class="text-[10px] uppercase font-bold text-slate-400 block">Thu vào</span>
+          <p id="kpiDayCollected" class="text-[15px] sm:text-xl font-extrabold text-emerald-400 tabular-nums tracking-tight truncate">0đ</p>
+        </div>
+        <div class="min-w-0 sm:text-right">
+          <span class="text-[10px] uppercase font-bold text-slate-400 block">Chầu chi ra</span>
+          <p id="kpiDayChau" class="text-[15px] sm:text-xl font-extrabold text-purple-300 tabular-nums tracking-tight truncate">0đ</p>
         </div>
       </div>
-
-      <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs">
-        <p class="text-[11px] font-bold uppercase tracking-wider text-rose-600">Dư nợ ngoài thị trường</p>
-        <p id="kpiOutstanding" class="text-xl sm:text-2xl font-extrabold text-rose-700 mt-1.5 tabular-nums">0đ</p>
-        <p id="kpiOutstandingSub" class="text-xs text-slate-500 mt-1">Ví khách giữ: 0đ</p>
-      </div>
-
-      <div class="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 border border-slate-800 shadow-xs overflow-hidden">
-        <div class="flex items-center justify-between gap-1">
-          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 truncate">Dòng tiền ngày xem</p>
-          <span id="kpiDayBadge" class="text-[11px] font-semibold text-emerald-400 shrink-0">-</span>
-        </div>
-        <div class="mt-2 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1.5 sm:gap-2">
-          <div class="min-w-0">
-            <span class="text-[10px] uppercase font-bold text-slate-400 block">Thu vào</span>
-            <p id="kpiDayCollected" class="text-base sm:text-xl font-extrabold text-emerald-400 tabular-nums truncate">0đ</p>
-          </div>
-          <div class="min-w-0 sm:text-right">
-            <span class="text-[10px] uppercase font-bold text-slate-400 block">Chầu chi ra</span>
-            <p id="kpiDayChau" class="text-base sm:text-xl font-extrabold text-purple-300 tabular-nums truncate">0đ</p>
-          </div>
-        </div>
-        <p id="kpiDaySub" class="text-[11px] sm:text-xs text-slate-300 mt-2 pt-1.5 border-t border-slate-800 leading-snug">Thiếu: 0đ • Ròng: 0đ</p>
-      </div>
-    </section>
-
+      <p id="kpiDaySub" class="text-[10px] sm:text-xs text-slate-300 mt-2 pt-1.5 border-t border-slate-800 leading-snug">Thiếu: 0đ • Ròng: 0đ</p>
+    </div>
+  </section>
     <!-- KHỐI 1B: CẢNH BÁO CÔNG NỢ & BIỂU ĐỒ THU 7 NGÀY GẦN NHẤT -->
     <section class="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
       <!-- Cảnh báo khách trễ hạn & sắp mãn dây -->
