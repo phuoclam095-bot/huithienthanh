@@ -705,9 +705,202 @@
         font-size: 13.5px;
       }
     }
+
+    /* =========================================================================
+       ĐĂNG NHẬP & CÀI ĐẶT TÀI KHOẢN
+       ========================================================================= */
+    [hidden] { display: none !important; }
+    body.auth-locked > *:not(#authGate) { display: none !important; }
+
+    .auth-gate {
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      background: linear-gradient(160deg, #EFF6FF 0%, var(--bg-app) 45%, #F0FDFA 100%);
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 410px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 26px 22px 22px;
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.10);
+    }
+    .auth-head {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .auth-logo {
+      width: 52px;
+      height: 52px;
+      border-radius: 15px;
+      background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 20px;
+      box-shadow: 0 6px 16px rgba(15, 76, 129, 0.25);
+    }
+    .auth-head h2 { font-size: 19px; font-weight: 800; color: var(--ink-main); letter-spacing: -0.2px; }
+    .auth-head p { font-size: 12.5px; color: var(--ink-sub); line-height: 1.45; }
+    .auth-form { display: flex; flex-direction: column; gap: 12px; }
+    .auth-form .input-control { font-size: 14px; }
+    .auth-submit { width: 100%; padding: 12px 14px; font-size: 14px; }
+    .auth-msg {
+      display: none;
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 500;
+      line-height: 1.45;
+      margin-bottom: 12px;
+    }
+    .auth-msg.show { display: block; }
+    .auth-msg.error { background: var(--danger-soft); border: 1px solid #FECACA; color: #991B1B; }
+    .auth-msg.success { background: var(--success-soft); border: 1px solid #BBF7D0; color: #166534; }
+    .settings-section .auth-msg { margin-bottom: 0; }
+    .auth-note { font-size: 11.5px; color: var(--ink-muted); line-height: 1.5; text-align: center; }
+    .auth-link-btn {
+      border: none;
+      background: none;
+      color: var(--primary);
+      font-weight: 600;
+      font-size: 12.5px;
+      cursor: pointer;
+      padding: 4px 6px;
+      text-decoration: underline;
+    }
+    .auth-back-link { width: 100%; text-align: center; margin-top: 12px; }
+    .password-wrap { position: relative; }
+    .password-wrap .input-control { padding-right: 44px; }
+    .password-toggle {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      padding: 6px 8px;
+      font-size: 15px;
+      color: var(--ink-sub);
+      line-height: 1;
+    }
+    .settings-card { max-width: 480px; max-height: min(88dvh, 780px); overflow-y: auto; }
+    .settings-user-badge {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg-subtle);
+      margin-bottom: 14px;
+    }
+    .settings-user-avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--primary-soft);
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+    .settings-section {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .settings-section:first-of-type { border-top: none; padding-top: 0; margin-top: 0; }
+    .settings-section h4 { font-size: 13.5px; font-weight: 800; color: var(--ink-main); display: flex; align-items: center; gap: 6px; }
+    .settings-section .hint { font-size: 11.5px; color: var(--ink-sub); line-height: 1.45; }
+    .settings-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .settings-actions .btn { flex: 1; min-width: 140px; padding: 10px 12px; }
+    .btn-user { background: var(--primary-soft); border-color: #BFDBFE; color: var(--primary); }
+    .btn-user:hover { background: #DBEAFE; }
+    @media (max-width: 768px) {
+      .auth-card { padding: 22px 16px 18px; }
+      .auth-form .input-control { font-size: 16px !important; }
+    }
   </style>
 </head>
-<body>
+<body class="auth-locked">
+
+  <!-- MÀN HÌNH ĐĂNG NHẬP -->
+  <div id="authGate" class="auth-gate" hidden>
+    <div class="auth-card">
+      <div class="auth-head">
+        <div class="auth-logo">HV</div>
+        <h2 id="authTitle">Đăng nhập hệ thống</h2>
+        <p id="authSubtitle">Hồ Sơ Quản Lý Hụi Viên – vui lòng đăng nhập để tiếp tục</p>
+      </div>
+      <div id="authMsg" class="auth-msg" role="alert"></div>
+
+      <!-- FORM ĐĂNG NHẬP -->
+      <form id="loginForm" class="auth-form" onsubmit="submitLogin(event)" autocomplete="on">
+        <div class="field-group">
+          <label for="loginUsername">Tên đăng nhập</label>
+          <input type="text" id="loginUsername" class="input-control" autocapitalize="none" autocomplete="username" spellcheck="false" placeholder="VD: admin" required />
+        </div>
+        <div class="field-group">
+          <label for="loginPassword">Mật khẩu</label>
+          <div class="password-wrap">
+            <input type="password" id="loginPassword" class="input-control" autocomplete="current-password" placeholder="Nhập mật khẩu" required />
+            <button type="button" class="password-toggle" onclick="togglePassword('loginPassword', this)" aria-label="Hiện/ẩn mật khẩu">👁️</button>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary auth-submit" id="loginSubmitBtn">🔓 Đăng nhập</button>
+      </form>
+
+      <!-- FORM TẠO TÀI KHOẢN LẦN ĐẦU -->
+      <form id="setupForm" class="auth-form" onsubmit="submitSetup(event)" autocomplete="off" hidden>
+        <div class="field-group">
+          <label for="setupUsername">Tên đăng nhập <span class="req">*</span></label>
+          <input type="text" id="setupUsername" class="input-control" autocapitalize="none" autocomplete="username" spellcheck="false" placeholder="VD: admin" maxlength="32" required />
+        </div>
+        <div class="field-group">
+          <label for="setupDisplayName">Tên hiển thị</label>
+          <input type="text" id="setupDisplayName" class="input-control" placeholder="VD: Quản trị viên" maxlength="60" />
+        </div>
+        <div class="field-group">
+          <label for="setupPassword">Mật khẩu <span class="req">*</span></label>
+          <div class="password-wrap">
+            <input type="password" id="setupPassword" class="input-control" autocomplete="new-password" placeholder="Tối thiểu 6 ký tự" maxlength="72" required />
+            <button type="button" class="password-toggle" onclick="togglePassword('setupPassword', this)" aria-label="Hiện/ẩn mật khẩu">👁️</button>
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="setupPassword2">Nhập lại mật khẩu <span class="req">*</span></label>
+          <div class="password-wrap">
+            <input type="password" id="setupPassword2" class="input-control" autocomplete="new-password" placeholder="Nhập lại mật khẩu" maxlength="72" required />
+            <button type="button" class="password-toggle" onclick="togglePassword('setupPassword2', this)" aria-label="Hiện/ẩn mật khẩu">👁️</button>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary auth-submit" id="setupSubmitBtn">✅ Tạo tài khoản &amp; vào hệ thống</button>
+      </form>
+
+      <div class="auth-back-link" id="authRetryWrap" hidden>
+        <button type="button" class="auth-link-btn" onclick="initLoginGate()">🔄 Thử kết nối lại máy chủ tài khoản</button>
+      </div>
+      <p class="auth-note" id="authNote" style="margin-top:14px;">Tài khoản &amp; mật khẩu được lưu bảo mật trong Supabase.</p>
+    </div>
+  </div>
 
   <!-- THANH CÔNG CỤ TRÊN CÙNG -->
   <header class="topbar">
@@ -729,6 +922,8 @@
       <button type="button" class="btn" onclick="exportToCSV()">📊 Xuất Excel</button>
       <button type="button" class="btn" onclick="backupJSON()">💾 Sao lưu</button>
       <button type="button" class="btn" onclick="document.getElementById('restoreFile').click()">📂 Khôi phục</button>
+      <button type="button" class="btn btn-user" id="btnOpenSettings" onclick="openSettingsModal()">⚙️ Cài đặt · <span id="topbarUserName">Tài khoản</span></button>
+      <button type="button" class="btn" onclick="logoutAccount()">⏻ Đăng xuất</button>
       <input type="file" id="restoreFile" accept=".json" style="display:none;" onchange="restoreJSON(event)" />
     </div>
   </header>
@@ -974,8 +1169,80 @@
     </div>
   </div>
 
+  <!-- MODAL CÀI ĐẶT TÀI KHOẢN -->
+  <div id="settingsModal" class="modal-overlay" onclick="if(event.target.id==='settingsModal') closeSettingsModal()">
+    <div class="modal-card settings-card">
+      <div class="modal-header">
+        <h3 style="font-size:16px; font-weight:800;">⚙️ Cài Đặt Tài Khoản</h3>
+        <button type="button" class="modal-close-x" onclick="closeSettingsModal()">×</button>
+      </div>
+
+      <div class="settings-user-badge">
+        <div class="settings-user-avatar" id="settingsAvatar">A</div>
+        <div style="min-width:0;">
+          <div id="settingsUserName" style="font-size:13.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">—</div>
+          <div id="settingsUserMeta" style="font-size:11.5px; color:var(--ink-sub);">Tên đăng nhập: —</div>
+        </div>
+      </div>
+
+      <form class="settings-section" id="profileForm" onsubmit="submitProfileUpdate(event)">
+        <h4>👤 Thông tin tài khoản</h4>
+        <div class="form-grid-equal">
+          <div class="field-group">
+            <label for="setUsername">Tên đăng nhập <span class="req">*</span></label>
+            <input type="text" id="setUsername" class="input-control" autocapitalize="none" autocomplete="username" spellcheck="false" maxlength="32" required />
+          </div>
+          <div class="field-group">
+            <label for="setDisplayName">Tên hiển thị</label>
+            <input type="text" id="setDisplayName" class="input-control" maxlength="60" />
+          </div>
+        </div>
+        <p class="hint">Tên đăng nhập: 3–32 ký tự, không dấu, chỉ gồm chữ thường (a–z), số và dấu . _ -</p>
+        <div id="profileMsg" class="auth-msg" role="status"></div>
+        <div class="settings-actions">
+          <button type="submit" class="btn btn-primary" id="profileSaveBtn">💾 Lưu thay đổi</button>
+        </div>
+      </form>
+
+      <form class="settings-section" id="passwordForm" onsubmit="submitChangePassword(event)">
+        <h4>🔑 Đổi mật khẩu</h4>
+        <div class="field-group">
+          <label for="setCurrentPassword">Mật khẩu hiện tại <span class="req">*</span></label>
+          <div class="password-wrap">
+            <input type="password" id="setCurrentPassword" class="input-control" autocomplete="current-password" maxlength="72" required />
+            <button type="button" class="password-toggle" onclick="togglePassword('setCurrentPassword', this)" aria-label="Hiện/ẩn mật khẩu">👁️</button>
+          </div>
+        </div>
+        <div class="form-grid-equal">
+          <div class="field-group">
+            <label for="setNewPassword">Mật khẩu mới <span class="req">*</span></label>
+            <div class="password-wrap">
+              <input type="password" id="setNewPassword" class="input-control" autocomplete="new-password" placeholder="Tối thiểu 6 ký tự" maxlength="72" required />
+              <button type="button" class="password-toggle" onclick="togglePassword('setNewPassword', this)" aria-label="Hiện/ẩn mật khẩu">👁️</button>
+            </div>
+          </div>
+          <div class="field-group">
+            <label for="setNewPassword2">Nhập lại mật khẩu mới <span class="req">*</span></label>
+            <div class="password-wrap">
+              <input type="password" id="setNewPassword2" class="input-control" autocomplete="new-password" placeholder="Nhập lại mật khẩu mới" maxlength="72" required />
+              <button type="button" class="password-toggle" onclick="togglePassword('setNewPassword2', this)" aria-label="Hiện/ẩn mật khẩu">👁️</button>
+            </div>
+          </div>
+        </div>
+        <p class="hint">Mật khẩu tối thiểu 6 ký tự. Sau khi đổi, các thiết bị khác đang đăng nhập sẽ bị đăng xuất.</p>
+        <div id="passwordMsg" class="auth-msg" role="status"></div>
+        <div class="settings-actions">
+          <button type="submit" class="btn btn-primary" id="passwordSaveBtn">🔑 Đổi mật khẩu</button>
+          <button type="button" class="btn" onclick="logoutAccount()">⏻ Đăng xuất</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     const N8N_HUI_VIEN_WEBHOOK = "https://wsm.congtubaclieu.com.vn/webhook/hui-vien-api";
+    const N8N_HUI_VIEN_AUTH_WEBHOOK = "https://wsm.congtubaclieu.com.vn/webhook/hui-vien-auth";
+    const AUTH_SESSION_KEY = "tt_hui_vien_auth_v1";
     const CACHE_KEY = "tt_hui_vien_supabase_cache_v2";
     const MANAGERS_KEY = "tt_hui_vien_managers_v2";
 
@@ -983,19 +1250,398 @@
     let managers = []; // [{ prefix: "D", name: "Chị Duyên" }]
     let editingId = null;
     let qrScanner = null;
+    let auth = { token: "", user: null };
 
     window.addEventListener("DOMContentLoaded", async () => {
       loadLocalState();
       syncManagersFromMembers();
       refreshUI();
       createNewRecord(false);
-      await fetchFromBackend();
+      await bootAuth();
     });
 
     function setSyncStatus(state, text) {
       const pill = document.getElementById("syncStatusPill");
       pill.className = "sync-pill " + (state || "");
       pill.textContent = text;
+    }
+
+    // =========================================================================
+    // ĐĂNG NHẬP / TÀI KHOẢN (n8n webhook hui-vien-auth -> Supabase public.tt_users)
+    // =========================================================================
+    function getSavedAuth() {
+      try {
+        return JSON.parse(localStorage.getItem(AUTH_SESSION_KEY) || "null");
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function setSavedAuth(token, user) {
+      auth = { token: token || "", user: user || null };
+      try {
+        localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(auth));
+      } catch (e) {}
+    }
+
+    function clearSavedAuth() {
+      auth = { token: "", user: null };
+      try {
+        localStorage.removeItem(AUTH_SESSION_KEY);
+      } catch (e) {}
+    }
+
+    function makeAuthError(message, extra) {
+      const err = new Error(message);
+      if (extra) Object.assign(err, extra);
+      return err;
+    }
+
+    async function callAuth(action, payload) {
+      let response;
+      try {
+        response = await fetch(N8N_HUI_VIEN_AUTH_WEBHOOK, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+          },
+          body: JSON.stringify(Object.assign({ action }, payload || {}))
+        });
+      } catch (e) {
+        throw makeAuthError("Không kết nối được máy chủ tài khoản. Kiểm tra mạng hoặc webhook hui-vien-auth.", { network: true });
+      }
+      const rawText = await response.text();
+      if (!response.ok) {
+        throw makeAuthError(`Máy chủ tài khoản báo lỗi HTTP ${response.status}. Kiểm tra workflow hui-vien-auth và hàm public.tt_auth trong Supabase.`);
+      }
+      if (!rawText || !rawText.trim()) {
+        throw makeAuthError("Máy chủ tài khoản chưa được cấu hình (webhook hui-vien-auth trả về rỗng). Hãy import workflow hui-vien-auth và chạy SQL tạo bảng/hàm tt_auth.");
+      }
+      let data;
+      try {
+        data = JSON.parse(rawText);
+      } catch (e) {
+        throw makeAuthError("Phản hồi máy chủ tài khoản không hợp lệ.");
+      }
+      return Array.isArray(data) ? data[0] : data;
+    }
+
+    function setAuthMsg(id, text, type) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = text || "";
+      el.className = "auth-msg" + (text ? " show " + (type === "success" ? "success" : "error") : "");
+    }
+
+    function togglePassword(inputId, btn) {
+      const el = document.getElementById(inputId);
+      if (!el) return;
+      el.type = el.type === "password" ? "text" : "password";
+      if (btn) btn.textContent = el.type === "password" ? "👁️" : "🙈";
+    }
+
+    function validateUsername(v) {
+      return /^[a-z0-9._-]{3,32}$/.test(v)
+        ? ""
+        : "Tên đăng nhập phải dài 3–32 ký tự, chỉ gồm chữ thường không dấu (a–z), số và dấu . _ -";
+    }
+
+    function validatePassword(v) {
+      if (!v || v.length < 6) return "Mật khẩu phải có ít nhất 6 ký tự.";
+      if (v.length > 72) return "Mật khẩu tối đa 72 ký tự.";
+      return "";
+    }
+
+    function showAuthGate(mode, msg) {
+      document.body.classList.add("auth-locked");
+      const gate = document.getElementById("authGate");
+      if (gate) gate.hidden = false;
+      const loginForm = document.getElementById("loginForm");
+      const setupForm = document.getElementById("setupForm");
+      const retryWrap = document.getElementById("authRetryWrap");
+      const title = document.getElementById("authTitle");
+      const subtitle = document.getElementById("authSubtitle");
+      const note = document.getElementById("authNote");
+      setAuthMsg("authMsg", "", null);
+
+      if (mode === "setup") {
+        loginForm.hidden = true;
+        setupForm.hidden = false;
+        retryWrap.hidden = true;
+        title.textContent = "Tạo tài khoản quản trị";
+        subtitle.textContent = "Lần đầu sử dụng – tạo tài khoản đăng nhập được lưu trong Supabase";
+        note.textContent = "Tài khoản & mật khẩu được lưu bảo mật trong Supabase (mật khẩu mã hoá bcrypt).";
+        setTimeout(() => {
+          const u = document.getElementById("setupUsername");
+          if (u) u.focus();
+        }, 80);
+      } else if (mode === "error") {
+        loginForm.hidden = true;
+        setupForm.hidden = true;
+        retryWrap.hidden = false;
+        title.textContent = "Chưa kết nối được máy chủ tài khoản";
+        subtitle.textContent = "Cần cấu hình Supabase + workflow hui-vien-auth trước khi đăng nhập";
+        note.textContent = "Chi tiết: chạy integrations/supabase-hui-vien-auth.sql trong Supabase và import integrations/n8n-hui-vien-auth-workflow.json vào n8n (Active).";
+        if (msg) setAuthMsg("authMsg", msg, "error");
+      } else {
+        loginForm.hidden = false;
+        setupForm.hidden = true;
+        retryWrap.hidden = true;
+        title.textContent = "Đăng nhập hệ thống";
+        subtitle.textContent = "Hồ Sơ Quản Lý Hụi Viên – vui lòng đăng nhập để tiếp tục";
+        note.textContent = "Tài khoản & mật khẩu được lưu bảo mật trong Supabase.";
+        if (msg) setAuthMsg("authMsg", msg, "error");
+        setTimeout(() => {
+          const u = document.getElementById("loginUsername");
+          if (u) u.focus();
+        }, 80);
+      }
+    }
+
+    async function initLoginGate(msg) {
+      showAuthGate("login", msg || "");
+      try {
+        const st = await callAuth("status");
+        if (st && st.ok) {
+          showAuthGate(st.initialized ? "login" : "setup", msg || "");
+        } else {
+          showAuthGate("error", (st && st.error) || "Không kiểm tra được trạng thái tài khoản.");
+        }
+      } catch (err) {
+        showAuthGate("error", (err && err.message) || "Không kết nối được máy chủ tài khoản.");
+      }
+    }
+
+    function updateAuthUI() {
+      const u = auth.user || {};
+      const display = u.display_name || u.username || "Tài khoản";
+      const nameEl = document.getElementById("topbarUserName");
+      if (nameEl) nameEl.textContent = display;
+      const setUser = document.getElementById("settingsUserName");
+      if (setUser) setUser.textContent = display;
+      const meta = document.getElementById("settingsUserMeta");
+      if (meta) meta.textContent = "Tên đăng nhập: " + (u.username || "—");
+      const av = document.getElementById("settingsAvatar");
+      if (av) av.textContent = (display.trim().charAt(0) || "A").toUpperCase();
+    }
+
+    async function enterApp(opts) {
+      opts = opts || {};
+      document.body.classList.remove("auth-locked");
+      const gate = document.getElementById("authGate");
+      if (gate) gate.hidden = true;
+      updateAuthUI();
+      if (!opts.skipFetch) {
+        await fetchFromBackend();
+      }
+    }
+
+    async function bootAuth() {
+      const saved = getSavedAuth();
+      if (!saved || !saved.token) {
+        await initLoginGate();
+        return;
+      }
+      auth = { token: saved.token, user: saved.user || null };
+      try {
+        const res = await callAuth("me", { token: auth.token });
+        if (res && res.ok && res.user) {
+          setSavedAuth(auth.token, res.user);
+          await enterApp({});
+        } else {
+          clearSavedAuth();
+          const msg = res && res.code === "NO_SESSION"
+            ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+            : ((res && res.error) || "");
+          await initLoginGate(msg);
+        }
+      } catch (err) {
+        if (err && err.network && saved.user) {
+          // Mất mạng / máy chủ tạm thời không phản hồi: cho phép dùng bản lưu tạm với phiên đã lưu
+          auth = { token: saved.token, user: saved.user };
+          await enterApp({ skipFetch: true });
+          setSyncStatus("offline", "🟠 Ngoại tuyến (Dùng bản lưu tạm)");
+        } else {
+          clearSavedAuth();
+          await initLoginGate((err && err.message) || "");
+        }
+      }
+    }
+
+    async function submitLogin(event) {
+      event.preventDefault();
+      const btn = document.getElementById("loginSubmitBtn");
+      const username = document.getElementById("loginUsername").value.trim().toLowerCase();
+      const password = document.getElementById("loginPassword").value;
+      setAuthMsg("authMsg", "", null);
+      if (!username || !password) {
+        setAuthMsg("authMsg", "Vui lòng nhập tên đăng nhập và mật khẩu.", "error");
+        return;
+      }
+      const oldText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "⏳ Đang đăng nhập...";
+      try {
+        const res = await callAuth("login", { username, password });
+        if (!res || !res.ok) {
+          setAuthMsg("authMsg", (res && res.error) || "Đăng nhập không thành công.", "error");
+          return;
+        }
+        setSavedAuth(res.token, res.user);
+        document.getElementById("loginPassword").value = "";
+        await enterApp({});
+      } catch (err) {
+        setAuthMsg("authMsg", (err && err.message) || "Lỗi đăng nhập.", "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldText;
+      }
+    }
+
+    async function submitSetup(event) {
+      event.preventDefault();
+      const btn = document.getElementById("setupSubmitBtn");
+      const username = document.getElementById("setupUsername").value.trim().toLowerCase();
+      const displayName = document.getElementById("setupDisplayName").value.trim();
+      const password = document.getElementById("setupPassword").value;
+      const password2 = document.getElementById("setupPassword2").value;
+      setAuthMsg("authMsg", "", null);
+      const err = validateUsername(username) || validatePassword(password) || (password !== password2 ? "Mật khẩu nhập lại không khớp." : "");
+      if (err) {
+        setAuthMsg("authMsg", err, "error");
+        return;
+      }
+      const oldText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "⏳ Đang tạo tài khoản...";
+      try {
+        const res = await callAuth("setup", { username, display_name: displayName, password });
+        if (!res || !res.ok) {
+          setAuthMsg("authMsg", (res && res.error) || "Không tạo được tài khoản.", "error");
+          return;
+        }
+        setSavedAuth(res.token, res.user);
+        document.getElementById("setupForm").reset();
+        await enterApp({});
+      } catch (err2) {
+        setAuthMsg("authMsg", (err2 && err2.message) || "Lỗi tạo tài khoản.", "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldText;
+      }
+    }
+
+    function openSettingsModal() {
+      if (!auth.token || !auth.user) return;
+      updateAuthUI();
+      const u = auth.user || {};
+      document.getElementById("setUsername").value = u.username || "";
+      document.getElementById("setDisplayName").value = u.display_name || "";
+      document.getElementById("setCurrentPassword").value = "";
+      document.getElementById("setNewPassword").value = "";
+      document.getElementById("setNewPassword2").value = "";
+      setAuthMsg("profileMsg", "", null);
+      setAuthMsg("passwordMsg", "", null);
+      document.getElementById("settingsModal").classList.add("show");
+    }
+
+    function closeSettingsModal() {
+      const modal = document.getElementById("settingsModal");
+      if (modal) modal.classList.remove("show");
+    }
+
+    function handleSessionExpired() {
+      clearSavedAuth();
+      closeSettingsModal();
+      initLoginGate("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+    }
+
+    async function submitProfileUpdate(event) {
+      event.preventDefault();
+      const btn = document.getElementById("profileSaveBtn");
+      const username = document.getElementById("setUsername").value.trim().toLowerCase();
+      const displayName = document.getElementById("setDisplayName").value.trim();
+      setAuthMsg("profileMsg", "", null);
+      const err = validateUsername(username);
+      if (err) {
+        setAuthMsg("profileMsg", err, "error");
+        return;
+      }
+      const oldText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "⏳ Đang lưu...";
+      try {
+        const res = await callAuth("update_profile", { token: auth.token, username, display_name: displayName });
+        if (res && res.ok && res.user) {
+          setSavedAuth(auth.token, res.user);
+          updateAuthUI();
+          setAuthMsg("profileMsg", "Đã lưu thay đổi thông tin tài khoản.", "success");
+        } else if (res && res.code === "NO_SESSION") {
+          handleSessionExpired();
+        } else {
+          setAuthMsg("profileMsg", (res && res.error) || "Không lưu được thay đổi.", "error");
+        }
+      } catch (e) {
+        setAuthMsg("profileMsg", (e && e.message) || "Lỗi lưu thay đổi.", "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldText;
+      }
+    }
+
+    async function submitChangePassword(event) {
+      event.preventDefault();
+      const btn = document.getElementById("passwordSaveBtn");
+      const currentPassword = document.getElementById("setCurrentPassword").value;
+      const newPassword = document.getElementById("setNewPassword").value;
+      const newPassword2 = document.getElementById("setNewPassword2").value;
+      setAuthMsg("passwordMsg", "", null);
+      let err = "";
+      if (!currentPassword) err = "Vui lòng nhập mật khẩu hiện tại.";
+      else err = validatePassword(newPassword);
+      if (!err && newPassword === currentPassword) err = "Mật khẩu mới phải khác mật khẩu hiện tại.";
+      if (!err && newPassword !== newPassword2) err = "Mật khẩu mới nhập lại không khớp.";
+      if (err) {
+        setAuthMsg("passwordMsg", err, "error");
+        return;
+      }
+      const oldText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "⏳ Đang đổi mật khẩu...";
+      try {
+        const res = await callAuth("change_password", { token: auth.token, current_password: currentPassword, new_password: newPassword });
+        if (res && res.ok && res.token && res.user) {
+          setSavedAuth(res.token, res.user);
+          updateAuthUI();
+          document.getElementById("setCurrentPassword").value = "";
+          document.getElementById("setNewPassword").value = "";
+          document.getElementById("setNewPassword2").value = "";
+          setAuthMsg("passwordMsg", "Đã đổi mật khẩu thành công. Hãy dùng mật khẩu mới cho lần đăng nhập sau.", "success");
+        } else if (res && res.code === "NO_SESSION") {
+          handleSessionExpired();
+        } else {
+          setAuthMsg("passwordMsg", (res && res.error) || "Không đổi được mật khẩu.", "error");
+        }
+      } catch (e) {
+        setAuthMsg("passwordMsg", (e && e.message) || "Lỗi đổi mật khẩu.", "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldText;
+      }
+    }
+
+    async function logoutAccount() {
+      if (!confirm("Đăng xuất khỏi hệ thống?")) return;
+      const token = auth.token;
+      closeSettingsModal();
+      clearSavedAuth();
+      if (token) {
+        try {
+          await callAuth("logout", { token });
+        } catch (e) {}
+      }
+      await initLoginGate();
     }
 
     function loadLocalState() {
