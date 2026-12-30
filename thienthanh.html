@@ -366,6 +366,21 @@
         </select>
       </div>
 
+      <!-- BỘ ĐẾM GIAO DỊCH THEO NGÀY / THEO HỤI VIÊN (CHỦ HỤI) -->
+      <div id="txCounterCard" class="hidden bg-white rounded-2xl p-3.5 border border-slate-200 shadow-xs space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p class="text-sm font-extrabold text-slate-900">👑 Bộ đếm giao dịch của Chủ hụi</p>
+            <p id="txCounterSub" class="text-[11px] text-slate-500">Đếm theo từng ngày hoặc từng hụi viên — bấm vào một mục để lọc bảng bên dưới.</p>
+          </div>
+          <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+            <button type="button" onclick="setTxCounterMode('day')" id="txCounterModeDay" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">Theo ngày</button>
+            <button type="button" onclick="setTxCounterMode('customer')" id="txCounterModeCustomer" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">Theo hụi viên</button>
+          </div>
+        </div>
+        <div id="txCounterList" class="flex flex-wrap items-center gap-1.5"></div>
+      </div>
+
       <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
           <h3 class="text-sm font-extrabold text-slate-900">Biến Động Số Dư Ngân Hàng</h3>
@@ -1000,6 +1015,8 @@
     let dailyManagerFilter = 'all';
     let txDateMode = 'today';
     let txCustomDate = getTodayVN();
+    let txCounterMode = 'day';
+    let txCustomerFilter = 'all';
     let syncTimer = null;
     let lastKnownTxMaxId = 0;
     let activeQrData = null;
@@ -1406,6 +1423,11 @@
       sessionStorage.removeItem(SESSION_KEY);
       currentUser = null;
       currentRole = 'admin';
+      // Xóa bộ lọc giao dịch Bank của phiên trước để tài khoản đăng nhập sau không bị kế thừa
+      txDateMode = 'today';
+      txCustomDate = getTodayVN();
+      txCounterMode = 'day';
+      txCustomerFilter = 'all';
       if (syncTimer) {
         clearInterval(syncTimer);
         syncTimer = null;
@@ -1584,6 +1606,47 @@
     function getVisibleCustomers() {
       if (currentRole === 'admin') return db.customers;
       return db.customers.filter(c => String(c.manager_id) === String(currentRole));
+    }
+
+    // Giao dịch Bank trong phạm vi được xem: Chủ hụi xem tất cả, Quản lý chỉ xem của mình / khách của mình
+    function getVisibleBankTxs() {
+      const visibleCusts = getVisibleCustomers();
+      const visibleCustIds = new Set(visibleCusts.map(c => Number(c.id)));
+      return db.bank_txs.filter(tx => {
+        if (currentRole === 'admin') return true;
+        if (String(tx.manager_id) === String(currentRole)) return true;
+        return Boolean(tx.matched_customer_id && visibleCustIds.has(Number(tx.matched_customer_id)));
+      });
+    }
+
+    function resolveBankTxCustomer(tx) {
+      if (!tx) return null;
+      const visibleCusts = getVisibleCustomers();
+      if (tx.matched_customer_id) {
+        const matched = visibleCusts.find(c => Number(c.id) === Number(tx.matched_customer_id));
+        if (matched) return matched;
+      }
+      const code = String(tx.customer_code || '').trim().toUpperCase();
+      if (!code) return null;
+      return visibleCusts.find(c => String(c.code || '').trim().toUpperCase() === code) || null;
+    }
+
+    // Đếm số giao dịch Bank của từng hụi viên (chỉ trong phạm vi tài khoản đang đăng nhập)
+    function getBankTxCountByCustomer() {
+      const map = new Map();
+      getVisibleBankTxs().forEach(tx => {
+        const cust = resolveBankTxCustomer(tx);
+        if (!cust) return;
+        const cid = Number(cust.id);
+        map.set(cid, (map.get(cid) || 0) + 1);
+      });
+      return map;
+    }
+
+    function renderCustomerTxBadge(count) {
+      const n = Number(count) || 0;
+      if (n <= 0) return '';
+      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-extrabold shadow-2xs shrink-0" title="Hụi viên này có ${n} giao dịch Bank"><span class="w-1.5 h-1.5 rounded-full bg-white/85"></span>${n} GD</span>`;
     }
 
     function getLegLoanTotal(leg) {
@@ -1794,7 +1857,10 @@
     }
 
     function renderAll() {
-      const unmatchedCount = db.bank_txs.filter(t => t.status === 'unmatched').length;
+      // Badge đỏ trên tab Giao dịch Bank: chỉ đếm giao dịch chưa khớp của ngày đang chọn
+      // và chỉ trong phạm vi hụi viên mà tài khoản hiện tại được xem (không đếm toàn bộ database).
+      const activeDay = normDate(selectedDate);
+      const unmatchedCount = getVisibleBankTxs().filter(t => t.status === 'unmatched' && normDate(t.created_at) === activeDay).length;
       const dDaily = document.getElementById('dNavDaily');
       const dCust = document.getElementById('dNavCustomers');
       const dTx = document.getElementById('dNavBankTx');
@@ -1946,6 +2012,7 @@
       }
 
       const locked = isDateLockedForCurrentUser(selectedDate);
+      const txCountMap = getBankTxCountByCustomer();
 
       listEl.innerHTML = filtered.map(({ customer, status }) => {
         const mgr = getManagerById(customer.manager_id);
@@ -2014,6 +2081,7 @@
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-extrabold">${esc(customer.code)}</span>
                   <h3 class="text-sm sm:text-base font-extrabold text-slate-900 truncate">${esc(customer.name)}</h3>
+                  ${renderCustomerTxBadge(txCountMap.get(Number(customer.id)) || 0)}
                   ${overdueBadge}
                 </div>
                 <p class="text-[11px] text-slate-500 mt-0.5">${esc(customer.phone || 'Chưa có SĐT')} • QL: ${esc(mgr ? mgr.name : '-')} (${esc(mgr ? mgr.bank_code : '-')})</p>
@@ -2555,6 +2623,7 @@
 
     function renderCustomers() {
       const visible = getVisibleCustomers().sort((a, b) => compareCode(a.code, b.code));
+      const txCountMap = getBankTxCountByCustomer();
       let activeCnt = 0;
       let settledCnt = 0;
 
@@ -2602,9 +2671,10 @@
             <div class="space-y-2.5">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
-                  <div class="flex items-center gap-1.5">
+                  <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-extrabold">${esc(customer.code)}</span>
                     <h3 class="text-sm font-extrabold text-slate-900 truncate">${esc(customer.name)}</h3>
+                    ${renderCustomerTxBadge(txCountMap.get(Number(customer.id)) || 0)}
                   </div>
                   <p class="text-[11px] text-slate-500 mt-1">${esc(customer.phone || 'Chưa có SĐT')} • QL: <strong>${esc(mgr ? mgr.name : '-')}</strong></p>
                 </div>
@@ -3081,6 +3151,135 @@
       return up || 'BANK';
     }
 
+    function setTxCounterMode(mode) {
+      txCounterMode = mode === 'customer' ? 'customer' : 'day';
+      renderBankTx();
+    }
+
+    function filterTxByDay(day) {
+      const d = normDate(day);
+      if (!d) return;
+      txCounterMode = 'day';
+      txDateMode = 'custom';
+      txCustomDate = d;
+      txCustomerFilter = 'all';
+      const menu = document.getElementById('txDateDropdownMenu');
+      if (menu) menu.classList.add('hidden');
+      renderBankTx();
+    }
+
+    function filterTxByCustomer(key) {
+      const k = String(key ?? 'all');
+      txCounterMode = 'customer';
+      if (k === 'all' || txCustomerFilter === k) {
+        txCustomerFilter = 'all';
+      } else {
+        txCustomerFilter = k;
+        txDateMode = 'all';
+        const st = document.getElementById('txStatusFilter');
+        if (st) st.value = 'all';
+        const bk = document.getElementById('txBankFilter');
+        if (bk) bk.value = 'all';
+        const sr = document.getElementById('txSearch');
+        if (sr) sr.value = '';
+      }
+      const menu = document.getElementById('txDateDropdownMenu');
+      if (menu) menu.classList.add('hidden');
+      renderBankTx();
+    }
+
+    // Bộ đếm dành riêng cho Chủ hụi: theo ngày hoặc theo hụi viên (không hiển thị tổng toàn database)
+    function renderTxCounterPanel(baseTxs) {
+      const card = document.getElementById('txCounterCard');
+      const listEl = document.getElementById('txCounterList');
+      const subEl = document.getElementById('txCounterSub');
+      if (!card || !listEl) return;
+      if (currentRole !== 'admin') {
+        card.classList.add('hidden');
+        return;
+      }
+      card.classList.remove('hidden');
+
+      const dayBtn = document.getElementById('txCounterModeDay');
+      const custBtn = document.getElementById('txCounterModeCustomer');
+      const activeCls = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-2xs transition';
+      const idleCls = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-white transition';
+      if (dayBtn) dayBtn.className = txCounterMode === 'day' ? activeCls : idleCls;
+      if (custBtn) custBtn.className = txCounterMode === 'customer' ? activeCls : idleCls;
+
+      if (subEl) {
+        subEl.textContent = txCounterMode === 'day'
+          ? 'Đếm giao dịch theo từng ngày — bấm vào một ngày để lọc bảng bên dưới.'
+          : 'Đếm giao dịch theo từng hụi viên — bấm vào một hụi viên để lọc bảng bên dưới.';
+      }
+
+      const badgeCls = 'inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold';
+
+      if (txCounterMode === 'day') {
+        const dayMap = new Map();
+        baseTxs.forEach(tx => {
+          const d = normDate(tx.created_at) || 'unknown';
+          dayMap.set(d, (dayMap.get(d) || 0) + 1);
+        });
+        const rows = Array.from(dayMap.entries()).sort((a, b) => {
+          if (a[0] === 'unknown') return 1;
+          if (b[0] === 'unknown') return -1;
+          return String(b[0]).localeCompare(String(a[0]));
+        });
+        if (rows.length === 0) {
+          listEl.innerHTML = `<span class="text-xs text-slate-400">Chưa có giao dịch Bank nào để đếm.</span>`;
+          return;
+        }
+        const todayKey = getTodayVN();
+        listEl.innerHTML = rows.map(([d, count]) => {
+          const active = (txDateMode === 'custom' && normDate(txCustomDate) === d)
+            || (txDateMode === 'today' && d === todayKey);
+          const cls = active
+            ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-2xs transition'
+            : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition';
+          const label = d === 'unknown' ? 'Không rõ ngày' : formatDateVN(d);
+          const badge = active
+            ? `<span class="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-white text-rose-600 text-[10px] font-extrabold">${count}</span>`
+            : `<span class="${badgeCls}">${count}</span>`;
+          return `<button type="button" onclick="filterTxByDay('${esc(d)}')" class="${cls}"><span>${label}</span>${badge}</button>`;
+        }).join('');
+        return;
+      }
+
+      const custMap = new Map();
+      baseTxs.forEach(tx => {
+        const cust = resolveBankTxCustomer(tx);
+        const key = cust ? String(cust.id) : 'unassigned';
+        if (!custMap.has(key)) {
+          custMap.set(key, { key, code: cust ? cust.code : '—', name: cust ? cust.name : 'Chưa gán hụi viên', count: 0 });
+        }
+        custMap.get(key).count++;
+      });
+      const rows = Array.from(custMap.values()).sort((a, b) => {
+        if (a.key === 'unassigned') return 1;
+        if (b.key === 'unassigned') return -1;
+        return compareCode(a.code, b.code);
+      });
+      if (rows.length === 0) {
+        listEl.innerHTML = `<span class="text-xs text-slate-400">Chưa có giao dịch Bank nào để đếm.</span>`;
+        return;
+      }
+      const resetChip = txCustomerFilter !== 'all'
+        ? `<button type="button" onclick="filterTxByCustomer('all')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold transition">✕ Bỏ lọc hụi viên</button>`
+        : '';
+      listEl.innerHTML = resetChip + rows.map(row => {
+        const active = txCustomerFilter === row.key;
+        const cls = active
+          ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-2xs transition max-w-[260px]'
+          : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition max-w-[260px]';
+        const badge = active
+          ? `<span class="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-white text-rose-600 text-[10px] font-extrabold">${row.count}</span>`
+          : `<span class="${badgeCls}">${row.count}</span>`;
+        const code = row.key === 'unassigned' ? '' : `<span class="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-extrabold">${esc(row.code)}</span>`;
+        return `<button type="button" onclick="filterTxByCustomer('${esc(row.key)}')" class="${cls}" title="${esc(row.name)}"><span class="truncate">${code}${esc(row.name)}</span>${badge}</button>`;
+      }).join('');
+    }
+
     function renderBankTx() {
       const today = getTodayVN();
       const lbl = document.getElementById('txDateDropdownLabel');
@@ -3106,25 +3305,47 @@
       const q = (document.getElementById('txSearch').value || '').trim().toLowerCase();
       const statusF = document.getElementById('txStatusFilter').value;
       const bankF = bankSel.value;
+      const scopedTxs = getVisibleBankTxs();
 
-      const visibleCustIds = new Set(getVisibleCustomers().map(c => Number(c.id)));
+      const baseForCounters = scopedTxs.filter(tx => {
+        if (bankF !== 'all' && normalizeBankLabel(tx.bank_code) !== bankF) return false;
+        if (statusF !== 'all' && tx.status !== statusF) return false;
+        if (!q) return true;
+        return `${tx.bank_code || ''} ${tx.customer_code || ''} ${tx.content || ''} ${tx.raw_text || ''} ${tx.amount}`.toLowerCase().includes(q);
+      });
+      renderTxCounterPanel(baseForCounters);
 
-      const filtered = db.bank_txs.filter(tx => {
-        if (currentRole !== 'admin') {
-          const belongsMgr = String(tx.manager_id) === String(currentRole);
-          const belongsCust = tx.matched_customer_id && visibleCustIds.has(Number(tx.matched_customer_id));
-          if (!belongsMgr && !belongsCust) return false;
-        }
+      const filtered = scopedTxs.filter(tx => {
         const txDay = normDate(tx.created_at);
         if (txDateMode === 'today' && txDay !== today) return false;
         if (txDateMode === 'custom' && txDay !== txCustomDate) return false;
+        if (txCustomerFilter !== 'all') {
+          const cust = resolveBankTxCustomer(tx);
+          if (txCustomerFilter === 'unassigned') {
+            if (cust) return false;
+          } else if (!cust || String(cust.id) !== String(txCustomerFilter)) {
+            return false;
+          }
+        }
         if (bankF !== 'all' && normalizeBankLabel(tx.bank_code) !== bankF) return false;
         if (statusF !== 'all' && tx.status !== statusF) return false;
         if (!q) return true;
         return `${tx.bank_code || ''} ${tx.customer_code || ''} ${tx.content || ''} ${tx.raw_text || ''} ${tx.amount}`.toLowerCase().includes(q);
       });
 
-      document.getElementById('txCountLabel').textContent = `${filtered.length} giao dịch`;
+      const scopeTxt = txDateMode === 'today'
+        ? `Hôm nay (${formatDateVN(today)})`
+        : txDateMode === 'custom'
+          ? `Ngày ${formatDateVN(txCustomDate)}`
+          : 'Tất cả ngày';
+      let custScopeTxt = '';
+      if (txCustomerFilter === 'unassigned') {
+        custScopeTxt = ' • Chưa gán hụi viên';
+      } else if (txCustomerFilter !== 'all') {
+        const fc = db.customers.find(c => String(c.id) === String(txCustomerFilter));
+        custScopeTxt = fc ? ` • KH ${fc.code}` : '';
+      }
+      document.getElementById('txCountLabel').textContent = `${scopeTxt}${custScopeTxt}: ${filtered.length} giao dịch`;
       const tbody = document.getElementById('txTableBody');
       if (filtered.length === 0) {
         tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Không có giao dịch ngân hàng nào phù hợp.</td></tr>`;
@@ -3172,15 +3393,17 @@
         .sort((a, b) => compareCode(a.code, b.code));
 
       const box = document.getElementById('atxCustomerChecklist');
+      const txCountMap = getBankTxCountByCustomer();
       box.innerHTML = list.map(c => {
         const checked = assignTxSelectedMap[c.id] !== undefined;
         const amt = checked ? assignTxSelectedMap[c.id] : 0;
         return `
           <div class="p-2.5 flex items-center justify-between gap-2 hover:bg-slate-50">
-            <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+            <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0 flex-wrap">
               <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleAssignTxCustomer(${c.id}, this.checked)" class="w-4 h-4 accent-emerald-600 rounded" />
               <span class="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold">${esc(c.code)}</span>
               <span class="text-xs font-bold text-slate-800 truncate">${esc(c.name)}</span>
+              ${renderCustomerTxBadge(txCountMap.get(Number(c.id)) || 0)}
             </label>
             ${checked ? `<input type="number" min="0" step="1000" value="${amt}" oninput="updateAssignTxAmount(${c.id}, this.value)" class="w-28 px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-300 text-xs font-extrabold text-emerald-800 text-right" />` : ''}
           </div>`;
