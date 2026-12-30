@@ -4,7 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Hệ Thống Quản Lý Hồ Sơ Hụi Viên</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3QgeD0iMSIgeT0iMSIgd2lkdGg9IjYyIiBoZWlnaHQ9IjYyIiByeD0iMTUiIGZpbGw9IiMwRjRDODEiLz48cmVjdCB4PSI1LjYiIHk9IjUuNiIgd2lkdGg9IjUyLjgiIGhlaWdodD0iNTIuOCIgcng9IjExIiBmaWxsPSJub25lIiBzdHJva2U9IiNFN0M2NkIiIHN0cm9rZS1vcGFjaXR5PSIuOCIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48cmVjdCB4PSIzNS43IiB5PSI5LjAiIHdpZHRoPSI1LjgiIGhlaWdodD0iMjkuMCIgcng9IjIuMCIgZmlsbD0iI0U5QzQ2QSIgc3Ryb2tlPSIjMEY0QzgxIiBzdHJva2Utd2lkdGg9IjEuNSIgcGFpbnQtb3JkZXI9InN0cm9rZSIvPjxyZWN0IHg9IjExLjUiIHk9IjM4LjAiIHdpZHRoPSI0MS4wIiBoZWlnaHQ9IjUuOCIgcng9IjIuMiIgZmlsbD0iI0U5QzQ2QSIgc3Ryb2tlPSIjMEY0QzgxIiBzdHJva2Utd2lkdGg9IjEuNSIgcGFpbnQtb3JkZXI9InN0cm9rZSIvPjxyZWN0IHg9IjIyLjUiIHk9IjIwLjIiIHdpZHRoPSI1LjgiIGhlaWdodD0iMzQuOCIgcng9IjIuMCIgZmlsbD0iI0ZGRjhFOCIgc3Ryb2tlPSIjMEY0QzgxIiBzdHJva2Utd2lkdGg9IjEuNSIgcGFpbnQtb3JkZXI9InN0cm9rZSIvPjxyZWN0IHg9IjExLjUiIHk9IjIwLjIiIHdpZHRoPSI0MS4wIiBoZWlnaHQ9IjUuOCIgcng9IjIuMiIgZmlsbD0iI0ZGRjhFOCIgc3Ryb2tlPSIjMEY0QzgxIiBzdHJva2Utd2lkdGg9IjEuNSIgcGFpbnQtb3JkZXI9InN0cm9rZSIvPjwvc3ZnPg==" />
+  <meta name="theme-color" content="#0F4C81" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Hụi Thiên Thạnh" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3QgeD0iMSIgeT0iMSIgd2lkdGg9IjYyIiBoZWlnaHQ9IjYyIiByeD0iMTUiIGZpbGw9IiMwRjRDODEiLz48cmVjdCB4PSI1LjYiIHk9IjUuNiIgd2lkdGg9IjUyLjgiIGhlaWdodD0iNTIuOCIgcng9IjExIiBmaWxsPSJub25lIiBzdHJva2U9IiNFN0M2NkIiIHN0cm9rZS1vcGFjaXR5PSIuOCIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48cmVjdCB4PSIyMC43IiB5PSIxOS4xIiB3aWR0aD0iNS42IiBoZWlnaHQ9IjcuNSIgZmlsbD0iI0ZGRjhFOCIvPjxyZWN0IHg9IjIwLjciIHk9IjM1LjgiIHdpZHRoPSI1LjYiIGhlaWdodD0iMTQuNyIgcng9IjEuOCIgZmlsbD0iI0ZGRjhFOCIvPjxyZWN0IHg9IjguNSIgeT0iMTMuNSIgd2lkdGg9IjMwLjAiIGhlaWdodD0iNS42IiByeD0iMi4wIiBmaWxsPSIjRkZGOEU4Ii8+PHJlY3QgeD0iMzQuMiIgeT0iMzQuMCIgd2lkdGg9IjUuNiIgaGVpZ2h0PSIxOC44IiByeD0iMS44IiBmaWxsPSIjRTlDNDZBIi8+PHJlY3QgeD0iMTcuNSIgeT0iMjguNCIgd2lkdGg9IjM5LjAiIGhlaWdodD0iNS42IiByeD0iMi4wIiBmaWxsPSIjRTlDNDZBIiBzdHJva2U9IiMwRjRDODEiIHN0cm9rZS13aWR0aD0iMS41IiBwYWludC1vcmRlcj0ic3Ryb2tlIi8+PC9zdmc+" />
   <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -850,10 +857,11 @@
           <svg viewBox="0 0 64 64" role="img" aria-label="Logo Hụi Thiên Thạnh – TT">
             <rect x="1" y="1" width="62" height="62" rx="15" fill="#0F4C81"/>
             <rect x="5.6" y="5.6" width="52.8" height="52.8" rx="11" fill="none" stroke="#E7C66B" stroke-opacity=".8" stroke-width="1.2"/>
-            <rect x="35.7" y="9.0" width="5.8" height="29.0" rx="2.0" fill="#E9C46A" stroke="#0F4C81" stroke-width="1.5" paint-order="stroke"/>
-            <rect x="11.5" y="38.0" width="41.0" height="5.8" rx="2.2" fill="#E9C46A" stroke="#0F4C81" stroke-width="1.5" paint-order="stroke"/>
-            <rect x="22.5" y="20.2" width="5.8" height="34.8" rx="2.0" fill="#FFF8E8" stroke="#0F4C81" stroke-width="1.5" paint-order="stroke"/>
-            <rect x="11.5" y="20.2" width="41.0" height="5.8" rx="2.2" fill="#FFF8E8" stroke="#0F4C81" stroke-width="1.5" paint-order="stroke"/>
+            <rect x="20.7" y="19.1" width="5.6" height="7.5" fill="#FFF8E8"/>
+            <rect x="20.7" y="35.8" width="5.6" height="14.7" rx="1.8" fill="#FFF8E8"/>
+            <rect x="8.5" y="13.5" width="30.0" height="5.6" rx="2.0" fill="#FFF8E8"/>
+            <rect x="34.2" y="34.0" width="5.6" height="18.8" rx="1.8" fill="#E9C46A"/>
+            <rect x="17.5" y="28.4" width="39.0" height="5.6" rx="2.0" fill="#E9C46A" stroke="#0F4C81" stroke-width="1.5" paint-order="stroke"/>
           </svg>
         </div>
         <h2 id="authTitle">Đăng nhập hệ thống</h2>
@@ -918,10 +926,11 @@
         <svg viewBox="0 0 64 64" role="img" aria-label="Logo Hụi Thiên Thạnh – TT">
             <rect x="1" y="1" width="62" height="62" rx="15" fill="#0F4C81"/>
             <rect x="5.6" y="5.6" width="52.8" height="52.8" rx="11" fill="none" stroke="#E7C66B" stroke-opacity=".8" stroke-width="1.2"/>
-            <rect x="35.7" y="9.0" width="5.8" height="29.0" rx="2.0" fill="#E9C46A" stroke="#0F4C81" stroke-width="1.5" paint-order="stroke"/>
-            <rect x="11.5" y="38.0" width="41.0" height="5.8" rx="2.2" fill="#E9C46A" stroke="#0F4C81" stroke-width="1.5" paint-order="stroke"/>
-            <rect x="22.5" y="20.2" width="5.8" height="34.8" rx="2.0" fill="#FFF8E8" stroke="#0F4C81" stroke-width="1.5" paint-order="stroke"/>
-            <rect x="11.5" y="20.2" width="41.0" height="5.8" rx="2.2" fill="#FFF8E8" stroke="#0F4C81" stroke-width="1.5" paint-order="stroke"/>
+            <rect x="20.7" y="19.1" width="5.6" height="7.5" fill="#FFF8E8"/>
+            <rect x="20.7" y="35.8" width="5.6" height="14.7" rx="1.8" fill="#FFF8E8"/>
+            <rect x="8.5" y="13.5" width="30.0" height="5.6" rx="2.0" fill="#FFF8E8"/>
+            <rect x="34.2" y="34.0" width="5.6" height="18.8" rx="1.8" fill="#E9C46A"/>
+            <rect x="17.5" y="28.4" width="39.0" height="5.6" rx="2.0" fill="#E9C46A" stroke="#0F4C81" stroke-width="1.5" paint-order="stroke"/>
           </svg>
       </div>
       <div>

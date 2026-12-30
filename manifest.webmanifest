@@ -1,0 +1,33 @@
+{
+  "name": "Hồ Sơ Quản Lý Hụi Viên – Hụi Thiên Thạnh",
+  "short_name": "Hụi Thiên Thạnh",
+  "description": "Hệ thống quản lý hồ sơ hụi viên theo đầu dây – Hụi Thiên Thạnh",
+  "lang": "vi",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0F4C81",
+  "theme_color": "#0F4C81",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
