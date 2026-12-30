@@ -3169,20 +3169,10 @@
     }
 
     function filterTxByCustomer(key) {
+      // Chỉ lọc bảng theo hụi viên, giữ nguyên bộ lọc ngày / ngân hàng / trạng thái / tìm kiếm đang chọn
       const k = String(key ?? 'all');
       txCounterMode = 'customer';
-      if (k === 'all' || txCustomerFilter === k) {
-        txCustomerFilter = 'all';
-      } else {
-        txCustomerFilter = k;
-        txDateMode = 'all';
-        const st = document.getElementById('txStatusFilter');
-        if (st) st.value = 'all';
-        const bk = document.getElementById('txBankFilter');
-        if (bk) bk.value = 'all';
-        const sr = document.getElementById('txSearch');
-        if (sr) sr.value = '';
-      }
+      txCustomerFilter = (k === 'all' || txCustomerFilter === k) ? 'all' : k;
       const menu = document.getElementById('txDateDropdownMenu');
       if (menu) menu.classList.add('hidden');
       renderBankTx();
@@ -3209,8 +3199,8 @@
 
       if (subEl) {
         subEl.textContent = txCounterMode === 'day'
-          ? 'Đếm giao dịch theo từng ngày — bấm vào một ngày để lọc bảng bên dưới.'
-          : 'Đếm giao dịch theo từng hụi viên — bấm vào một hụi viên để lọc bảng bên dưới.';
+          ? 'Đếm theo bộ lọc đang chọn (ngày, ngân hàng, trạng thái) — bấm một ngày để lọc bảng.'
+          : 'Đếm theo bộ lọc đang chọn (ngày, ngân hàng, trạng thái) — bấm một hụi viên để lọc bảng.';
       }
 
       const badgeCls = 'inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold';
@@ -3307,30 +3297,34 @@
       const bankF = bankSel.value;
       const scopedTxs = getVisibleBankTxs();
 
+      // Bộ đếm đi theo đúng các bộ lọc đang chọn (ngày, ngân hàng, trạng thái, tìm kiếm)
       const baseForCounters = scopedTxs.filter(tx => {
+        const txDay = normDate(tx.created_at);
+        if (txDateMode === 'today' && txDay !== today) return false;
+        if (txDateMode === 'custom' && txDay !== txCustomDate) return false;
         if (bankF !== 'all' && normalizeBankLabel(tx.bank_code) !== bankF) return false;
         if (statusF !== 'all' && tx.status !== statusF) return false;
         if (!q) return true;
         return `${tx.bank_code || ''} ${tx.customer_code || ''} ${tx.content || ''} ${tx.raw_text || ''} ${tx.amount}`.toLowerCase().includes(q);
       });
+
+      // Nếu hụi viên đang lọc không còn giao dịch nào khớp bộ lọc mới thì tự bỏ lọc hụi viên
+      if (txCustomerFilter !== 'all') {
+        const stillHas = baseForCounters.some(tx => {
+          const cust = resolveBankTxCustomer(tx);
+          if (txCustomerFilter === 'unassigned') return !cust;
+          return Boolean(cust && String(cust.id) === String(txCustomerFilter));
+        });
+        if (!stillHas) txCustomerFilter = 'all';
+      }
+
       renderTxCounterPanel(baseForCounters);
 
-      const filtered = scopedTxs.filter(tx => {
-        const txDay = normDate(tx.created_at);
-        if (txDateMode === 'today' && txDay !== today) return false;
-        if (txDateMode === 'custom' && txDay !== txCustomDate) return false;
-        if (txCustomerFilter !== 'all') {
-          const cust = resolveBankTxCustomer(tx);
-          if (txCustomerFilter === 'unassigned') {
-            if (cust) return false;
-          } else if (!cust || String(cust.id) !== String(txCustomerFilter)) {
-            return false;
-          }
-        }
-        if (bankF !== 'all' && normalizeBankLabel(tx.bank_code) !== bankF) return false;
-        if (statusF !== 'all' && tx.status !== statusF) return false;
-        if (!q) return true;
-        return `${tx.bank_code || ''} ${tx.customer_code || ''} ${tx.content || ''} ${tx.raw_text || ''} ${tx.amount}`.toLowerCase().includes(q);
+      const filtered = baseForCounters.filter(tx => {
+        if (txCustomerFilter === 'all') return true;
+        const cust = resolveBankTxCustomer(tx);
+        if (txCustomerFilter === 'unassigned') return !cust;
+        return Boolean(cust && String(cust.id) === String(txCustomerFilter));
       });
 
       const scopeTxt = txDateMode === 'today'
