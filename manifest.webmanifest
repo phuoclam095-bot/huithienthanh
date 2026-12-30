@@ -1,7 +1,7 @@
 {
   "name": "Hồ Sơ Quản Lý Hụi Viên – Hụi Thiên Thạnh",
-  "short_name": "Hụi Thiên Thạnh",
-  "description": "Hệ thống quản lý hồ sơ hụi viên theo đầu dây – Hụi Thiên Thạnh",
+  "short_name": "CIC HỤI VIÊN",
+  "description": "Hệ thống quản lý hồ sơ hụi viên theo đầu dây – Hụi Thiên Thanh",
   "lang": "vi",
   "dir": "ltr",
   "start_url": "./index.html",
