@@ -405,7 +405,7 @@
     let selectedManagerId = 'all';
     let statusTab = 'all';
     let ownerTab = 'overview';
-    let db = { managers: [], customers: [], legs: [], payments: [], bank_txs: [] };
+    let db = { managers: [], customers: [], legs: [], payments: [], bank_txs: [], audit_logs: [] };
     let deferredInstallEvent = null;
     let autoRefreshEnabled = true;
     let autoRefreshTimer = null;
@@ -638,7 +638,8 @@
           customers: Array.isArray(data.customers) ? data.customers : [],
           legs: Array.isArray(data.legs) ? data.legs : [],
           payments: Array.isArray(data.payments) ? data.payments : [],
-          bank_txs: Array.isArray(data.bank_txs) ? data.bank_txs : []
+          bank_txs: Array.isArray(data.bank_txs) ? data.bank_txs : [],
+          audit_logs: Array.isArray(data.audit_logs) ? data.audit_logs : []
         };
         setStatusBadge(true, 'Đã đồng bộ');
         renderDashboard();
@@ -863,6 +864,29 @@
       return (mgr && mgr.name) ? mgr.name : `Quản hụi #${id}`;
     }
 
+    // Tập ID giao dịch đã được gán tay: lấy từ nhật ký "Gán tay giao dịch Bank" (dạng "GD #123 ...")
+    function getManualAssignedTxIds() {
+      const ids = new Set();
+      (db.audit_logs || []).forEach(log => {
+        if (!log) return;
+        const act = String(log.log_action || '').toLowerCase();
+        if (!act.includes('gán tay')) return;
+        const m = String(log.detail || '').match(/GD\s*#\s*(\d+)/i);
+        if (m) ids.add(String(m[1]));
+      });
+      return ids;
+    }
+
+    // Trạng thái hiển thị của giao dịch: đã gán tay luôn ưu tiên hơn tự động khớp / chưa khớp
+    function getEffectiveBankTxStatus(tx, manualIds) {
+      if (!tx) return 'unmatched';
+      const st = String(tx.status || 'unmatched');
+      if (st === 'manual_matched') return 'manual_matched';
+      const ids = manualIds || getManualAssignedTxIds();
+      if (ids.has(String(tx.id))) return 'manual_matched';
+      return st;
+    }
+
     function resetTxHistoryFilters() {
       ['txHistBank', 'txHistManager', 'txHistTime', 'txHistStatus'].forEach(id => {
         const el = document.getElementById(id);
@@ -937,10 +961,11 @@
       const searchEl = document.getElementById('txHistSearch');
       const q = (searchEl ? searchEl.value : '').trim().toLowerCase();
 
+      const manualTxIds = getManualAssignedTxIds();
       const filtered = txs.filter(tx => {
         if (bankF !== 'all' && normalizeBankLabel(tx.bank_code) !== bankF) return false;
         if (mgrF !== 'all' && resolveTxManagerId(tx) !== String(mgrF)) return false;
-        if (statusF !== 'all' && String(tx.status || 'unmatched') !== statusF) return false;
+        if (statusF !== 'all' && getEffectiveBankTxStatus(tx, manualTxIds) !== statusF) return false;
         if (timeMode !== 'all') {
           const d = normDate(tx.created_at);
           if (timeMode === 'today' && d !== today) return false;
@@ -1004,9 +1029,10 @@
         const bankLabel = normalizeBankLabel(tx.bank_code);
         const mgrId = resolveTxManagerId(tx);
         const mgrName = getTxManagerLabel(mgrId);
-        const statusHtml = tx.status === 'auto_matched'
+        const txStatus = getEffectiveBankTxStatus(tx, manualTxIds);
+        const statusHtml = txStatus === 'auto_matched'
           ? `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold whitespace-nowrap">✓ Tự động khớp</span>`
-          : tx.status === 'manual_matched'
+          : txStatus === 'manual_matched'
             ? `<span class="px-2 py-0.5 rounded-lg bg-blue-100 text-blue-800 text-[11px] font-bold whitespace-nowrap">✓ Đã gán tay</span>`
             : `<span class="px-2 py-0.5 rounded-lg bg-rose-100 text-rose-700 text-[11px] font-bold whitespace-nowrap">Chưa khớp</span>`;
         const custHtml = cust

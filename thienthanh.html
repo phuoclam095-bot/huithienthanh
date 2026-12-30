@@ -985,6 +985,12 @@
     const CFG_KEY = 'so_hui_ngay_n8n_cfg_v1';
     const AUTH_CFG_KEY = 'so_hui_ngay_auth_cfg_v1';
     const SESSION_KEY = 'so_hui_ngay_session_v1';
+    const MANUAL_TX_IDS_KEY = 'so_hui_ngay_manual_tx_ids_v1';
+    let localManualTxIds = new Set();
+    try {
+      const rawManualIds = JSON.parse(localStorage.getItem(MANUAL_TX_IDS_KEY) || '[]');
+      if (Array.isArray(rawManualIds)) localManualTxIds = new Set(rawManualIds.map(x => String(x)));
+    } catch (e) {}
     const SAVED_SESSION_KEY = 'so_hui_ngay_saved_session_v1';
     const SAVED_SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 ngày
     const SELECTED_DATE_KEY = 'so_hui_ngay_selected_date_v1';
@@ -1636,6 +1642,35 @@
       });
     }
 
+    // Ghi nhớ giao dịch vừa được gán tay trên máy này để hiển thị ngay "Đã gán tay" (kể cả khi máy chủ chưa kịp lưu nhật ký)
+    function markBankTxManualLocal(txId) {
+      localManualTxIds.add(String(txId));
+      try { localStorage.setItem(MANUAL_TX_IDS_KEY, JSON.stringify(Array.from(localManualTxIds).slice(-1000))); } catch (e) {}
+    }
+
+    // Tập ID giao dịch đã được gán tay: lấy từ nhật ký "Gán tay giao dịch Bank" (dạng "GD #123 ...") + đánh dấu cục bộ
+    function getManualAssignedTxIds() {
+      const ids = new Set(localManualTxIds);
+      (db.audit_logs || []).forEach(log => {
+        if (!log) return;
+        const act = String(log.log_action || '').toLowerCase();
+        if (!act.includes('gán tay')) return;
+        const m = String(log.detail || '').match(/GD\s*#\s*(\d+)/i);
+        if (m) ids.add(String(m[1]));
+      });
+      return ids;
+    }
+
+    // Trạng thái hiển thị của giao dịch Bank: giao dịch đã gán tay luôn là "Đã gán tay" (không để nhầm thành "Tự động khớp" / "Chưa khớp")
+    function getEffectiveBankTxStatus(tx, manualIds) {
+      if (!tx) return 'unmatched';
+      const st = String(tx.status || 'unmatched');
+      if (st === 'manual_matched') return 'manual_matched';
+      const ids = manualIds || getManualAssignedTxIds();
+      if (ids.has(String(tx.id))) return 'manual_matched';
+      return st;
+    }
+
     function resolveBankTxCustomer(tx) {
       if (!tx) return null;
       const visibleCusts = getVisibleCustomers();
@@ -1896,7 +1931,8 @@
       // Badge đỏ trên tab Giao dịch Bank: chỉ đếm giao dịch chưa khớp của ngày đang chọn
       // và chỉ trong phạm vi hụi viên mà tài khoản hiện tại được xem (không đếm toàn bộ database).
       const activeDay = normDate(selectedDate);
-      const unmatchedCount = getVisibleBankTxs().filter(t => t.status === 'unmatched' && normDate(t.created_at) === activeDay).length;
+      const manualTxIds = getManualAssignedTxIds();
+      const unmatchedCount = getVisibleBankTxs().filter(t => getEffectiveBankTxStatus(t, manualTxIds) === 'unmatched' && normDate(t.created_at) === activeDay).length;
       const dDaily = document.getElementById('dNavDaily');
       const dCust = document.getElementById('dNavCustomers');
       const dTx = document.getElementById('dNavBankTx');
@@ -3329,6 +3365,7 @@
       const statusF = document.getElementById('txStatusFilter').value;
       const bankF = bankSel.value;
       const scopedTxs = getVisibleBankTxs();
+      const manualTxIds = getManualAssignedTxIds();
 
       // Bộ đếm đi theo đúng các bộ lọc đang chọn (ngày, ngân hàng, trạng thái, tìm kiếm)
       const baseForCounters = scopedTxs.filter(tx => {
@@ -3336,7 +3373,7 @@
         if (txDateMode === 'today' && txDay !== today) return false;
         if (txDateMode === 'custom' && txDay !== txCustomDate) return false;
         if (bankF !== 'all' && normalizeBankLabel(tx.bank_code) !== bankF) return false;
-        if (statusF !== 'all' && tx.status !== statusF) return false;
+        if (statusF !== 'all' && getEffectiveBankTxStatus(tx, manualTxIds) !== statusF) return false;
         if (!q) return true;
         return `${tx.bank_code || ''} ${tx.customer_code || ''} ${tx.content || ''} ${tx.raw_text || ''} ${tx.amount}`.toLowerCase().includes(q);
       });
@@ -3370,10 +3407,12 @@
       tbody.innerHTML = filtered.map(tx => {
         const cust = db.customers.find(c => Number(c.id) === Number(tx.matched_customer_id));
         const bankLabel = normalizeBankLabel(tx.bank_code);
-        const statusHtml = tx.status === 'auto_matched'
+        const txStatus = getEffectiveBankTxStatus(tx, manualTxIds);
+        const statusHtml = txStatus === 'auto_matched'
           ? `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold">✓ Tự động khớp</span>`
-          : tx.status === 'manual_matched'
-            ? `<span class="px-2 py-0.5 rounded-lg bg-blue-100 text-blue-800 text-[11px] font-bold">✓ Đã gán tay</span>`
+          : txStatus === 'manual_matched'
+            ? `<span class="px-2 py-0.5 rounded-lg bg-blue-100 text-blue-800 text-[11px] font-bold">✓ Đã gán tay</span>
+               <button onclick="openAssignTxModal(${tx.id})" class="ml-1 px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold transition" title="Gán lại khách khác nếu cần">Gán lại</button>`
             : `<button onclick="openAssignTxModal(${tx.id})" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-2xs transition active:scale-95">Gán khách</button>`;
 
         return `
@@ -3484,6 +3523,7 @@
           customer_id: ids[0],
           customer_code: firstCust ? firstCust.code : ''
         }, false);
+        markBankTxManualLocal(txId);
 
         for (const cid of ids) {
           const c = db.customers.find(x => Number(x.id) === cid);
