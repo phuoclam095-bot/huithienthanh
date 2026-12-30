@@ -2048,7 +2048,6 @@
       }
 
       const locked = isDateLockedForCurrentUser(selectedDate);
-      const txCountMap = getBankTxCountByCustomer();
 
       listEl.innerHTML = filtered.map(({ customer, status }) => {
         const mgr = getManagerById(customer.manager_id);
@@ -2117,7 +2116,6 @@
                 <div class="flex items-center gap-1.5 flex-wrap">
                   <span class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-extrabold">${esc(customer.code)}</span>
                   <h3 class="text-sm sm:text-base font-extrabold text-slate-900 truncate">${esc(customer.name)}</h3>
-                  ${renderCustomerTxBadge(txCountMap.get(Number(customer.id)) || 0)}
                   ${overdueBadge}
                 </div>
                 <p class="text-[11px] text-slate-500 mt-0.5">${esc(customer.phone || 'Chưa có SĐT')} • QL: ${esc(mgr ? mgr.name : '-')} (${esc(mgr ? mgr.bank_code : '-')})</p>
