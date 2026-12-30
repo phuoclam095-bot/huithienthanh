@@ -67,6 +67,10 @@
           <label class="block text-xs font-semibold text-slate-700 mb-1">Mã kết nối hệ thống</label>
           <input id="inpKey" type="password" value="thienthanh@2026" class="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono" />
         </div>
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 select-none cursor-pointer">
+          <input id="rememberLogin" type="checkbox" checked class="w-4 h-4 accent-slate-900 rounded" />
+          <span>Ghi nhớ đăng nhập trên thiết bị này</span>
+        </label>
         <div id="loginErrBox" class="hidden px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"></div>
         <button id="btnLogin" type="submit" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition active:scale-95">
           Truy cập Dashboard
@@ -95,7 +99,7 @@
       </div>
 
       <div class="flex items-center gap-2 flex-wrap">
-        <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/70">
+        <div id="headerDateNav" class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/70">
           <button onclick="changeDay(-1)" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 shadow-2xs transition">Trước</button>
           <input id="datePicker" type="date" onchange="setSelectedDate(this.value)" class="px-2.5 py-1 bg-transparent text-xs font-extrabold text-slate-900 focus:outline-none" />
           <button onclick="changeDay(1)" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 shadow-2xs transition">Sau</button>
@@ -126,7 +130,21 @@
   </header>
 
   <!-- ==================== NỘI DUNG CHÍNH ==================== -->
- <main class="max-w-7xl mx-auto px-3 sm:px-6 pt-5 space-y-6">
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 pt-5 space-y-5">
+
+    <!-- TAB ĐIỀU HƯỚNG -->
+    <div class="flex items-center gap-1 bg-white p-1 rounded-2xl border border-slate-200 shadow-2xs w-full sm:w-fit">
+      <button type="button" id="tabBtnOverview" onclick="switchOwnerTab('overview')" class="flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap">
+        Tổng quan
+      </button>
+      <button type="button" id="tabBtnTx" onclick="switchOwnerTab('tx')" class="flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap inline-flex items-center justify-center gap-1.5">
+        <span>Lịch sử giao dịch</span>
+        <span id="txTabCount" class="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-extrabold tabular-nums">0</span>
+      </button>
+    </div>
+
+    <!-- ==================== TAB TỔNG QUAN ==================== -->
+    <div id="overviewPanel" class="space-y-6">
 
   <!-- KHỐI 1: 4 CHỈ SỐ TÀI CHÍNH CỐT LÕI TOÀN HỆ THỐNG -->
   <section class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
@@ -171,53 +189,33 @@
       <p id="kpiDaySub" class="text-[10px] sm:text-xs text-slate-300 mt-2 pt-1.5 border-t border-slate-800 leading-snug">Thiếu: 0đ • Ròng: 0đ</p>
     </div>
   </section>
-    <!-- KHỐI 1B: CẢNH BÁO CÔNG NỢ & BIỂU ĐỒ THU 7 NGÀY GẦN NHẤT -->
-    <section class="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
-      <!-- Cảnh báo khách trễ hạn & sắp mãn dây -->
-      <div class="lg:col-span-5 bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex flex-col justify-between gap-3">
-        <div>
-          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Cảnh báo &amp; theo dõi nhanh</p>
-          <h2 class="text-sm font-extrabold text-slate-900 mt-0.5">Nhóm khách hàng cần chú ý</h2>
-        </div>
-
-        <div class="space-y-2.5">
-          <div onclick="jumpToFilter('overdue')" class="cursor-pointer p-3 rounded-xl bg-rose-50/80 hover:bg-rose-50 border border-rose-200 transition flex items-center justify-between gap-3">
-            <div>
-              <p class="text-xs font-extrabold text-rose-900">Trễ hạn từ 2 ngày trở lên</p>
-              <p id="alertOverdueSub" class="text-[11px] text-rose-700 mt-0.5">Tổng dư nợ nhóm trễ: 0đ</p>
-            </div>
-            <div class="text-right shrink-0">
-              <span id="alertOverdueCount" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-extrabold">0 khách</span>
-            </div>
-          </div>
-
-          <div onclick="jumpToFilter('ending')" class="cursor-pointer p-3 rounded-xl bg-amber-50/80 hover:bg-amber-50 border border-amber-200 transition flex items-center justify-between gap-3">
-            <div>
-              <p class="text-xs font-extrabold text-amber-950">Sắp mãn dây (còn ≤ 3 ngày)</p>
-              <p id="alertEndingSub" class="text-[11px] text-amber-800 mt-0.5">Chuẩn bị thu hồi dứt điểm hoặc tái tục</p>
-            </div>
-            <div class="text-right shrink-0">
-              <span id="alertEndingCount" class="px-2.5 py-1 rounded-lg bg-amber-500 text-white text-xs font-extrabold">0 khách</span>
-            </div>
-          </div>
-        </div>
+    <!-- KHỐI 1B: CẢNH BÁO CÔNG NỢ -->
+    <section class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs">
+      <div>
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Cảnh báo &amp; theo dõi nhanh</p>
+        <h2 class="text-sm font-extrabold text-slate-900 mt-0.5">Nhóm khách hàng cần chú ý</h2>
       </div>
 
-      <!-- Biểu đồ cột mini 7 ngày gần nhất -->
-      <div class="lg:col-span-7 bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs flex flex-col justify-between gap-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div onclick="jumpToFilter('overdue')" class="cursor-pointer p-3 rounded-xl bg-rose-50/80 hover:bg-rose-50 border border-rose-200 transition flex items-center justify-between gap-3">
           <div>
-            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Xu hướng dòng tiền</p>
-            <h2 class="text-sm font-extrabold text-slate-900 mt-0.5">Tổng tiền thu 7 ngày gần nhất</h2>
+            <p class="text-xs font-extrabold text-rose-900">Trễ hạn từ 2 ngày trở lên</p>
+            <p id="alertOverdueSub" class="text-[11px] text-rose-700 mt-0.5">Tổng dư nợ nhóm trễ: 0đ</p>
           </div>
-          <div class="text-right">
-            <span class="text-[11px] text-slate-500">Tổng 7 ngày: </span>
-            <strong id="chart7DaysTotal" class="text-xs sm:text-sm font-extrabold text-emerald-700 tabular-nums">0đ</strong>
+          <div class="text-right shrink-0">
+            <span id="alertOverdueCount" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-extrabold">0 khách</span>
           </div>
         </div>
 
-        <div id="chart7DaysBars" class="grid grid-cols-7 gap-2 items-end h-32 pt-4 px-1 border-b border-slate-100"></div>
-        <p class="text-[11px] text-slate-400">Bấm trực tiếp vào từng cột ngày để xem chi tiết sổ ngày đó</p>
+        <div onclick="jumpToFilter('ending')" class="cursor-pointer p-3 rounded-xl bg-amber-50/80 hover:bg-amber-50 border border-amber-200 transition flex items-center justify-between gap-3">
+          <div>
+            <p class="text-xs font-extrabold text-amber-950">Sắp mãn dây (còn ≤ 3 ngày)</p>
+            <p id="alertEndingSub" class="text-[11px] text-amber-800 mt-0.5">Chuẩn bị thu hồi dứt điểm hoặc tái tục</p>
+          </div>
+          <div class="text-right shrink-0">
+            <span id="alertEndingCount" class="px-2.5 py-1 rounded-lg bg-amber-500 text-white text-xs font-extrabold">0 khách</span>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -300,6 +298,70 @@
       </div>
     </section>
 
+    </div>
+    <!-- ==================== KẾT THÚC TAB TỔNG QUAN ==================== -->
+
+    <!-- ==================== TAB LỊCH SỬ GIAO DỊCH NGÂN HÀNG ==================== -->
+    <div id="txHistoryPanel" class="hidden space-y-4">
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div class="p-4 sm:p-5 border-b border-slate-100 space-y-3">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm sm:text-base font-extrabold text-slate-900">Lịch sử giao dịch ngân hàng</h2>
+              <p id="txHistSummary" class="text-xs text-slate-500 mt-0.5">Tất cả giao dịch tiền vào từ ngân hàng</p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="txHistCount" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">0 giao dịch</span>
+              <span id="txHistTotal" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-extrabold tabular-nums">+0đ</span>
+            </div>
+          </div>
+
+          <div class="flex flex-col md:flex-row md:flex-wrap gap-2">
+            <select id="txHistBank" onchange="renderTxHistory()" aria-label="Lọc theo ngân hàng" class="w-full md:w-auto md:min-w-[150px] px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10">
+              <option value="all">Tất cả ngân hàng</option>
+            </select>
+            <select id="txHistManager" onchange="renderTxHistory()" aria-label="Lọc theo quản hụi" class="w-full md:w-auto md:min-w-[170px] px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10">
+              <option value="all">Tất cả quản hụi</option>
+            </select>
+            <select id="txHistTime" onchange="renderTxHistory()" aria-label="Lọc theo thời gian" class="w-full md:w-auto px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10">
+              <option value="all">Tất cả thời gian</option>
+              <option value="today">Hôm nay</option>
+              <option value="yesterday">Hôm qua</option>
+              <option value="7d">7 ngày gần nhất</option>
+              <option value="30d">30 ngày gần nhất</option>
+              <option value="custom">Chọn ngày...</option>
+            </select>
+            <input id="txHistDate" type="date" onchange="renderTxHistory()" aria-label="Chọn ngày giao dịch" class="hidden w-full md:w-auto px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
+            <select id="txHistStatus" onchange="renderTxHistory()" aria-label="Lọc theo trạng thái" class="w-full md:w-auto px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/10">
+              <option value="all">Tất cả trạng thái</option>
+              <option value="auto_matched">✓ Tự động khớp</option>
+              <option value="manual_matched">✓ Đã gán tay</option>
+              <option value="unmatched">Chưa khớp</option>
+            </select>
+            <button type="button" id="txHistResetBtn" onclick="resetTxHistoryFilters()" class="w-full md:w-auto md:ml-auto px-3 py-2 rounded-xl bg-slate-100 text-slate-400 text-xs font-bold transition cursor-not-allowed">Xóa bộ lọc</button>
+          </div>
+          <input id="txHistSearch" type="text" oninput="renderTxHistory()" placeholder="Tìm theo mã KH, tên khách, quản hụi, nội dung, số tiền..." class="w-full px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/15" />
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-50/80 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 font-bold whitespace-nowrap">
+                <th class="py-3 px-4">Thời gian</th>
+                <th class="py-3 px-4">Ngân hàng</th>
+                <th class="py-3 px-4">Quản hụi</th>
+                <th class="py-3 px-4">Khách hàng</th>
+                <th class="py-3 px-4 min-w-[200px]">Nội dung</th>
+                <th class="py-3 px-4 text-right">Số tiền</th>
+                <th class="py-3 px-4 text-center">Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody id="txHistBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
   </main>
 
   <!-- ==================== MODAL CHI TIẾT KHÁCH HÀNG ==================== -->
@@ -334,12 +396,15 @@
     const API_URL = 'https://wsm.congtubaclieu.com.vn/webhook/hui-ngay-api';
     const DEFAULT_KEY = 'thienthanh@2026';
     const SESSION_STORAGE_KEY = 'owner_dashboard_session_v1';
+    const SAVED_SESSION_KEY = 'owner_dashboard_saved_session_v1';
+    const SAVED_SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 ngày
 
     let apiKey = DEFAULT_KEY;
     let isAuthenticated = false;
     let selectedDate = getTodayVN();
     let selectedManagerId = 'all';
     let statusTab = 'all';
+    let ownerTab = 'overview';
     let db = { managers: [], customers: [], legs: [], payments: [], bank_txs: [] };
     let deferredInstallEvent = null;
     let autoRefreshEnabled = true;
@@ -387,6 +452,21 @@
       if (!iso) return '-';
       const [y, m, day] = iso.split('-');
       return `${day}/${m}/${y}`;
+    }
+
+    function formatTimeVN(d) {
+      if (!d) return '--:--';
+      try {
+        return new Date(d).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
+      } catch (e) {
+        return '--:--';
+      }
+    }
+
+    function normalizeBankLabel(code) {
+      const up = String(code || '').trim().toUpperCase();
+      if (up === 'ICB' || up === 'VIETINBANK') return 'VietinBank';
+      return up || 'BANK';
     }
 
     function formatVND(n) {
@@ -445,6 +525,8 @@
       const p = (document.getElementById('inpPass').value || '').trim();
       const k = (document.getElementById('inpKey').value || '').trim();
       if (k) apiKey = k;
+      const rememberEl = document.getElementById('rememberLogin');
+      const remember = rememberEl ? !!rememberEl.checked : true;
 
       const errBox = document.getElementById('loginErrBox');
       const btn = document.getElementById('btnLogin');
@@ -461,7 +543,7 @@
             errBox.classList.remove('hidden');
             return;
           }
-          completeLogin();
+          completeLogin(remember);
           return;
         }
         if (result.error) {
@@ -476,7 +558,7 @@
       }
 
       if (u.toLowerCase() === 'admin' && p === '123456') {
-        completeLogin();
+        completeLogin(remember);
         return;
       }
 
@@ -484,9 +566,17 @@
       errBox.classList.remove('hidden');
     }
 
-    function completeLogin() {
+    function completeLogin(remember) {
       isAuthenticated = true;
       sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ apiKey }));
+      // remember === true: lưu để tự đăng nhập lần sau; false: chỉ lưu tạm trong phiên; undefined: giữ nguyên trạng thái đã lưu
+      try {
+        if (remember === true) {
+          localStorage.setItem(SAVED_SESSION_KEY, JSON.stringify({ apiKey, savedAt: Date.now() }));
+        } else if (remember === false) {
+          localStorage.removeItem(SAVED_SESSION_KEY);
+        }
+      } catch (e) {}
       document.getElementById('loginGate').classList.add('hidden');
       fetchDashboardData(true);
       startAutoRefreshLoop();
@@ -494,11 +584,16 @@
 
     function handleOwnerLogout() {
       sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      try { localStorage.removeItem(SAVED_SESSION_KEY); } catch (e) {}
       isAuthenticated = false;
       if (autoRefreshTimer) {
         clearInterval(autoRefreshTimer);
         autoRefreshTimer = null;
       }
+      // Đưa giao diện về mặc định để phiên đăng nhập sau không kế thừa tab / bộ lọc cũ
+      ownerTab = 'overview';
+      renderOwnerTabs();
+      resetTxHistoryFilters();
       document.getElementById('loginGate').classList.remove('hidden');
     }
 
@@ -709,52 +804,233 @@
       if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
-    function formatShortMoney(n) {
-      const v = Number(n) || 0;
-      if (v >= 1000000) return (v / 1000000).toFixed(v % 1000000 === 0 ? 0 : 1) + 'tr';
-      if (v >= 1000) return Math.round(v / 1000) + 'k';
-      return v > 0 ? String(v) : '0';
+    // ==================== TAB TỔNG QUAN / LỊCH SỬ GIAO DỊCH ====================
+    function switchOwnerTab(tab) {
+      ownerTab = tab === 'tx' ? 'tx' : 'overview';
+      renderOwnerTabs();
+      if (ownerTab === 'tx') renderTxHistory();
     }
 
-    function render7DaysChart() {
-      const container = document.getElementById('chart7DaysBars');
-      const totalEl = document.getElementById('chart7DaysTotal');
-      if (!container) return;
+    function renderOwnerTabs() {
+      const ovBtn = document.getElementById('tabBtnOverview');
+      const txBtn = document.getElementById('tabBtnTx');
+      if (!ovBtn || !txBtn) return;
+      const activeCls = 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap bg-slate-900 text-white shadow-2xs';
+      const idleCls = 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition whitespace-nowrap text-slate-600 hover:bg-slate-100';
+      ovBtn.className = ownerTab === 'overview' ? activeCls : idleCls;
+      txBtn.className = (ownerTab === 'tx' ? activeCls : idleCls) + ' inline-flex items-center justify-center gap-1.5';
+      const ov = document.getElementById('overviewPanel');
+      const tx = document.getElementById('txHistoryPanel');
+      if (ov) ov.classList.toggle('hidden', ownerTab !== 'overview');
+      if (tx) tx.classList.toggle('hidden', ownerTab !== 'tx');
+      // Bộ chọn ngày ở header chỉ dùng cho tab Tổng quan; tab Lịch sử giao dịch có bộ lọc thời gian riêng
+      const dateNav = document.getElementById('headerDateNav');
+      if (dateNav) dateNav.classList.toggle('hidden', ownerTab === 'tx');
+      const badge = document.getElementById('txTabCount');
+      if (badge) badge.className = ownerTab === 'tx'
+        ? 'px-1.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-extrabold tabular-nums'
+        : 'px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-extrabold tabular-nums';
+    }
 
-      const days = [];
-      for (let i = 6; i >= 0; i--) {
-        const dIso = addDaysISO(selectedDate, -i);
-        const daySum = db.payments
-          .filter(p => normDate(p.pay_date) === dIso)
-          .filter(p => {
-            if (selectedManagerId === 'all') return true;
-            const c = db.customers.find(x => Number(x.id) === Number(p.customer_id));
-            return c && String(c.manager_id) === String(selectedManagerId);
-          })
-          .reduce((s, p) => s + (Number(p.amount) || 0), 0);
-        days.push({ iso: dIso, amount: daySum });
+    // Xác định khách hàng của giao dịch ngân hàng (ưu tiên khách đã khớp, sau đó theo mã KH)
+    function resolveTxCustomer(tx) {
+      if (!tx) return null;
+      if (tx.matched_customer_id !== null && tx.matched_customer_id !== undefined && String(tx.matched_customer_id).trim() !== '') {
+        const matched = db.customers.find(c => Number(c.id) === Number(tx.matched_customer_id));
+        if (matched) return matched;
+      }
+      const code = String(tx.customer_code || '').trim().toUpperCase();
+      if (!code) return null;
+      return db.customers.find(c => String(c.code || '').trim().toUpperCase() === code) || null;
+    }
+
+    // Xác định "quản hụi" của giao dịch: ưu tiên manager_id của giao dịch, sau đó tới quản lý của khách đã khớp
+    function resolveTxManagerId(tx) {
+      if (!tx) return 'unknown';
+      if (tx.manager_id !== null && tx.manager_id !== undefined && String(tx.manager_id).trim() !== '') {
+        return String(tx.manager_id);
+      }
+      const cust = resolveTxCustomer(tx);
+      if (cust && cust.manager_id !== null && cust.manager_id !== undefined && String(cust.manager_id).trim() !== '') {
+        return String(cust.manager_id);
+      }
+      return 'unknown';
+    }
+
+    function getTxManagerLabel(id) {
+      if (String(id) === 'unknown') return 'Chưa rõ quản hụi';
+      const mgr = db.managers.find(m => String(m.id) === String(id));
+      return (mgr && mgr.name) ? mgr.name : `Quản hụi #${id}`;
+    }
+
+    function resetTxHistoryFilters() {
+      ['txHistBank', 'txHistManager', 'txHistTime', 'txHistStatus'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = 'all';
+      });
+      const searchEl = document.getElementById('txHistSearch');
+      if (searchEl) searchEl.value = '';
+      const dateEl = document.getElementById('txHistDate');
+      if (dateEl) { dateEl.value = ''; dateEl.classList.add('hidden'); }
+      renderTxHistory();
+    }
+
+    function renderTxHistory() {
+      const tbody = document.getElementById('txHistBody');
+      if (!tbody) return;
+      const txs = Array.isArray(db.bank_txs) ? db.bank_txs : [];
+      const today = getTodayVN();
+      const yday = addDaysISO(today, -1);
+      const d7 = addDaysISO(today, -6);
+      const d30 = addDaysISO(today, -29);
+
+      const tabCount = document.getElementById('txTabCount');
+      if (tabCount) tabCount.textContent = String(txs.length);
+
+      // Đổ danh sách ngân hàng vào bộ lọc sổ xuống (giữ lựa chọn hiện tại nếu còn hợp lệ)
+      const bankSel = document.getElementById('txHistBank');
+      const prevBank = bankSel ? bankSel.value : 'all';
+      const banks = Array.from(new Set(txs.map(t => normalizeBankLabel(t.bank_code)))).sort((a, b) => compareCode(a, b));
+      if (bankSel) {
+        bankSel.innerHTML = `<option value="all">Tất cả ngân hàng</option>` +
+          banks.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+        bankSel.value = (prevBank === 'all' || banks.includes(prevBank)) ? prevBank : 'all';
       }
 
-      const sum7 = days.reduce((s, d) => s + d.amount, 0);
-      if (totalEl) totalEl.textContent = formatVND(sum7);
+      // Đổ danh sách quản hụi vào bộ lọc sổ xuống
+      const mgrSel = document.getElementById('txHistManager');
+      const prevMgr = mgrSel ? mgrSel.value : 'all';
+      const mgrMap = new Map();
+      db.managers.forEach(m => mgrMap.set(String(m.id), m.name || `Quản hụi #${m.id}`));
+      let hasUnknownMgr = false;
+      txs.forEach(tx => {
+        const id = resolveTxManagerId(tx);
+        if (id === 'unknown') hasUnknownMgr = true;
+        else if (!mgrMap.has(id)) mgrMap.set(id, `Quản hụi #${id}`);
+      });
+      if (mgrSel) {
+        const opts = Array.from(mgrMap.entries()).sort((a, b) => compareCode(a[1], b[1]));
+        mgrSel.innerHTML = `<option value="all">Tất cả quản hụi</option>` +
+          opts.map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join('') +
+          (hasUnknownMgr ? `<option value="unknown">Chưa rõ quản hụi</option>` : '');
+        const validVals = ['all', ...opts.map(o => o[0]), ...(hasUnknownMgr ? ['unknown'] : [])];
+        mgrSel.value = validVals.includes(prevMgr) ? prevMgr : 'all';
+      }
 
-      const maxAmt = Math.max(1, ...days.map(d => d.amount));
-      container.innerHTML = days.map(d => {
-        const pct = d.amount > 0 ? Math.max(10, Math.round((d.amount / maxAmt) * 100)) : 4;
-        const isCurrent = d.iso === selectedDate;
-        const [, m, day] = d.iso.split('-');
+      const timeSel = document.getElementById('txHistTime');
+      const dateInp = document.getElementById('txHistDate');
+      const timeMode = timeSel ? timeSel.value : 'all';
+      if (dateInp) {
+        if (timeMode === 'custom') {
+          if (!dateInp.value) dateInp.value = today;
+          dateInp.classList.remove('hidden');
+        } else {
+          dateInp.classList.add('hidden');
+        }
+      }
+      const customDate = dateInp ? normDate(dateInp.value) : '';
+
+      const bankF = bankSel ? bankSel.value : 'all';
+      const mgrF = mgrSel ? mgrSel.value : 'all';
+      const statusEl = document.getElementById('txHistStatus');
+      const statusF = statusEl ? statusEl.value : 'all';
+      const searchEl = document.getElementById('txHistSearch');
+      const q = (searchEl ? searchEl.value : '').trim().toLowerCase();
+
+      const filtered = txs.filter(tx => {
+        if (bankF !== 'all' && normalizeBankLabel(tx.bank_code) !== bankF) return false;
+        if (mgrF !== 'all' && resolveTxManagerId(tx) !== String(mgrF)) return false;
+        if (statusF !== 'all' && String(tx.status || 'unmatched') !== statusF) return false;
+        if (timeMode !== 'all') {
+          const d = normDate(tx.created_at);
+          if (timeMode === 'today' && d !== today) return false;
+          if (timeMode === 'yesterday' && d !== yday) return false;
+          if (timeMode === '7d' && (!d || d < d7 || d > today)) return false;
+          if (timeMode === '30d' && (!d || d < d30 || d > today)) return false;
+          if (timeMode === 'custom' && (!customDate || d !== customDate)) return false;
+        }
+        if (q) {
+          const cust = resolveTxCustomer(tx);
+          const hay = `${tx.bank_code || ''} ${normalizeBankLabel(tx.bank_code)} ${tx.customer_code || ''} ${cust ? cust.code + ' ' + cust.name : ''} ${tx.content || ''} ${tx.raw_text || ''} ${tx.amount || ''} ${getTxManagerLabel(resolveTxManagerId(tx))}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      }).sort((a, b) => {
+        const ta = new Date(a.created_at || 0).getTime() || 0;
+        const tb = new Date(b.created_at || 0).getTime() || 0;
+        if (tb !== ta) return tb - ta;
+        return Number(b.id || 0) - Number(a.id || 0);
+      });
+
+      const totalAmt = filtered.reduce((s, tx) => s + (Number(tx.amount) || 0), 0);
+      const countEl = document.getElementById('txHistCount');
+      if (countEl) countEl.textContent = `${filtered.length} giao dịch`;
+      const totalEl = document.getElementById('txHistTotal');
+      if (totalEl) totalEl.textContent = `+${formatVND(totalAmt)}`;
+      const summaryEl = document.getElementById('txHistSummary');
+      if (summaryEl) {
+        const parts = [];
+        parts.push(bankF === 'all' ? 'Tất cả ngân hàng' : `Ngân hàng ${bankF}`);
+        parts.push(mgrF === 'all' ? 'Tất cả quản hụi' : getTxManagerLabel(mgrF));
+        parts.push(timeMode === 'all' ? 'Tất cả thời gian'
+          : timeMode === 'today' ? `Hôm nay (${formatDateVN(today)})`
+          : timeMode === 'yesterday' ? `Hôm qua (${formatDateVN(yday)})`
+          : timeMode === '7d' ? '7 ngày gần nhất'
+          : timeMode === '30d' ? '30 ngày gần nhất'
+          : (customDate ? `Ngày ${formatDateVN(customDate)}` : 'Chọn ngày'));
+        if (statusF !== 'all') parts.push(statusF === 'auto_matched' ? 'Tự động khớp' : statusF === 'manual_matched' ? 'Đã gán tay' : 'Chưa khớp');
+        if (q) parts.push(`Tìm: "${q}"`);
+        summaryEl.textContent = parts.join(' • ');
+      }
+
+      const resetBtn = document.getElementById('txHistResetBtn');
+      const isDefault = bankF === 'all' && mgrF === 'all' && timeMode === 'all' && statusF === 'all' && !q;
+      if (resetBtn) {
+        resetBtn.disabled = isDefault;
+        resetBtn.className = isDefault
+          ? 'w-full md:w-auto md:ml-auto px-3 py-2 rounded-xl bg-slate-100 text-slate-400 text-xs font-bold transition cursor-not-allowed'
+          : 'w-full md:w-auto md:ml-auto px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition active:scale-95';
+      }
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = txs.length === 0
+          ? `<tr><td colspan="7" class="py-8 text-center text-slate-400">Chưa có giao dịch ngân hàng nào.</td></tr>`
+          : `<tr><td colspan="7" class="py-8 text-center text-slate-400">Không có giao dịch nào phù hợp bộ lọc.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(tx => {
+        const cust = resolveTxCustomer(tx);
+        const bankLabel = normalizeBankLabel(tx.bank_code);
+        const mgrId = resolveTxManagerId(tx);
+        const mgrName = getTxManagerLabel(mgrId);
+        const statusHtml = tx.status === 'auto_matched'
+          ? `<span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold whitespace-nowrap">✓ Tự động khớp</span>`
+          : tx.status === 'manual_matched'
+            ? `<span class="px-2 py-0.5 rounded-lg bg-blue-100 text-blue-800 text-[11px] font-bold whitespace-nowrap">✓ Đã gán tay</span>`
+            : `<span class="px-2 py-0.5 rounded-lg bg-rose-100 text-rose-700 text-[11px] font-bold whitespace-nowrap">Chưa khớp</span>`;
+        const custHtml = cust
+          ? `<span class="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[11px] font-bold">${esc(cust.code)}</span> <strong class="text-slate-900">${esc(cust.name)}</strong>`
+          : (tx.customer_code
+            ? `<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[11px] font-bold">${esc(tx.customer_code)}</span>`
+            : `<span class="text-slate-400">Chưa gán</span>`);
         return `
-          <button type="button" onclick="setSelectedDate('${d.iso}')" class="group flex flex-col items-center justify-end h-full gap-1 focus:outline-none">
-            <span class="text-[10px] font-bold tabular-nums ${isCurrent ? 'text-slate-900' : 'text-slate-500 group-hover:text-slate-900'}">${formatShortMoney(d.amount)}</span>
-            <div class="w-full max-w-[36px] rounded-t-lg transition-all ${isCurrent ? 'bg-slate-900' : d.amount > 0 ? 'bg-emerald-500 group-hover:bg-emerald-600' : 'bg-slate-100'}" style="height: ${pct}%"></div>
-            <span class="text-[10px] font-bold tabular-nums pb-1 ${isCurrent ? 'text-emerald-700 underline' : 'text-slate-500'}">${day}/${m}</span>
-          </button>`;
+          <tr class="hover:bg-slate-50">
+            <td class="py-3 px-4 whitespace-nowrap text-xs font-semibold text-slate-700">${formatTimeVN(tx.created_at)}<br/><span class="text-[10px] text-slate-400">${formatDateVN(tx.created_at)}</span></td>
+            <td class="py-3 px-4 whitespace-nowrap"><span class="px-2 py-0.5 rounded bg-slate-900 text-white text-[11px] font-bold">${esc(bankLabel)}</span></td>
+            <td class="py-3 px-4 whitespace-nowrap text-xs font-semibold ${mgrId === 'unknown' ? 'text-slate-400' : 'text-slate-700'}">${esc(mgrName)}</td>
+            <td class="py-3 px-4 whitespace-nowrap text-xs">${custHtml}</td>
+            <td class="py-3 px-4 max-w-[280px] break-words font-mono text-xs text-slate-700">${esc(tx.content || tx.raw_text || '-')}</td>
+            <td class="py-3 px-4 whitespace-nowrap text-right font-extrabold text-emerald-700">+${formatVND(tx.amount)}</td>
+            <td class="py-3 px-4 whitespace-nowrap text-center">${statusHtml}</td>
+          </tr>`;
       }).join('');
     }
 
     // ==================== RENDER TOÀN BỘ DASHBOARD ====================
     function renderDashboard() {
       document.getElementById('datePicker').value = selectedDate;
+      renderTxHistory();
 
       // 1. Tính 4 KPI tổng toàn hệ thống & cảnh báo công nợ
       const totalCapital = db.legs.reduce((s, l) => s + getLegLoanTotal(l), 0);
@@ -807,8 +1083,6 @@
       if (ovCountEl) ovCountEl.textContent = `${overdueCustCount} khách`;
       if (ovSubEl) ovSubEl.textContent = `Tổng dư nợ nhóm trễ: ${formatVND(overdueDebtSum)}`;
       if (endCountEl) endCountEl.textContent = `${endingSoonCount} khách`;
-
-      render7DaysChart();
 
       // 2. Bảng Phân bổ theo Quản lý
       const clearBtn = document.getElementById('btnClearMgrFilter');
@@ -1217,13 +1491,34 @@
       initDashboardPwa();
       document.getElementById('datePicker').value = selectedDate;
       try {
+        let parsed = null;
         const saved = sessionStorage.getItem(SESSION_STORAGE_KEY);
         if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed.apiKey) apiKey = parsed.apiKey;
+          try { parsed = JSON.parse(saved); } catch (e) {}
+        }
+        // Tự đăng nhập lại nếu lần trước người dùng chọn "Ghi nhớ đăng nhập" (lưu tối đa 30 ngày)
+        if (!parsed || !parsed.apiKey) {
+          try {
+            const rawSaved = localStorage.getItem(SAVED_SESSION_KEY);
+            if (rawSaved) {
+              const savedObj = JSON.parse(rawSaved);
+              const age = Date.now() - Number(savedObj && savedObj.savedAt ? savedObj.savedAt : 0);
+              if (savedObj && savedObj.apiKey && age >= 0 && age < SAVED_SESSION_MAX_AGE_MS) {
+                parsed = { apiKey: savedObj.apiKey };
+                sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(parsed));
+              } else {
+                localStorage.removeItem(SAVED_SESSION_KEY);
+              }
+            }
+          } catch (e) {}
+        }
+        if (parsed && parsed.apiKey) {
+          apiKey = parsed.apiKey;
           completeLogin();
         }
       } catch (e) {}
+      renderOwnerTabs();
+      renderTxHistory();
     });
   </script>
 </body>
