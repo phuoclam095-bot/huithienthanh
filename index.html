@@ -1381,8 +1381,8 @@
         setupForm.hidden = true;
         retryWrap.hidden = false;
         title.textContent = "Chưa kết nối được máy chủ tài khoản";
-        subtitle.textContent = "Cần cấu hình Supabase + workflow hui-vien-auth trước khi đăng nhập";
-        note.textContent = "Chi tiết: chạy integrations/supabase-hui-vien-auth.sql trong Supabase và import integrations/n8n-hui-vien-auth-workflow.json vào n8n (Active).";
+        subtitle.textContent = "Cần cấu hình trước khi đăng nhập";
+        note.textContent = "Chi tiết: Vui lòng liên hệ admin Lâm Nam Phước or zalo 0879029170";
         if (msg) setAuthMsg("authMsg", msg, "error");
       } else {
         loginForm.hidden = false;
@@ -1390,7 +1390,7 @@
         retryWrap.hidden = true;
         title.textContent = "Đăng nhập hệ thống";
         subtitle.textContent = "Hồ Sơ Quản Lý Hụi Viên – vui lòng đăng nhập để tiếp tục";
-        note.textContent = "Tài khoản & mật khẩu được lưu bảo mật trong Supabase.";
+        note.textContent = "Tài khoản & mật khẩu được lưu bảo mật.";
         if (msg) setAuthMsg("authMsg", msg, "error");
         setTimeout(() => {
           const u = document.getElementById("loginUsername");
