@@ -91,6 +91,10 @@
           <input id="loginApiKey" type="password" placeholder="Nhập mã kết nối do Chủ hụi cấp..." class="w-full px-3 py-2 rounded-xl bg-white border border-amber-300 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
           <p class="text-[10px] text-amber-700">Chỉ cần nhập 1 lần duy nhất, máy sẽ tự ghi nhớ cho các lần sau.</p>
         </div>
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 select-none cursor-pointer">
+          <input id="loginRemember" type="checkbox" checked class="w-4 h-4 accent-emerald-600 rounded" />
+          <span>Ghi nhớ đăng nhập trên thiết bị này</span>
+        </label>
         <div id="loginError" class="hidden px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"></div>
         <button id="loginSubmitBtn" type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md shadow-emerald-600/20 transition active:scale-95">
           Đăng nhập
@@ -375,7 +379,7 @@
           </div>
           <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
             <button type="button" onclick="setTxCounterMode('day')" id="txCounterModeDay" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">Theo ngày</button>
-            <button type="button" onclick="setTxCounterMode('customer')" id="txCounterModeCustomer" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">Theo hụi viên</button>
+            <button type="button" onclick="setTxCounterMode('manager')" id="txCounterModeManager" class="px-3 py-1.5 rounded-lg text-xs font-bold transition">Theo quản hụi</button>
           </div>
         </div>
         <div id="txCounterList" class="flex flex-wrap items-center gap-1.5"></div>
@@ -981,6 +985,8 @@
     const CFG_KEY = 'so_hui_ngay_n8n_cfg_v1';
     const AUTH_CFG_KEY = 'so_hui_ngay_auth_cfg_v1';
     const SESSION_KEY = 'so_hui_ngay_session_v1';
+    const SAVED_SESSION_KEY = 'so_hui_ngay_saved_session_v1';
+    const SAVED_SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 ngày
     const SELECTED_DATE_KEY = 'so_hui_ngay_selected_date_v1';
     const CHAU_AMOUNTS_KEY = 'so_hui_ngay_chau_amounts_v1';
     const AUDIT_LOG_KEY = 'so_hui_ngay_audit_logs_v1';
@@ -1016,7 +1022,7 @@
     let txDateMode = 'today';
     let txCustomDate = getTodayVN();
     let txCounterMode = 'day';
-    let txCustomerFilter = 'all';
+    let txManagerFilter = 'all';
     let syncTimer = null;
     let lastKnownTxMaxId = 0;
     let activeQrData = null;
@@ -1287,10 +1293,18 @@
       if (box) box.classList.toggle('hidden');
     }
 
-    function applyUserSession(user) {
+    function applyUserSession(user, remember) {
       currentUser = user;
       currentRole = user.role === 'admin' ? 'admin' : String(user.id ?? '');
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
+      // remember === true: lưu để tự đăng nhập lần sau; false: chỉ lưu tạm trong phiên; undefined: giữ nguyên trạng thái đã lưu
+      try {
+        if (remember === true) {
+          localStorage.setItem(SAVED_SESSION_KEY, JSON.stringify({ user, savedAt: Date.now() }));
+        } else if (remember === false) {
+          localStorage.removeItem(SAVED_SESSION_KEY);
+        }
+      } catch (e) {}
 
       document.getElementById('loginOverlay').classList.add('hidden');
       const badgeBox = document.getElementById('userBadgeBox');
@@ -1348,6 +1362,8 @@
       const u = (document.getElementById('loginUsername').value || '').trim();
       const p = (document.getElementById('loginPassword').value || '').trim();
       const keyInput = (document.getElementById('loginApiKey').value || '').trim();
+      const rememberEl = document.getElementById('loginRemember');
+      const remember = rememberEl ? !!rememberEl.checked : true;
       if (keyInput) {
         config.apiKey = keyInput;
         localStorage.setItem(CFG_KEY, JSON.stringify(config));
@@ -1367,7 +1383,7 @@
             id: result.user.id != null ? String(result.user.id) : '',
             role: result.user.role === 'admin' ? 'admin' : 'manager'
           };
-          applyUserSession(usr);
+          applyUserSession(usr, remember);
           await syncAllData(true);
           startAutoSyncLoop();
           return;
@@ -1401,7 +1417,7 @@
             role: matchedMgr.role === 'admin' ? 'admin' : 'manager',
             name: matchedMgr.name,
             username: matchedMgr.username || matchedMgr.phone
-          });
+          }, remember);
           await syncAllData(true);
           startAutoSyncLoop();
           return;
@@ -1409,7 +1425,7 @@
       } catch (err2) {}
 
       if (u.toLowerCase() === String(authConfig.adminUsername || 'admin').toLowerCase() && p === String(authConfig.adminPassword || '123456')) {
-        applyUserSession({ id: 'admin', role: 'admin', name: 'Chủ hụi', username: u });
+        applyUserSession({ id: 'admin', role: 'admin', name: 'Chủ hụi', username: u }, remember);
         await syncAllData(true);
         startAutoSyncLoop();
         return;
@@ -1421,13 +1437,14 @@
 
     function handleLogout() {
       sessionStorage.removeItem(SESSION_KEY);
+      try { localStorage.removeItem(SAVED_SESSION_KEY); } catch (e) {}
       currentUser = null;
       currentRole = 'admin';
       // Xóa bộ lọc giao dịch Bank của phiên trước để tài khoản đăng nhập sau không bị kế thừa
       txDateMode = 'today';
       txCustomDate = getTodayVN();
       txCounterMode = 'day';
-      txCustomerFilter = 'all';
+      txManagerFilter = 'all';
       if (syncTimer) {
         clearInterval(syncTimer);
         syncTimer = null;
@@ -1641,6 +1658,25 @@
         map.set(cid, (map.get(cid) || 0) + 1);
       });
       return map;
+    }
+
+    // Xác định "quản hụi" của giao dịch Bank: ưu tiên manager_id của giao dịch, sau đó tới quản lý của khách đã khớp
+    function resolveBankTxManagerId(tx) {
+      if (!tx) return 'unknown';
+      if (tx.manager_id !== null && tx.manager_id !== undefined && String(tx.manager_id).trim() !== '') {
+        return String(tx.manager_id);
+      }
+      const cust = resolveBankTxCustomer(tx);
+      if (cust && cust.manager_id !== null && cust.manager_id !== undefined && String(cust.manager_id).trim() !== '') {
+        return String(cust.manager_id);
+      }
+      return 'unknown';
+    }
+
+    function getManagerLabelById(id) {
+      if (String(id) === 'unknown') return 'Chưa rõ quản hụi';
+      const mgr = getManagerById(id);
+      return (mgr && mgr.name) ? mgr.name : `Quản hụi #${id}`;
     }
 
     function renderCustomerTxBadge(count) {
@@ -3152,7 +3188,7 @@
     }
 
     function setTxCounterMode(mode) {
-      txCounterMode = mode === 'customer' ? 'customer' : 'day';
+      txCounterMode = mode === 'manager' ? 'manager' : 'day';
       renderBankTx();
     }
 
@@ -3162,23 +3198,23 @@
       txCounterMode = 'day';
       txDateMode = 'custom';
       txCustomDate = d;
-      txCustomerFilter = 'all';
+      txManagerFilter = 'all';
       const menu = document.getElementById('txDateDropdownMenu');
       if (menu) menu.classList.add('hidden');
       renderBankTx();
     }
 
-    function filterTxByCustomer(key) {
-      // Chỉ lọc bảng theo hụi viên, giữ nguyên bộ lọc ngày / ngân hàng / trạng thái / tìm kiếm đang chọn
+    function filterTxByManager(key) {
+      // Chỉ lọc bảng theo quản hụi, giữ nguyên bộ lọc ngày / ngân hàng / trạng thái / tìm kiếm đang chọn
       const k = String(key ?? 'all');
-      txCounterMode = 'customer';
-      txCustomerFilter = (k === 'all' || txCustomerFilter === k) ? 'all' : k;
+      txCounterMode = 'manager';
+      txManagerFilter = (k === 'all' || txManagerFilter === k) ? 'all' : k;
       const menu = document.getElementById('txDateDropdownMenu');
       if (menu) menu.classList.add('hidden');
       renderBankTx();
     }
 
-    // Bộ đếm dành riêng cho Chủ hụi: theo ngày hoặc theo hụi viên (không hiển thị tổng toàn database)
+    // Bộ đếm dành riêng cho Chủ hụi: theo ngày hoặc theo quản hụi (không liệt kê từng hụi viên, không hiện tổng toàn DB)
     function renderTxCounterPanel(baseTxs) {
       const card = document.getElementById('txCounterCard');
       const listEl = document.getElementById('txCounterList');
@@ -3191,16 +3227,16 @@
       card.classList.remove('hidden');
 
       const dayBtn = document.getElementById('txCounterModeDay');
-      const custBtn = document.getElementById('txCounterModeCustomer');
+      const mgrBtn = document.getElementById('txCounterModeManager');
       const activeCls = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-2xs transition';
       const idleCls = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-white transition';
       if (dayBtn) dayBtn.className = txCounterMode === 'day' ? activeCls : idleCls;
-      if (custBtn) custBtn.className = txCounterMode === 'customer' ? activeCls : idleCls;
+      if (mgrBtn) mgrBtn.className = txCounterMode === 'manager' ? activeCls : idleCls;
 
       if (subEl) {
         subEl.textContent = txCounterMode === 'day'
           ? 'Đếm theo bộ lọc đang chọn (ngày, ngân hàng, trạng thái) — bấm một ngày để lọc bảng.'
-          : 'Đếm theo bộ lọc đang chọn (ngày, ngân hàng, trạng thái) — bấm một hụi viên để lọc bảng.';
+          : 'Đếm theo bộ lọc đang chọn (ngày, ngân hàng, trạng thái) — bấm một quản hụi để lọc bảng.';
       }
 
       const badgeCls = 'inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold';
@@ -3236,37 +3272,36 @@
         return;
       }
 
-      const custMap = new Map();
+      // Theo quản hụi: gom theo người quản lý (chỉ vài dòng, không liệt kê từng hụi viên)
+      const mgrMap = new Map();
       baseTxs.forEach(tx => {
-        const cust = resolveBankTxCustomer(tx);
-        const key = cust ? String(cust.id) : 'unassigned';
-        if (!custMap.has(key)) {
-          custMap.set(key, { key, code: cust ? cust.code : '—', name: cust ? cust.name : 'Chưa gán hụi viên', count: 0 });
-        }
-        custMap.get(key).count++;
+        const key = resolveBankTxManagerId(tx) || 'unknown';
+        if (!mgrMap.has(key)) mgrMap.set(key, 0);
+        mgrMap.set(key, mgrMap.get(key) + 1);
       });
-      const rows = Array.from(custMap.values()).sort((a, b) => {
-        if (a.key === 'unassigned') return 1;
-        if (b.key === 'unassigned') return -1;
-        return compareCode(a.code, b.code);
-      });
+      const rows = Array.from(mgrMap.entries())
+        .map(([key, count]) => ({ key, name: getManagerLabelById(key), count }))
+        .sort((a, b) => {
+          if (a.key === 'unknown') return 1;
+          if (b.key === 'unknown') return -1;
+          return compareCode(a.name, b.name);
+        });
       if (rows.length === 0) {
         listEl.innerHTML = `<span class="text-xs text-slate-400">Chưa có giao dịch Bank nào để đếm.</span>`;
         return;
       }
-      const resetChip = txCustomerFilter !== 'all'
-        ? `<button type="button" onclick="filterTxByCustomer('all')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold transition">✕ Bỏ lọc hụi viên</button>`
+      const resetChip = txManagerFilter !== 'all'
+        ? `<button type="button" onclick="filterTxByManager('all')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold transition">✕ Bỏ lọc quản hụi</button>`
         : '';
       listEl.innerHTML = resetChip + rows.map(row => {
-        const active = txCustomerFilter === row.key;
+        const active = txManagerFilter === row.key;
         const cls = active
           ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold shadow-2xs transition max-w-[260px]'
           : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition max-w-[260px]';
         const badge = active
           ? `<span class="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-white text-rose-600 text-[10px] font-extrabold">${row.count}</span>`
           : `<span class="${badgeCls}">${row.count}</span>`;
-        const code = row.key === 'unassigned' ? '' : `<span class="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-extrabold">${esc(row.code)}</span>`;
-        return `<button type="button" onclick="filterTxByCustomer('${esc(row.key)}')" class="${cls}" title="${esc(row.name)}"><span class="truncate">${code}${esc(row.name)}</span>${badge}</button>`;
+        return `<button type="button" onclick="filterTxByManager('${esc(row.key)}')" class="${cls}" title="${esc(row.name)}"><span class="truncate">${esc(row.name)}</span>${badge}</button>`;
       }).join('');
     }
 
@@ -3308,23 +3343,17 @@
         return `${tx.bank_code || ''} ${tx.customer_code || ''} ${tx.content || ''} ${tx.raw_text || ''} ${tx.amount}`.toLowerCase().includes(q);
       });
 
-      // Nếu hụi viên đang lọc không còn giao dịch nào khớp bộ lọc mới thì tự bỏ lọc hụi viên
-      if (txCustomerFilter !== 'all') {
-        const stillHas = baseForCounters.some(tx => {
-          const cust = resolveBankTxCustomer(tx);
-          if (txCustomerFilter === 'unassigned') return !cust;
-          return Boolean(cust && String(cust.id) === String(txCustomerFilter));
-        });
-        if (!stillHas) txCustomerFilter = 'all';
+      // Nếu quản hụi đang lọc không còn giao dịch nào khớp bộ lọc mới thì tự bỏ lọc quản hụi
+      if (txManagerFilter !== 'all') {
+        const stillHas = baseForCounters.some(tx => String(resolveBankTxManagerId(tx) || 'unknown') === String(txManagerFilter));
+        if (!stillHas) txManagerFilter = 'all';
       }
 
       renderTxCounterPanel(baseForCounters);
 
       const filtered = baseForCounters.filter(tx => {
-        if (txCustomerFilter === 'all') return true;
-        const cust = resolveBankTxCustomer(tx);
-        if (txCustomerFilter === 'unassigned') return !cust;
-        return Boolean(cust && String(cust.id) === String(txCustomerFilter));
+        if (txManagerFilter === 'all') return true;
+        return String(resolveBankTxManagerId(tx) || 'unknown') === String(txManagerFilter);
       });
 
       const scopeTxt = txDateMode === 'today'
@@ -3332,14 +3361,8 @@
         : txDateMode === 'custom'
           ? `Ngày ${formatDateVN(txCustomDate)}`
           : 'Tất cả ngày';
-      let custScopeTxt = '';
-      if (txCustomerFilter === 'unassigned') {
-        custScopeTxt = ' • Chưa gán hụi viên';
-      } else if (txCustomerFilter !== 'all') {
-        const fc = db.customers.find(c => String(c.id) === String(txCustomerFilter));
-        custScopeTxt = fc ? ` • KH ${fc.code}` : '';
-      }
-      document.getElementById('txCountLabel').textContent = `${scopeTxt}${custScopeTxt}: ${filtered.length} giao dịch`;
+      const mgrScopeTxt = txManagerFilter === 'all' ? '' : ` • ${getManagerLabelById(txManagerFilter)}`;
+      document.getElementById('txCountLabel').textContent = `${scopeTxt}${mgrScopeTxt}: ${filtered.length} giao dịch`;
       const tbody = document.getElementById('txTableBody');
       if (filtered.length === 0) {
         tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Không có giao dịch ngân hàng nào phù hợp.</td></tr>`;
@@ -4392,14 +4415,31 @@
       updateDateUI();
       switchTab('daily');
       try {
-        const savedUser = sessionStorage.getItem(SESSION_KEY);
-        if (savedUser) {
-          const parsed = JSON.parse(savedUser);
-          if (parsed && parsed.role) {
-            applyUserSession(parsed);
-            syncAllData(true);
-            startAutoSyncLoop();
-          }
+        let parsed = null;
+        const sessionUser = sessionStorage.getItem(SESSION_KEY);
+        if (sessionUser) {
+          try { parsed = JSON.parse(sessionUser); } catch (e) {}
+        }
+        // Tự đăng nhập lại nếu lần trước người dùng chọn "Ghi nhớ đăng nhập" (lưu tối đa 30 ngày)
+        if (!parsed || !parsed.role) {
+          try {
+            const rawSaved = localStorage.getItem(SAVED_SESSION_KEY);
+            if (rawSaved) {
+              const saved = JSON.parse(rawSaved);
+              const age = Date.now() - Number(saved && saved.savedAt ? saved.savedAt : 0);
+              if (saved && saved.user && saved.user.role && age >= 0 && age < SAVED_SESSION_MAX_AGE_MS) {
+                parsed = saved.user;
+                sessionStorage.setItem(SESSION_KEY, JSON.stringify(parsed));
+              } else {
+                localStorage.removeItem(SAVED_SESSION_KEY);
+              }
+            }
+          } catch (e) {}
+        }
+        if (parsed && parsed.role) {
+          applyUserSession(parsed);
+          syncAllData(true);
+          startAutoSyncLoop();
         }
       } catch (e) {}
     });
