@@ -81,7 +81,9 @@ insert into public.checklive_settings (key, value) values
   ('bank_code', 'VietinBank'),
   ('bank_account_no', '100884944760'),
   ('bank_account_name', 'LAM NAM PHUOC'),
-  ('sepay_webhook_secret', '')
+  ('sepay_webhook_secret', ''),
+  -- Khoá đăng nhập quản trị web (admin bỏ qua đăng nhập Telegram, thấy toàn bộ dữ liệu)
+  ('admin_web_key', '')
 on conflict (key) do nothing;
 
 -- 4) Chuẩn hoá link Facebook người dùng dán trên web --------------------------
@@ -375,7 +377,10 @@ as $$
       live_count, die_count, check_count, created_at
     from public.checklive_targets
     where btrim(coalesce(p_uid, '')) ~ '^-?[0-9]{3,30}$'
-      and owner_uid = btrim(coalesce(p_uid, ''))
+      and (
+        owner_uid = btrim(coalesce(p_uid, ''))
+        or btrim(coalesce(p_uid, '')) = btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), ''))
+      )
     order by created_at asc, url asc
     limit 1000
   ) x;
@@ -409,6 +414,7 @@ declare
   v_nurl text;
   v_note text;
   v_platform text;
+  v_admin text := btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), ''));
 begin
   if v_owner !~ '^-?[0-9]{3,30}$' then
     return jsonb_build_object(
@@ -477,19 +483,19 @@ begin
   end if;
 
   if v_action = 'pause' then
-    update public.checklive_targets set paused = true where url = v_url and owner_uid = v_owner;
+    update public.checklive_targets set paused = true where url = v_url and (owner_uid = v_owner or (v_admin <> '' and v_owner = v_admin));
     v_ok := found;
   elsif v_action = 'resume' then
-    update public.checklive_targets set paused = false where url = v_url and owner_uid = v_owner;
+    update public.checklive_targets set paused = false where url = v_url and (owner_uid = v_owner or (v_admin <> '' and v_owner = v_admin));
     v_ok := found;
   elsif v_action = 'delete' then
-    delete from public.checklive_targets where url = v_url and owner_uid = v_owner;
+    delete from public.checklive_targets where url = v_url and (owner_uid = v_owner or (v_admin <> '' and v_owner = v_admin));
     v_ok := found;
   elsif v_action = 'edit' then
     update public.checklive_targets
        set note = nullif(btrim(coalesce(p_note, '')), ''),
            display_name = coalesce(nullif(btrim(coalesce(p_name, '')), ''), display_name)
-     where url = v_url and owner_uid = v_owner;
+     where url = v_url and (owner_uid = v_owner or (v_admin <> '' and v_owner = v_admin));
     v_ok := found;
   else
     return jsonb_build_object('ok', false, 'error', 'action');
@@ -716,6 +722,43 @@ revoke all on function public.checklive_session_uid(text) from public, anon, aut
 grant execute on function public.checklive_session_uid(text) to service_role;
 revoke all on function public.checklive_logout(text) from public, anon, authenticated;
 grant execute on function public.checklive_logout(text) to service_role;
+
+-- Đăng nhập quản trị web bằng khoá admin_web_key: bỏ qua đăng nhập Telegram,
+-- tạo phiên cho đúng UID admin trong telegram_chat_id; admin thấy toàn bộ dữ liệu.
+create or replace function public.checklive_admin_login(p_key text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_key text;
+  v_admin text;
+  v_session text;
+  v_expires timestamptz;
+begin
+  select btrim(coalesce((select value from public.checklive_settings where key = 'admin_web_key'), '')) into v_key;
+  select btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), '')) into v_admin;
+  if v_key = '' then
+    return jsonb_build_object('ok', false, 'error', 'disabled', 'message', 'Chưa bật đăng nhập quản trị web.');
+  end if;
+  if v_admin !~ '^-?[0-9]{3,30}$' then
+    return jsonb_build_object('ok', false, 'error', 'no_admin', 'message', 'Chưa cấu hình UID admin trong telegram_chat_id.');
+  end if;
+  if md5(coalesce(p_key, '')) <> md5(v_key) then
+    return jsonb_build_object('ok', false, 'error', 'key', 'message', 'Khoá quản trị không đúng.');
+  end if;
+  v_session := encode(gen_random_bytes(32), 'hex');
+  v_expires := now() + interval '30 days';
+  insert into public.checklive_web_sessions (token_hash, uid, name, expires_at, last_seen_at)
+  values (encode(digest(v_session, 'sha256'), 'hex'), v_admin, 'Admin', v_expires, now());
+  delete from public.checklive_web_sessions where expires_at < now();
+  return jsonb_build_object('ok', true, 'token', v_session, 'uid', v_admin, 'name', 'Admin',
+    'expires_at', floor(extract(epoch from v_expires)), 'admin', true);
+end;
+$$;
+revoke all on function public.checklive_admin_login(text) from public, anon, authenticated;
+grant execute on function public.checklive_admin_login(text) to service_role;
 
 -- 7b) Đăng nhập bằng link bot Telegram (không cần xác minh điện thoại trên trình duyệt) ---
 --    Web gọi checklive_login_start() → nhận mã code (hạn 10 phút) và mở

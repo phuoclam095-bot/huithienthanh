@@ -27,7 +27,7 @@
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <!-- Cấu hình + ứng dụng -->
   <script src="js/config.js?v=8" defer></script>
-  <script src="js/app.js?v=15" defer></script>
+  <script src="js/app.js?v=16" defer></script>
 </head>
 <body>
   <div class="orb orb-a" aria-hidden="true"></div>
@@ -72,6 +72,9 @@
           <button class="btn" type="button" id="tg-login-refresh" hidden>🔄 Tạo mã mới</button>
         </div>
         <p class="form-hint" id="tg-login-hint" style="white-space: pre-line;">Đang tạo mã đăng nhập…</p>
+        <div class="gate-actions" style="margin-top:12px;">
+          <button class="btn" type="button" id="admin-login-open">🔑 Quản trị viên đăng nhập</button>
+        </div>
       </div>
     </section>
 
@@ -296,6 +299,25 @@
       </div>
       <p class="form-hint" id="notify-iphone" hidden>Trên iPhone / iPad: hãy cài ứng dụng vào Màn hình chính, mở ứng dụng từ biểu tượng CheckLive rồi bật thông báo tại đây.</p>
       <p class="form-hint">Bạn có thể tắt thông báo bất cứ lúc nào tại đây. Nếu lỡ chọn “Chặn”, hãy mở phần cài đặt của trình duyệt cho trang này và cho phép Thông báo.</p>
+    </div>
+  </div>
+
+  <div id="admin-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="admin-title">
+    <div class="modal-card modal-sm">
+      <button class="modal-close" type="button" data-close aria-label="Đóng">✕</button>
+      <h3 id="admin-title">🔑 Đăng nhập quản trị</h3>
+      <p class="modal-body">Dành cho quản trị viên: nhập khoá quản trị để vào thẳng trang, xem và quản lý toàn bộ danh sách của tất cả người dùng (không cần đăng nhập Telegram).</p>
+      <form id="admin-form" class="form" novalidate>
+        <label class="field">
+          <span>Khoá quản trị</span>
+          <input id="admin-key" type="password" maxlength="200" autocomplete="off" placeholder="Nhập khoá quản trị">
+        </label>
+        <p class="form-error" id="admin-error" hidden></p>
+        <div class="form-actions">
+          <button class="btn" type="button" data-close>Hủy</button>
+          <button class="btn btn-primary" id="admin-submit" type="submit">Đăng nhập quản trị</button>
+        </div>
+      </form>
     </div>
   </div>
 

@@ -752,6 +752,55 @@
       }
     });
   }
+  function setAdminError(msg) {
+    var el = $('#admin-error');
+    if (!el) return;
+    el.hidden = !msg;
+    el.textContent = msg || '';
+  }
+  function adminLogin(e) {
+    if (e) e.preventDefault();
+    var input = $('#admin-key');
+    var key = input ? String(input.value || '').trim() : '';
+    if (!key) { setAdminError('Vui lòng nhập khoá quản trị.'); if (input) input.focus(); return; }
+    setAdminError('');
+    var btn = $('#admin-submit');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang kiểm tra…'; }
+    webCall({ op: 'admin_login', key: key, token: '' }).then(function (res) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Đăng nhập quản trị'; }
+      if (!res || res.ok !== true || !res.token || !validTelegramUid(res.uid)) {
+        var er = res && res.error;
+        var msg = er === 'disabled' ? 'Chưa bật đăng nhập quản trị web. Hãy đặt admin_web_key trong bảng cấu hình.'
+          : (er === 'no_admin' ? 'Chưa cấu hình UID admin (telegram_chat_id).'
+          : (er === 'key' ? 'Khoá quản trị không đúng.' : 'Chưa đăng nhập được. Kiểm tra kết nối mạng và thử lại.'));
+        setAdminError(msg);
+        return;
+      }
+      stopLoginPolling();
+      loginCode = '';
+      loginExpiresAt = 0;
+      var session = { token: String(res.token), uid: String(res.uid), name: String(res.name || 'Admin') };
+      saveSession(session);
+      state.token = session.token;
+      state.ownerUid = session.uid;
+      state.ownerName = session.name;
+      state.targets = [];
+      state.paywall = null;
+      state.payment = null;
+      state.access = null;
+      state.loaded = false;
+      state.lastSync = null;
+      lastListSig = '';
+      lastTabsSig = '';
+      if (input) input.value = '';
+      closeAllModals();
+      applyUidUi();
+      syncOneSignalUid();
+      setConn('connecting');
+      loadMemberAndTargets();
+      toast('live', '🔑', 'Đăng nhập quản trị thành công', 'Bạn đang xem toàn bộ danh sách của tất cả người dùng.');
+    });
+  }
   function logoutSession() {
     var token = state.token;
     if (token) webCall({ op: 'logout', token: token });
@@ -1642,6 +1691,14 @@
     if (payNew) payNew.addEventListener('click', function () { state.payment = null; startPaywall(); });
     var payLogout = $('#pay-logout');
     if (payLogout) payLogout.addEventListener('click', logoutSession);
+    var adminOpen = $('#admin-login-open');
+    if (adminOpen) adminOpen.addEventListener('click', function () {
+      setAdminError('');
+      var keyEl = $('#admin-key'); if (keyEl) keyEl.value = '';
+      openModal('#admin-modal');
+    });
+    var adminForm = $('#admin-form');
+    if (adminForm) adminForm.addEventListener('submit', adminLogin);
 
     var editForm = $('#edit-form');
     if (editForm) editForm.addEventListener('submit', submitEdit);
