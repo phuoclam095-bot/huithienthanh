@@ -1152,7 +1152,8 @@
     var bell = $('#btn-bell'); if (bell) bell.hidden = true;
     var nb = $('#btn-notify'); if (nb) nb.hidden = true;
     var statusEl = $('#notify-status'); if (statusEl) statusEl.textContent = 'Chưa bật được thông báo';
-    var hintEl = $('#notify-hint'); if (hintEl) hintEl.textContent = 'Vui lòng kiểm tra kết nối mạng, tải lại trang rồi thử lại.';
+    var hintEl = $('#notify-hint');
+    if (hintEl) hintEl.textContent = 'Không kết nối được dịch vụ thông báo hoặc tên miền này chưa được cấu hình. Vui lòng tải lại trang hoặc liên hệ quản trị viên.';
     var toggle = $('#notify-toggle'); if (toggle) { toggle.disabled = true; toggle.textContent = '🔔 Bật thông báo'; }
   }
   function syncNotifyUi() {
@@ -1243,6 +1244,13 @@
       syncNotifyUi();
       return;
     }
+    // Không để nút bị kẹt ở "Đang chuẩn bị thông báo…" nếu SDK không tải/khởi tạo được
+    var watchdog = setTimeout(function () {
+      if (!oneSignal) {
+        console.warn('push init timeout');
+        notifyInitFailed();
+      }
+    }, 12000);
     window.OneSignalDeferred = window.OneSignalDeferred || [];
     window.OneSignalDeferred.push(function (OneSignal) {
       try {
@@ -1255,6 +1263,7 @@
           welcomeNotification: { disable: true },
         });
         Promise.resolve(initPromise).then(function () {
+          clearTimeout(watchdog);
           oneSignal = OneSignal;
           syncOneSignalUid();
           try {
@@ -1263,10 +1272,12 @@
           } catch (e) { /* ignore */ }
           syncNotifyUi();
         }).catch(function (err) {
+          clearTimeout(watchdog);
           console.warn('push init error', err);
           notifyInitFailed();
         });
       } catch (err) {
+        clearTimeout(watchdog);
         console.warn('push init exception', err);
         notifyInitFailed();
       }

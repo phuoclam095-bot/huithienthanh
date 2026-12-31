@@ -127,9 +127,11 @@ Import và chọn credential theo hướng dẫn trong [`../n8n/README.md`](../n
 
 ## 4. OneSignal (thông báo đẩy trên web — tuỳ chọn)
 
-1. Tạo ứng dụng **Web Push** trên [OneSignal](https://onesignal.com) với site URL (ví dụ `https://huithienthanh.vercel.app/checklive/`).
-2. Điền **App ID** vào `ONESIGNAL_APP_ID` trong `js/config.js`.
-3. Điền `onesignal_app_id` + `onesignal_api_key` (App API Key) trong `checklive_settings` (hoặc chạy lại `supabase-public-read.sql` rồi update) + `site_url`:
+1. Tạo ứng dụng **Web Push** trên [OneSignal](https://onesignal.com) cho đúng tên miền (origin) `https://huithienthanh.vercel.app` — **không dùng lại app của tên miền cũ** (vd `chonanhnhanh.vn`): mỗi app Web Push OneSignal gắn với 1 origin, app cũ sẽ làm SDK không khởi tạo được trên Vercel (nút bị kẹt “Đang chuẩn bị thông báo…”).
+   - Site URL nhập `https://huithienthanh.vercel.app` (không kèm `/checklive/`).
+   - Chọn **Custom Code** (hoặc Typical Site → Advanced Push Settings → Customize service worker paths: path/scope `/checklive/push/onesignal/`, filename `OneSignalSDKWorker.js`) để khớp với `serviceWorkerPath` trong `js/app.js`.
+2. Điền **App ID** mới vào `ONESIGNAL_APP_ID` trong `js/config.js` (chỉ App ID công khai — **không** đặt App API Key vào web).
+3. Điền `onesignal_app_id` + `onesignal_api_key` (App API Key của app mới) trong `checklive_settings` + `site_url` (link mở khi bấm thông báo):
 
 ```sql
 insert into public.checklive_settings (key, value) values
@@ -139,12 +141,13 @@ insert into public.checklive_settings (key, value) values
 on conflict (key) do update set value = excluded.value;
 ```
 
-4. Khi nick đổi trạng thái, ngoài tin Telegram cho **chủ nick** (và admin), workflow gửi 1 push OneSignal **chỉ tới thiết bị của chủ nick** qua `include_aliases: { external_id: [owner_uid] }` (trang gọi `OneSignal.login(uid)` khi đã có UID Telegram):
+4. Workflow n8n **không cần node Set cấu hình** và **không nhúng App API Key vào JSON workflow** (repo công khai): node `Lấy cấu hình và người nhận` đọc `onesignal_app_id`, `onesignal_api_key`, `site_url` từ bảng `checklive_settings`; nếu `site_url` trống hoặc còn là `chonanhnhanh.vn` thì workflow tự dùng `https://huithienthanh.vercel.app/checklive` khi tạo link thông báo.
+5. Khi nick đổi trạng thái, ngoài tin Telegram cho **chủ nick** (và admin), workflow gửi 1 push OneSignal **chỉ tới thiết bị của chủ nick** qua `include_aliases: { external_id: [owner_uid] }` (trang gọi `OneSignal.login(uid)` khi đã có UID Telegram):
    - Tiêu đề: `🔴 CheckLive — NICK ĐÃ DIE` / `🟢 CheckLive — NICK ĐÃ LIVE TRỞ LẠI`
    - Nội dung: `Tên FB (UID …) · DIE/LIVE · giờ VN · ghi chú`
    - URL khi bấm: `<site_url>/?nick=<link Facebook>` (hoặc link Facebook nếu chưa có `site_url`).
    - Muốn nhận push, thiết bị phải **đăng nhập bằng Telegram trên trang** rồi bấm 🔔 **Bật thông báo** (OneSignal gắn `external_id` = UID của phiên đăng nhập). Không còn phát cho tất cả người đăng ký.
-5. Thử gửi tới đúng 1 UID (thay key/app id/owner uid/site):
+6. Thử gửi tới đúng 1 UID (thay key/app id/owner uid/site):
 
 ```bash
 curl -X POST https://api.onesignal.com/notifications \
@@ -162,7 +165,7 @@ curl -X POST https://api.onesignal.com/notifications \
 
 Kết quả trả về `{"id":"...","recipients":...}`; thiết bị đã đăng nhập đúng UID đó + bấm 🔔 sẽ nhận thông báo, bấm vào mở đúng link.
 
-> Lưu ý: OneSignal Web Push cần trang chạy **HTTPS** (Vercel/GitHub Pages đều có sẵn). Trên iPhone/iPad cần **cài ứng dụng vào Màn hình chính** rồi mở từ biểu tượng CheckLive; trang hiện hướng dẫn khi vào **Cài đặt thông báo trên ứng dụng** (nút 🔔) → **Bật thông báo**. Bấm lại để **Tắt thông báo**; trạng thái hiển thị rõ: `Đã bật thông báo trên ứng dụng` / `Đã tắt thông báo trên thiết bị này` / `Thông báo đang bị chặn` / `Cần cài ứng dụng vào Màn hình chính`.
+> Lưu ý: OneSignal Web Push cần trang chạy **HTTPS** (Vercel/GitHub Pages đều có sẵn). Nếu sau 12 giây SDK không khởi tạo được, trang báo **Chưa bật được thông báo** kèm hướng dẫn thay vì kẹt ở “Đang chuẩn bị thông báo…”. Trên iPhone/iPad cần **cài ứng dụng vào Màn hình chính** rồi mở từ biểu tượng CheckLive; trang hiện hướng dẫn khi vào **Cài đặt thông báo trên ứng dụng** (nút 🔔) → **Bật thông báo**. Bấm lại để **Tắt thông báo**; trạng thái hiển thị rõ: `Đã bật thông báo trên ứng dụng` / `Đã tắt thông báo trên thiết bị này` / `Thông báo đang bị chặn` / `Cần cài ứng dụng vào Màn hình chính`.
 
 Các file service worker không đụng nhau: `sw.js` (giao diện, cache) và `push/onesignal/OneSignalSDKWorker.js` (OneSignal).
 
