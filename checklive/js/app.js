@@ -772,8 +772,9 @@
   function setLoginStatus(text, showRefresh) {
     var hint = $('#tg-login-hint');
     if (hint) hint.textContent = text || '';
+    // Nút "Tạo mã mới" ngoài cổng đăng nhập đã ẩn: bấm "Mở Telegram để đăng nhập" sẽ tự tạo mã mới khi mã cũ hết hạn.
     var refresh = $('#tg-login-refresh');
-    if (refresh) refresh.hidden = !showRefresh;
+    if (refresh) refresh.hidden = true;
   }
   function updateLoginLink() {
     var link = $('#tg-login-link');
@@ -820,11 +821,11 @@
       if (res && res.error === 'expired') {
         stopLoginPolling();
         loginCode = '';
-        setLoginStatus('Mã đăng nhập đã hết hạn. Bấm “Tạo mã mới” rồi mở Telegram lại.', true);
+        setLoginStatus('Mã đăng nhập đã hết hạn. Bấm “Mở Telegram để đăng nhập” để tạo mã mới rồi bấm Start.', false);
       } else if (res && (res.error === 'used' || res.error === 'code')) {
         stopLoginPolling();
         loginCode = '';
-        setLoginStatus('Mã đăng nhập không còn hiệu lực. Bấm “Tạo mã mới” để thử lại.', true);
+        setLoginStatus('Mã đăng nhập không còn hiệu lực. Bấm “Mở Telegram để đăng nhập” để tạo mã mới.', false);
       } else if (res && res.error === 'network') {
         setLoginStatus('Mất kết nối tạm thời — đang thử lại…');
       }
@@ -838,7 +839,7 @@
       if (Date.now() > loginExpiresAt + 15000) {
         stopLoginPolling();
         loginCode = '';
-        setLoginStatus('Mã đăng nhập đã hết hạn. Bấm “Tạo mã mới” rồi mở Telegram lại.', true);
+        setLoginStatus('Mã đăng nhập đã hết hạn. Bấm “Mở Telegram để đăng nhập” để tạo mã mới rồi bấm Start.', false);
         return;
       }
       pollTelegramLogin(code);
@@ -854,7 +855,7 @@
     webCall({ op: 'login_start', token: '' }).then(function (res) {
       loginStarting = false;
       if (!res || res.ok !== true || !res.code) {
-        setLoginStatus('Chưa tạo được mã đăng nhập. Kiểm tra kết nối mạng rồi bấm “Tạo mã mới”.', true);
+        setLoginStatus('Chưa tạo được mã đăng nhập. Kiểm tra kết nối mạng rồi bấm “Mở Telegram để đăng nhập” để thử lại.', false);
         return;
       }
       loginCode = String(res.code);
