@@ -1647,6 +1647,7 @@ declare
   v_recent jsonb := '[]'::jsonb;
   v_refs jsonb := '[]'::jsonb;
   v_status jsonb := '{}'::jsonb;
+  v_users jsonb := '[]'::jsonb;
 begin
   if v_uid !~ '^-?[0-9]{3,30}$' then
     return jsonb_build_object('ok', false, 'error', 'uid');
@@ -1711,10 +1712,53 @@ begin
       ) e
     ), '[]'::jsonb)
   ) into v_status;
+  -- Danh sách từng tài khoản Telegram (tên + UID Telegram), số nick/UID đang theo dõi và chi tiết từng UID
+  select coalesce(jsonb_agg(to_jsonb(u) order by u.target_count desc, u.telegram_uid), '[]'::jsonb) into v_users
+    from (
+      with all_uids as (
+        select distinct btrim(coalesce(owner_uid, '')) as uid
+          from public.checklive_targets
+         where btrim(coalesce(owner_uid, '')) ~ '^-?[0-9]{3,30}$'
+        union
+        select uid from public.checklive_members where uid ~ '^-?[0-9]{3,30}$'
+        union
+        select uid from public.checklive_subscribers where channel = 'telegram' and uid ~ '^-?[0-9]{3,30}$'
+      )
+      select a.uid as telegram_uid,
+        coalesce(nullif(btrim(s.name), ''), nullif(btrim(m.name), ''), case when a.uid = v_admin then 'Admin' else '' end) as name,
+        (a.uid = v_admin) as is_admin,
+        case
+          when m.paid_until is not null and m.paid_until > now() then 'paid'
+          when m.trial_ends_at is not null and m.trial_ends_at > now()
+               and coalesce(m.paid_until, now() - interval '1 second') <= now() then 'trial'
+          else 'expired'
+        end as access,
+        count(t.url)::int as target_count,
+        count(distinct coalesce(nullif(btrim(t.fb_uid), ''), nullif(btrim(t.handle), '')))::int as uid_count,
+        coalesce(jsonb_agg(jsonb_build_object(
+          'uid', coalesce(nullif(btrim(t.fb_uid), ''), t.handle),
+          'handle', t.handle,
+          'name', t.display_name,
+          'platform', coalesce(nullif(t.platform, ''), 'facebook'),
+          'status', t.status,
+          'url', t.url,
+          'paused', t.paused,
+          'note', t.note
+        ) order by t.created_at nulls last, t.url) filter (where t.url is not null), '[]'::jsonb) as targets
+      from all_uids a
+      left join public.checklive_members m on m.uid = a.uid
+      left join lateral (
+        select s.name from public.checklive_subscribers s
+         where s.channel = 'telegram' and s.uid = a.uid
+         order by s.id desc nulls last limit 1
+      ) s on true
+      left join public.checklive_targets t on btrim(coalesce(t.owner_uid, '')) = a.uid
+      group by a.uid, s.name, m.name, m.paid_until, m.trial_ends_at
+    ) u;
   return jsonb_build_object('ok', true,
     'revenue', jsonb_build_object('today', v_rev_today, 'month', v_rev_month, 'total', v_rev_total,
       'orders_today', v_orders_today, 'orders_month', v_orders_month, 'orders_total', v_orders_total),
-    'daily', v_days, 'recent', v_recent, 'top_refs', v_refs, 'status', v_status);
+    'daily', v_days, 'recent', v_recent, 'top_refs', v_refs, 'status', v_status, 'users', v_users);
 end;
 $$;
 revoke all on function public.checklive_admin_stats(text) from public, anon, authenticated;

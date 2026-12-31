@@ -1352,4 +1352,10 @@ h1 {
 .admin-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .admin-table th, .admin-table td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border, rgba(148,163,184,.15)); white-space: nowrap; }
 .admin-table th { position: sticky; top: 0; background: var(--card, #0f172a); font-weight: 600; }
+.admin-user { border: 1px solid var(--border, rgba(148,163,184,.22)); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; background: rgba(148,163,184,.05); }
+.admin-user-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 6px; }
+.admin-user-head .meta-chip { margin: 0; font-size: 11.5px; }
+.admin-user-targets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.admin-user-targets li { padding: 4px 6px; border-radius: 7px; background: rgba(148,163,184,.07); overflow-wrap: anywhere; }
+.admin-uid { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 @media (max-width: 520px) { .admin-grid { grid-template-columns: 1fr 1fr; } }

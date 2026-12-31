@@ -2247,6 +2247,42 @@
       '<div class="admin-stat"><small>Thành viên</small><strong>' + esc(String(st.members_total || 0)) + '</strong><small>Gói còn hạn ' + esc(String(st.members_paid || 0)) + ' · Dùng thử ' + esc(String(st.members_trial || 0)) + '</small></div>' +
       '<div class="admin-stat"><small>Tổng số dư ví</small><strong>' + esc(fmtVnd(st.wallet_total || 0)) + '</strong></div>' +
       '</div></div>';
+    var users = Array.isArray(d && d.users) ? d.users : [];
+    html += '<div class="admin-section"><h4>👥 Người dùng Telegram — tên, số UID và danh sách UID đang theo dõi</h4>';
+    if (!users.length) {
+      html += '<p class="form-hint">Chưa có tài khoản Telegram nào.</p>';
+    } else {
+      var accessText = { paid: '✅ Gói còn hạn', trial: '🎁 Đang dùng thử', expired: '⏳ Hết hạn' };
+      html += users.map(function (u) {
+        var list = Array.isArray(u.targets) ? u.targets : [];
+        var head = '<div class="admin-user-head"><strong>' + esc(u.name || '(chưa có tên)') + '</strong>' +
+          '<span class="meta-chip">🆔 Telegram: <b>' + esc(u.telegram_uid || '') + '</b></span>' +
+          (u.is_admin ? '<span class="meta-chip">👑 Admin</span>' : '') +
+          '<span class="meta-chip">' + esc(accessText[u.access] || 'Chưa rõ') + '</span>' +
+          '<span class="meta-chip">📋 <b>' + esc(String(Number(u.target_count || 0))) + '</b> nick · <b>' + esc(String(Number(u.uid_count || 0))) + '</b> UID</span></div>';
+        var body = '';
+        if (list.length) {
+          body = '<ul class="admin-user-targets">' + list.map(function (t) {
+            var st = String(t.status || '').toLowerCase();
+            var stLabel = st === 'live' ? '🟢 LIVE' : (st === 'die' ? '🔴 DIE' : '⏳ Đang chờ');
+            if (t.paused) stLabel = '⏸ Tạm dừng';
+            var uid = String(t.uid || '').trim();
+            var handle = String(t.handle || '').trim();
+            var pf = String(t.platform || 'facebook').toLowerCase();
+            var pfLabel = pf === 'instagram' ? 'Instagram' : (pf === 'tiktok' ? 'TikTok' : 'Facebook');
+            var nm = String(t.name || '').trim() || (handle ? ('@' + handle) : ('UID ' + uid));
+            return '<li><span>' + esc(stLabel) + ' <strong>' + esc(nm) + '</strong>' +
+              (uid ? ' · <span class="admin-uid">UID: ' + esc(uid) + '</span>' : '') +
+              (handle && handle !== uid ? ' · @' + esc(handle) : '') +
+              ' · ' + esc(pfLabel) + (t.note ? ' · 📝 ' + esc(t.note) : '') + '</span></li>';
+          }).join('') + '</ul>';
+        } else {
+          body = '<p class="form-hint">Chưa theo dõi nick nào.</p>';
+        }
+        return '<div class="admin-user">' + head + body + '</div>';
+      }).join('');
+    }
+    html += '</div>';
     var daily = Array.isArray(d && d.daily) ? d.daily : [];
     if (daily.length) {
       html += '<div class="admin-section"><h4>📈 Doanh thu 14 ngày gần nhất</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Ngày</th><th>Doanh thu</th><th>Đơn</th></tr></thead><tbody>' +
