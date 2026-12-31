@@ -101,6 +101,7 @@ begin
     execute 'grant select, insert, update, delete on table public.checklive_settings to service_role';
   end if;
   if to_regclass('public.checklive_subscribers') is not null then
+    execute 'alter table public.checklive_subscribers add column if not exists notify_enabled boolean not null default true';
     execute 'alter table public.checklive_subscribers enable row level security';
     execute 'revoke all on table public.checklive_subscribers from public, anon, authenticated';
     execute 'grant select, insert, update, delete on table public.checklive_subscribers to service_role';
@@ -653,6 +654,37 @@ $$;
 
 revoke all on function public.checklive_telegram_join(text, text, boolean) from public, anon, authenticated;
 grant execute on function public.checklive_telegram_join(text, text, boolean) to service_role;
+
+-- 6b) Bật/tắt thông báo Telegram theo từng UID (mặc định bật; tắt chỉ ảnh hưởng cảnh báo Telegram,
+--     không ảnh hưởng thông báo ứng dụng, bot /list hay dữ liệu).
+create or replace function public.checklive_telegram_pref(p_uid text, p_enabled boolean default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid text := btrim(coalesce(p_uid, ''));
+  v_enabled boolean;
+begin
+  if v_uid !~ '^-?[0-9]{3,30}$' then
+    return jsonb_build_object('ok', false, 'error', 'uid');
+  end if;
+  if p_enabled is null then
+    select notify_enabled into v_enabled
+      from public.checklive_subscribers
+     where channel = 'telegram' and uid = v_uid;
+    return jsonb_build_object('ok', true, 'uid', v_uid, 'enabled', coalesce(v_enabled, true));
+  end if;
+  insert into public.checklive_subscribers (channel, uid, verified, notify_enabled)
+  values ('telegram', v_uid, true, p_enabled)
+  on conflict (channel, uid) do update
+    set notify_enabled = excluded.notify_enabled;
+  return jsonb_build_object('ok', true, 'uid', v_uid, 'enabled', p_enabled);
+end;
+$$;
+revoke all on function public.checklive_telegram_pref(text, boolean) from public, anon, authenticated;
+grant execute on function public.checklive_telegram_pref(text, boolean) to service_role;
 
 -- 7) Đăng nhập web bằng Telegram Login Widget + phiên (session token) -------
 --    Web KHÔNG tự nhập UID nữa: bấm "Đăng nhập bằng Telegram", Telegram trả về

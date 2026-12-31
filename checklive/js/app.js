@@ -72,6 +72,8 @@
     payPrice: 30000,
     payDays: 30,
     access: null,
+    telegramNotify: true,
+    tgPrefBusy: false,
     filter: 'all',
     search: '',
     setup: false,
@@ -683,6 +685,8 @@
     state.payment = null;
     state.paymentStarting = false;
     state.access = null;
+    state.telegramNotify = true;
+    state.tgPrefBusy = false;
     state.loaded = false;
     state.lastSync = null;
     state.highlightUrl = null;
@@ -737,6 +741,8 @@
     state.payment = null;
     state.paymentStarting = false;
     state.access = null;
+    state.telegramNotify = true;
+    state.tgPrefBusy = false;
     applyUidUi();
     syncOneSignalUid();
     setConn('connecting');
@@ -1319,11 +1325,63 @@
     }
     setTgError('');
   }
+  function renderTelegramPref() {
+    var enabled = state.telegramNotify !== false;
+    var busy = !!state.tgPrefBusy;
+    var dot = $('#tg-pref-dot');
+    if (dot) dot.className = 'notify-dot ' + (enabled ? 'is-on' : 'is-off');
+    var st = $('#tg-pref-status');
+    if (st) st.textContent = busy ? 'Đang kiểm tra cài đặt…' : (enabled ? 'Đang bật thông báo Telegram' : 'Đã tắt thông báo Telegram');
+    var hint = $('#tg-pref-hint');
+    if (hint) hint.textContent = enabled
+      ? 'Bạn sẽ nhận cảnh báo LIVE/DIE qua Telegram. Có thể tắt bất cứ lúc nào; thông báo trên ứng dụng không bị ảnh hưởng.'
+      : 'Bạn đang tắt cảnh báo Telegram. Thông báo trên ứng dụng (nếu đã bật) vẫn hoạt động bình thường.';
+    var btn = $('#tg-pref-toggle');
+    if (btn) {
+      btn.disabled = busy;
+      btn.textContent = busy ? '⏳ Đang lưu…' : (enabled ? '🔕 Tắt thông báo Telegram' : '🔔 Bật thông báo Telegram');
+      btn.className = 'btn' + (enabled ? '' : ' btn-primary');
+      btn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+  }
+  function loadTelegramPref() {
+    if (!isConfigured() || !isLoggedIn()) return;
+    state.tgPrefBusy = true;
+    renderTelegramPref();
+    webCall({ op: 'notify_pref' }).then(function (res) {
+      state.tgPrefBusy = false;
+      if (res && res.error === 'auth') { authExpired(); return; }
+      if (res && res.ok === true) state.telegramNotify = res.enabled !== false;
+      renderTelegramPref();
+    });
+  }
+  function toggleTelegramPref() {
+    if (!isLoggedIn() || state.tgPrefBusy) return;
+    var next = state.telegramNotify === false;
+    state.tgPrefBusy = true;
+    state.telegramNotify = next;
+    renderTelegramPref();
+    webCall({ op: 'notify_pref', enabled: next ? '1' : '0' }).then(function (res) {
+      state.tgPrefBusy = false;
+      if (res && res.error === 'auth') { authExpired(); return; }
+      if (!res || res.ok !== true) {
+        state.telegramNotify = !next;
+        renderTelegramPref();
+        toast('warn', '⚠️', 'Chưa lưu được cài đặt', 'Kiểm tra kết nối mạng và thử lại.');
+        return;
+      }
+      state.telegramNotify = res.enabled !== false;
+      renderTelegramPref();
+      if (state.telegramNotify) toast('live', '🔔', 'Đã bật thông báo Telegram', 'Bạn sẽ nhận cảnh báo LIVE/DIE qua Telegram.');
+      else toast('warn', '🔕', 'Đã tắt thông báo Telegram', 'Bạn sẽ không nhận cảnh báo qua Telegram nữa; thông báo trên ứng dụng vẫn giữ nguyên.');
+    });
+  }
   function openTelegramModal() {
     if (!isLoggedIn()) { applyUidUi(); scheduleRender(); return; }
     setTgBusy(false);
     syncTelegramModal();
     openModal('#telegram-modal');
+    loadTelegramPref();
   }
   function callTelegramJoin(name, test) {
     if (!isConfigured() || !isLoggedIn()) return Promise.resolve({ ok: false, error: 'auth' });
@@ -1795,6 +1853,8 @@
     if (tgChange) tgChange.addEventListener('click', changeTelegramUid);
     var tgRetest = $('#tg-retest');
     if (tgRetest) tgRetest.addEventListener('click', retestTelegram);
+    var tgPrefToggle = $('#tg-pref-toggle');
+    if (tgPrefToggle) tgPrefToggle.addEventListener('click', toggleTelegramPref);
 
     document.addEventListener('click', function (e) {
       var target = e.target;

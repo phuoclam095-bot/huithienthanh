@@ -27,7 +27,7 @@
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <!-- Cấu hình + ứng dụng -->
   <script src="js/config.js?v=8" defer></script>
-  <script src="js/app.js?v=21" defer></script>
+  <script src="js/app.js?v=22" defer></script>
 </head>
 <body>
   <div class="orb orb-a" aria-hidden="true"></div>
@@ -252,6 +252,16 @@
       <button class="modal-close" type="button" data-close aria-label="Đóng">✕</button>
       <h3 id="tg-title">🔔 Nhận cảnh báo qua Telegram</h3>
       <p class="modal-body">Bạn đang đăng nhập bằng tài khoản Telegram bên dưới. Cảnh báo <strong>LIVE</strong> / <strong>DIE</strong> chỉ gửi cho đúng chủ nick và quản trị viên; bấm gửi thử để kiểm tra bot có nhắn được cho bạn không.</p>
+      <div class="step-box" id="tg-pref-box">
+        <div class="notify-state">
+          <span class="notify-dot" id="tg-pref-dot" aria-hidden="true"></span>
+          <strong id="tg-pref-status">Đang kiểm tra cài đặt thông báo…</strong>
+        </div>
+        <p class="step-text" id="tg-pref-hint">Bạn có thể tắt cảnh báo Telegram bất cứ lúc nào. Thông báo trên ứng dụng (nếu đã bật) vẫn hoạt động bình thường.</p>
+        <div class="form-actions">
+          <button class="btn" id="tg-pref-toggle" type="button" disabled>⏳ Đang kiểm tra…</button>
+        </div>
+      </div>
       <div class="step-box" id="tg-step-bot">
         <div class="step-title"><span class="step-num">1</span> Lấy UID Telegram của bạn</div>
         <p class="step-text">Bấm nút dưới đây để mở bot Telegram, bấm <strong>Start</strong> (hoặc gửi <strong>/start</strong>) — bot sẽ trả lời <strong>UID</strong> (dãy số) của bạn.</p>
