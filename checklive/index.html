@@ -21,13 +21,13 @@
   <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icons/favicon-16.png" sizes="16x16" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/style.css?v=13">
+  <link rel="stylesheet" href="css/style.css?v=14">
 
   <!-- OneSignal Web SDK v16 -->
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <!-- Cấu hình + ứng dụng -->
   <script src="js/config.js?v=9" defer></script>
-  <script src="js/app.js?v=23" defer></script>
+  <script src="js/app.js?v=24" defer></script>
 </head>
 <body>
   <div class="orb orb-a" aria-hidden="true"></div>
@@ -94,6 +94,11 @@
           </div>
           <p class="form-hint" id="pay-terms-hint">Thanh toán một lần — ngày sử dụng được cộng dồn, không tự động trừ tiền.</p>
         </div>
+        <label class="field pay-ref-field" for="pay-ref-code">
+          <span>Mã giới thiệu (không bắt buộc)</span>
+          <input id="pay-ref-code" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ví dụ: CL1A2B3C4D">
+        </label>
+        <p class="form-hint pay-ref-hint">Nhập mã người giới thiệu — người đó được cộng <strong>10%</strong> số tiền bạn nạp vào ví (gói 80.000đ → 8.000đ).</p>
         <div id="pay-initial" class="pay-initial">
           <button id="pay-start" class="btn btn-primary pay-start-btn" type="button">💳 Tạo mã QR thanh toán 30.000đ</button>
           <p class="form-hint" id="pay-initial-hint">Bấm nút để tạo mã VietQR 30.000đ/tháng. Mỗi lần gia hạn cộng thêm 30 ngày; nếu đang còn hạn hoặc còn dùng thử thì được cộng dồn tiếp.</p>
@@ -125,6 +130,7 @@
 
     <div id="app-content" hidden>
     <div id="access-banner" class="access-banner" hidden></div>
+    <div id="referral-banner" class="access-banner ref-banner" hidden></div>
     <section class="hero" aria-label="Tổng quan">
       <div class="hero-main">
         <div class="eyebrow">
@@ -164,31 +170,42 @@
     </section>
 
     <section class="toolbar" aria-label="Bộ lọc và tìm kiếm">
-      <div class="platform-tabs" id="platform-tabs" role="tablist" aria-label="Lọc theo nền tảng Facebook, Instagram, TikTok"></div>
-      <div class="tabs" id="tabs" role="tablist" aria-label="Lọc theo trạng thái"></div>
-      <button class="chip-toggle" id="toggle-notes" type="button" aria-pressed="false" title="Chỉ hiện các nick có ghi chú">📝 Có ghi chú</button>
-      <label class="sort-wrap" for="sort-by">
-        <span class="sr-only">Sắp xếp danh sách</span>
-        <select id="sort-by" class="sort-select" aria-label="Sắp xếp danh sách">
-          <option value="created">Mới thêm trước</option>
-          <option value="changed">Vừa đổi trạng thái</option>
-          <option value="name">Tên A–Z</option>
-        </select>
-      </label>
-      <label class="search" for="search">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-        <input id="search" type="search" placeholder="Tìm theo tên, UID, link, ghi chú…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Tìm kiếm nick">
-      </label>
+      <div class="toolbar-row toolbar-row-top">
+        <div class="platform-tabs" id="platform-tabs" role="tablist" aria-label="Lọc theo nền tảng Facebook, Instagram, TikTok"></div>
+        <label class="search" for="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <input id="search" type="search" placeholder="Tìm theo tên, UID, link, ghi chú…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Tìm kiếm nick">
+        </label>
+      </div>
+      <div class="toolbar-row toolbar-row-bottom">
+        <div class="tabs" id="tabs" role="tablist" aria-label="Lọc theo trạng thái"></div>
+        <div class="toolbar-tools">
+          <button class="chip-toggle" id="toggle-notes" type="button" aria-pressed="false" title="Chỉ hiện các nick có ghi chú">📝 Có ghi chú</button>
+          <label class="sort-wrap" for="sort-by">
+            <span class="sr-only">Sắp xếp danh sách</span>
+            <select id="sort-by" class="sort-select" aria-label="Sắp xếp danh sách">
+              <option value="created">Mới thêm trước</option>
+              <option value="changed">Vừa đổi trạng thái</option>
+              <option value="name">Tên A–Z</option>
+            </select>
+          </label>
+        </div>
+      </div>
     </section>
 
     <section class="action-bar" aria-label="Thao tác nhanh">
-      <button class="btn btn-primary" id="btn-add-target" type="button" title="Thêm link Facebook và ghi chú để theo dõi">➕ Thêm link theo dõi</button>
-      <button class="btn btn-pay" id="btn-payment" type="button" title="Thanh toán / gia hạn 30.000đ/tháng bằng mã QR" hidden>💳 Thanh toán / Gia hạn</button>
+      <button class="btn btn-primary" id="btn-add-target" type="button" title="Thêm link Facebook, Instagram, TikTok để theo dõi">➕ Thêm link</button>
+      <button class="btn btn-pay" id="btn-payment" type="button" title="Thanh toán / gia hạn bằng mã QR" hidden>💳 Thanh toán / Gia hạn</button>
       <button class="btn btn-notify" id="btn-notify" type="button" title="Bật hoặc tắt thông báo trên ứng dụng" hidden>🔔 Nhận thông báo trên ứng dụng</button>
       <button class="btn btn-tg" id="btn-telegram" type="button" title="Nhận cảnh báo khi nick đổi trạng thái qua Telegram">🔔 Nhận thông báo Telegram</button>
-      <button class="btn" id="btn-pause-all" type="button" title="Tạm dừng theo dõi tất cả nick" hidden>⏸ Tạm dừng tất cả</button>
-      <button class="btn" id="btn-resume-all" type="button" title="Theo dõi tiếp tất cả nick" hidden>▶️ Theo dõi tiếp tất cả</button>
-      <button class="btn" id="btn-export" type="button" title="Xuất danh sách nick ra tệp CSV" hidden>⬇️ Xuất CSV</button>
+      <div class="bulk-menu-wrap" id="bulk-menu-wrap" hidden>
+        <button class="btn btn-more" id="btn-more-actions" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="bulk-menu" title="Thao tác khác">⋯ Thao tác khác</button>
+        <div class="bulk-menu" id="bulk-menu" hidden role="menu">
+          <button class="bulk-item" id="btn-pause-all" type="button" role="menuitem" title="Tạm dừng theo dõi tất cả nick">⏸ Tạm dừng tất cả</button>
+          <button class="bulk-item" id="btn-resume-all" type="button" role="menuitem" title="Theo dõi tiếp tất cả nick">▶️ Theo dõi tiếp tất cả</button>
+          <button class="bulk-item" id="btn-export" type="button" role="menuitem" title="Xuất danh sách nick ra tệp CSV">⬇️ Xuất CSV</button>
+        </div>
+      </div>
     </section>
 
     <section id="notice" class="notice" hidden></section>

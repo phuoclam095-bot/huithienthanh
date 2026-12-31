@@ -72,6 +72,7 @@
     payPrice: 30000,
     payDays: 30,
     payMonths: 1,
+    payPackages: { '1': 30000, '3': 80000, '6': 150000, '12': 300000 },
     access: null,
     telegramNotify: true,
     tgPrefBusy: false,
@@ -564,17 +565,37 @@
     }
   }
 
+  function setBulkMenu(open) {
+    var menu = $('#bulk-menu');
+    var btn = $('#btn-more-actions');
+    if (menu) menu.hidden = !open;
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
   function updateBulkButtons() {
     var show = isLoggedIn() && !state.setup && !state.paywallBlocked && state.targets.length > 0;
-    ['#btn-pause-all', '#btn-resume-all', '#btn-export'].forEach(function (sel) {
-      var el = $(sel);
-      if (el) el.hidden = !show;
-    });
+    var wrap = $('#bulk-menu-wrap');
+    if (wrap) wrap.hidden = !show;
+    if (!show) setBulkMenu(false);
+  }
+
+  function renderReferralBanner() {
+    var el = $('#referral-banner');
+    if (!el) return;
+    var a = state.access || null;
+    var code = a && a.referral_code ? String(a.referral_code).trim() : '';
+    var wallet = Number(a && a.wallet_balance || 0);
+    if (!code) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    el.innerHTML = '<div class="access-banner-row"><div>🎁 Mã giới thiệu của bạn: <strong class="ref-code">' + esc(code) + '</strong>' +
+      '<button class="link-btn ref-copy-btn" type="button" data-action="copy-ref" data-code="' + esc(code) + '">Sao chép</button>' +
+      ' · 💰 Ví hoa hồng: <strong class="ref-wallet">' + esc(fmtVnd(wallet)) + '</strong>' +
+      '<span> — nhận 10% mỗi lần người được giới thiệu nạp tiền.</span></div></div>';
   }
 
   /* ------------------------------------------------------------------ render main */
   function render() {
     renderAccessBanner();
+    renderReferralBanner();
     updateBulkButtons();
     var all = sortTargets(state.targets);
     renderStats(countTargets(all));
@@ -936,25 +957,47 @@
   }
   function payMonthsNow() {
     var m = Math.round(Number(state.payMonths || 1));
-    return (m >= 1 && m <= 12) ? m : 1;
+    return [1, 3, 6, 12].indexOf(m) !== -1 ? m : 1;
+  }
+  function normalizePackages(p) {
+    var defaults = { '1': 30000, '3': 80000, '6': 150000, '12': 300000 };
+    var out = {};
+    ['1', '3', '6', '12'].forEach(function (k) {
+      var v = p && Number(p[k]);
+      out[k] = (v > 0 ? v : defaults[k]);
+    });
+    return out;
+  }
+  function packagePrice(months) {
+    var m = String(months || 1);
+    var v = state.payPackages && Number(state.payPackages[m]);
+    if (v > 0) return v;
+    var defaults = { '1': Number(state.payPrice || 30000), '3': 80000, '6': 150000, '12': 300000 };
+    return defaults[m] || Number(state.payPrice || 30000);
   }
   function renderPaywallTerms() {
     var wrap = $('#pay-terms-wrap');
     if (wrap) wrap.hidden = false;
+    var labels = { '1': '1 tháng', '3': '3 tháng', '6': '6 tháng', '12': '12 tháng' };
     var btns = document.querySelectorAll('#pay-terms .pay-term');
     Array.prototype.forEach.call(btns, function (b) {
-      var active = Number(b.getAttribute('data-months') || 1) === payMonthsNow();
+      var m = String(Number(b.getAttribute('data-months')) || 1);
+      var active = m === String(payMonthsNow());
+      b.innerHTML = esc(labels[m] || (m + ' tháng')) + '<small>' + esc(fmtVnd(packagePrice(m))) + '</small>';
       b.classList.toggle('is-active', active);
       b.setAttribute('aria-pressed', active ? 'true' : 'false');
       b.disabled = !!state.paymentStarting;
     });
     var hint = $('#pay-terms-hint');
     if (hint) {
-      var total = Number(state.payPrice || 30000) * payMonthsNow();
-      var totalDays = Number(state.payDays || 30) * payMonthsNow();
-      hint.textContent = payMonthsNow() === 1
+      var months = payMonthsNow();
+      var total = packagePrice(months);
+      var monthlyTotal = Number(state.payPrice || 30000) * months;
+      var save = Math.max(0, monthlyTotal - total);
+      var totalDays = Number(state.payDays || 30) * months;
+      hint.textContent = months === 1
         ? 'Thanh toán một lần — ngày sử dụng được cộng dồn, không tự động trừ tiền.'
-        : ('Gói ' + payMonthsNow() + ' tháng · ' + fmtVnd(total) + ' = ' + totalDays + ' ngày — thanh toán một lần, không tự động trừ tiền.');
+        : ('Gói ' + months + ' tháng · ' + fmtVnd(total) + (save > 0 ? (' (tiết kiệm ' + fmtVnd(save) + ')') : '') + ' = ' + totalDays + ' ngày — thanh toán một lần, không tự động trừ tiền.');
     }
   }
   function renderPaywallCopy() {
@@ -962,7 +1005,7 @@
     var price = Number(state.payPrice || 30000);
     var days = Number(state.payDays || 30);
     var months = payMonthsNow();
-    var total = price * months;
+    var total = packagePrice(months);
     var totalDays = days * months;
     var title = $('#pay-title');
     var desc = $('#pay-desc');
@@ -995,7 +1038,7 @@
     var start = $('#pay-start');
     if (start && !state.paymentStarting) {
       start.disabled = false;
-      start.textContent = '💳 Tạo mã QR thanh toán ' + fmtVnd(Number(state.payPrice || 30000) * payMonthsNow());
+      start.textContent = '💳 Tạo mã QR thanh toán ' + fmtVnd(packagePrice(payMonthsNow()));
     }
     if (pay) renderPaywallPayment(pay);
   }
@@ -1037,9 +1080,11 @@
     var hint = $('#pay-initial-hint');
     if (hint) hint.textContent = 'Đang tạo mã QR thanh toán…';
     var months = payMonthsNow();
-    var total = Number(state.payPrice || 30000) * months;
+    var total = packagePrice(months);
     var totalDays = Number(state.payDays || 30) * months;
-    webCall({ op: 'payment_start', months: months }).then(function (res) {
+    var refEl = $('#pay-ref-code');
+    var refCode = refEl ? String(refEl.value || '').trim().toUpperCase() : '';
+    webCall({ op: 'payment_start', months: months, ref_code: refCode }).then(function (res) {
       state.paymentStarting = false;
       var startBtn = $('#pay-start');
       if (startBtn) { startBtn.disabled = false; startBtn.textContent = '💳 Tạo mã QR thanh toán ' + fmtVnd(total); }
@@ -1047,8 +1092,11 @@
       if (!res || res.ok !== true) {
         var msg = (res && res.error === 'admin') ? 'Tài khoản quản trị không cần thanh toán.'
           : ((res && res.error === 'bank') ? 'Chưa cấu hình tài khoản ngân hàng nhận tiền. Vui lòng liên hệ quản trị viên.'
-          : (res && res.message ? String(res.message) : 'Chưa tạo được mã thanh toán. Vui lòng thử lại.'));
+          : (res && res.error === 'ref_code') ? 'Mã giới thiệu không hợp lệ. Vui lòng kiểm tra lại hoặc để trống.'
+          : ((res && res.error === 'ref_self') ? 'Không thể dùng mã giới thiệu của chính mình.'
+          : (res && res.message ? String(res.message) : 'Chưa tạo được mã thanh toán. Vui lòng thử lại.')));
         if (hint) hint.textContent = msg;
+        renderPaywallTerms();
         return;
       }
       state.payment = res;
@@ -1066,7 +1114,9 @@
     state.paywall = info || { ok: false, error: 'payment_required' };
     state.payPrice = Number((info && info.price) || (state.access && state.access.price) || 30000);
     state.payDays = Number((info && info.days) || (state.access && state.access.days) || 30);
+    state.payPackages = normalizePackages((info && info.packages) || (state.access && state.access.packages));
     state.payMonths = 1;
+    var refEl = $('#pay-ref-code'); if (refEl) refEl.value = '';
     stopPayPolling();
     state.payment = null;
     state.paymentStarting = false;
@@ -2041,12 +2091,18 @@
       state.onlyNotes = !state.onlyNotes;
       scheduleRender();
     });
+    var btnMoreActions = $('#btn-more-actions');
+    if (btnMoreActions) btnMoreActions.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var menu = $('#bulk-menu');
+      setBulkMenu(!(menu && !menu.hidden));
+    });
     var btnPauseAll = $('#btn-pause-all');
-    if (btnPauseAll) btnPauseAll.addEventListener('click', function () { bulkPause(false); });
+    if (btnPauseAll) btnPauseAll.addEventListener('click', function () { setBulkMenu(false); bulkPause(false); });
     var btnResumeAll = $('#btn-resume-all');
-    if (btnResumeAll) btnResumeAll.addEventListener('click', function () { bulkPause(true); });
+    if (btnResumeAll) btnResumeAll.addEventListener('click', function () { setBulkMenu(false); bulkPause(true); });
     var btnExport = $('#btn-export');
-    if (btnExport) btnExport.addEventListener('click', exportCsv);
+    if (btnExport) btnExport.addEventListener('click', function () { setBulkMenu(false); exportCsv(); });
     var btnSupport = $('#btn-support');
     if (btnSupport) btnSupport.addEventListener('click', function () { openModal('#support-modal'); });
 
@@ -2058,6 +2114,7 @@
         if (m) closeModal('#' + m.id);
         return;
       }
+      if (!(target && target.closest && target.closest('#bulk-menu-wrap'))) setBulkMenu(false);
       if (target && target.classList && target.classList.contains('modal')) {
         if (target.id === 'paywall') closePayment(); else closeModal('#' + target.id);
         return;
@@ -2071,6 +2128,13 @@
       else if (act === 'open-telegram') openTelegramModal();
       else if (act === 'open-pay') openPayment();
       else if (act === 'open-support') openModal('#support-modal');
+      else if (act === 'copy-ref') {
+        var refCode = String(b.getAttribute('data-code') || '');
+        copyText(refCode).then(function (ok) {
+          if (ok) toast('live', '📋', 'Đã sao chép mã giới thiệu', refCode);
+          else toast('warn', '⚠️', 'Không sao chép được', 'Hãy chọn và sao chép mã thủ công.');
+        });
+      }
       else if (act === 'clear-filters') {
         state.filter = 'all'; state.search = ''; state.platformFilter = 'all';
         var s = $('#search'); if (s) s.value = '';
@@ -2078,13 +2142,16 @@
       }
     });
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { closePayment(); closeAllModals(); }
+      if (e.key === 'Escape') { setBulkMenu(false); closePayment(); closeAllModals(); }
     });
     window.addEventListener('hashchange', function () { applyDeepLink(true); scheduleRender(); });
     window.addEventListener('popstate', function () { applyDeepLink(true); scheduleRender(); });
     window.addEventListener('online', function () { if (isConfigured() && !state.paywallBlocked) fetchTargets({ silent: true }); });
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && isConfigured() && !state.paywallBlocked) fetchTargets({ silent: true });
+      if (!document.hidden && isConfigured() && !state.paywallBlocked) {
+        if (!state.paywall && isLoggedIn()) loadMemberAndTargets();
+        else fetchTargets({ silent: true });
+      }
       if (!document.hidden && state.payment && state.payment.code) {
         updatePayClock();
         pollPayStatus(state.payment.code);

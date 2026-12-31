@@ -78,6 +78,10 @@ insert into public.checklive_settings (key, value) values
   ('trial_hours', '24'),
   ('price_vnd', '30000'),
   ('paid_days', '30'),
+  -- Giá gói nhiều tháng (1 tháng = price_vnd; 3 tháng 80k; 6 tháng 150k; 12 tháng 300k)
+  ('price_3m', '80000'),
+  ('price_6m', '150000'),
+  ('price_12m', '300000'),
   ('bank_code', 'VietinBank'),
   ('bank_account_no', '100884944760'),
   ('bank_account_name', 'LAM NAM PHUOC'),
@@ -990,9 +994,26 @@ create table if not exists public.checklive_members (
   trial_started_at timestamptz,
   trial_ends_at timestamptz,
   paid_until timestamptz,
+  referral_code text,
+  wallet_balance bigint not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- Nâng cấp an toàn cho DB đã có bảng cũ: thêm cột mã giới thiệu + ví hoa hồng
+alter table public.checklive_members add column if not exists referral_code text;
+alter table public.checklive_members add column if not exists wallet_balance bigint not null default 0;
+create unique index if not exists checklive_members_referral_code_idx
+  on public.checklive_members (upper(referral_code)) where referral_code is not null;
+create table if not exists public.checklive_wallet_tx (
+  id bigserial primary key,
+  uid text not null,
+  amount bigint not null,
+  kind text not null default 'referral',
+  payment_code text,
+  from_uid text,
+  created_at timestamptz not null default now()
+);
+create index if not exists checklive_wallet_tx_uid_idx on public.checklive_wallet_tx (uid);
 create table if not exists public.checklive_payments (
   code text primary key,
   uid text not null,
@@ -1005,8 +1026,14 @@ create table if not exists public.checklive_payments (
   paid_at timestamptz,
   transaction_id text,
   reference_code text,
-  raw jsonb
+  raw jsonb,
+  referral_code text,
+  referrer_uid text,
+  referral_reward bigint not null default 0
 );
+alter table public.checklive_payments add column if not exists referral_code text;
+alter table public.checklive_payments add column if not exists referrer_uid text;
+alter table public.checklive_payments add column if not exists referral_reward bigint not null default 0;
 create index if not exists checklive_payments_uid_idx on public.checklive_payments (uid);
 create index if not exists checklive_payments_status_idx on public.checklive_payments (status);
 create table if not exists public.checklive_sepay_events (
@@ -1020,12 +1047,15 @@ create table if not exists public.checklive_sepay_events (
 alter table public.checklive_members enable row level security;
 alter table public.checklive_payments enable row level security;
 alter table public.checklive_sepay_events enable row level security;
+alter table public.checklive_wallet_tx enable row level security;
 revoke all on table public.checklive_members from anon, authenticated;
 revoke all on table public.checklive_payments from anon, authenticated;
 revoke all on table public.checklive_sepay_events from anon, authenticated;
+revoke all on table public.checklive_wallet_tx from public, anon, authenticated;
 grant all on table public.checklive_members to service_role;
 grant all on table public.checklive_payments to service_role;
 grant all on table public.checklive_sepay_events to service_role;
+grant select, insert, update, delete on table public.checklive_wallet_tx to service_role;
 
 -- Kiểm tra quyền dùng: admin miễn phí; UID mới tự bắt đầu dùng thử 24 giờ;
 -- còn hạn dùng thử hoặc paid_until > now() → ok; hết hạn → payment_required.
@@ -1040,9 +1070,14 @@ declare
   v_admin text;
   v_trial_hours int := 24;
   v_price int := 30000;
+  v_price3 int := 80000;
+  v_price6 int := 150000;
+  v_price12 int := 300000;
   v_days int := 30;
   v_trial_end timestamptz;
   v_paid_until timestamptz;
+  v_referral text;
+  v_wallet bigint := 0;
 begin
   if v_uid !~ '^-?[0-9]{3,30}$' then
     return jsonb_build_object('ok', false, 'error', 'uid');
@@ -1066,23 +1101,43 @@ begin
   select greatest(1, least(coalesce(nullif(btrim(value), '')::int, 30), 3650)) into v_days
     from public.checklive_settings where key = 'paid_days';
   v_days := coalesce(v_days, 30);
+  select greatest(1000, coalesce(nullif(btrim(value), '')::int, 80000)) into v_price3
+    from public.checklive_settings where key = 'price_3m';
+  v_price3 := coalesce(v_price3, 80000);
+  select greatest(1000, coalesce(nullif(btrim(value), '')::int, 150000)) into v_price6
+    from public.checklive_settings where key = 'price_6m';
+  v_price6 := coalesce(v_price6, 150000);
+  select greatest(1000, coalesce(nullif(btrim(value), '')::int, 300000)) into v_price12
+    from public.checklive_settings where key = 'price_12m';
+  v_price12 := coalesce(v_price12, 300000);
   insert into public.checklive_members (uid, trial_started_at, trial_ends_at)
   values (v_uid, now(), now() + make_interval(hours => v_trial_hours))
   on conflict (uid) do nothing;
-  select trial_ends_at, paid_until into v_trial_end, v_paid_until
+  -- Mỗi tài khoản có mã giới thiệu cố định (CL + 8 ký tự) để người khác nhập khi thanh toán
+  update public.checklive_members
+     set referral_code = 'CL' || upper(substr(encode(digest(uid, 'sha256'), 'hex'), 1, 8))
+   where uid = v_uid and coalesce(referral_code, '') = '';
+  select trial_ends_at, paid_until, referral_code, wallet_balance into v_trial_end, v_paid_until, v_referral, v_wallet
     from public.checklive_members where uid = v_uid;
   if v_paid_until is not null and v_paid_until > now() then
-    return jsonb_build_object('ok', true, 'reason', 'paid', 'trial_ends_at', floor(extract(epoch from v_trial_end)), 'paid_until', floor(extract(epoch from v_paid_until)), 'price', v_price, 'days', v_days);
+    return jsonb_build_object('ok', true, 'reason', 'paid', 'trial_ends_at', floor(extract(epoch from v_trial_end)), 'paid_until', floor(extract(epoch from v_paid_until)), 'price', v_price, 'days', v_days,
+      'packages', jsonb_build_object('1', v_price, '3', v_price3, '6', v_price6, '12', v_price12),
+      'referral_code', coalesce(v_referral, ''), 'wallet_balance', coalesce(v_wallet, 0)::bigint);
   end if;
   if v_trial_end is not null and v_trial_end > now() then
-    return jsonb_build_object('ok', true, 'reason', 'trial', 'trial_ends_at', floor(extract(epoch from v_trial_end)), 'paid_until', null, 'price', v_price, 'days', v_days);
+    return jsonb_build_object('ok', true, 'reason', 'trial', 'trial_ends_at', floor(extract(epoch from v_trial_end)), 'paid_until', null, 'price', v_price, 'days', v_days,
+      'packages', jsonb_build_object('1', v_price, '3', v_price3, '6', v_price6, '12', v_price12),
+      'referral_code', coalesce(v_referral, ''), 'wallet_balance', coalesce(v_wallet, 0)::bigint);
   end if;
-  return jsonb_build_object('ok', false, 'error', 'payment_required', 'trial_ends_at', floor(extract(epoch from v_trial_end)), 'paid_until', floor(extract(epoch from v_paid_until)), 'price', v_price, 'days', v_days);
+  return jsonb_build_object('ok', false, 'error', 'payment_required', 'trial_ends_at', floor(extract(epoch from v_trial_end)), 'paid_until', floor(extract(epoch from v_paid_until)), 'price', v_price, 'days', v_days,
+    'packages', jsonb_build_object('1', v_price, '3', v_price3, '6', v_price6, '12', v_price12),
+    'referral_code', coalesce(v_referral, ''), 'wallet_balance', coalesce(v_wallet, 0)::bigint);
 end;
 $$;
 
 -- Tạo (hoặc dùng lại) mã thanh toán VietQR 30.000đ/tháng cho UID
-create or replace function public.checklive_payment_start(p_uid text, p_months integer default 1)
+drop function if exists public.checklive_payment_start(text, integer);
+create or replace function public.checklive_payment_start(p_uid text, p_months integer default 1, p_ref_code text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1092,9 +1147,14 @@ declare
   v_uid text := btrim(coalesce(p_uid, ''));
   v_months int := greatest(1, least(coalesce(p_months, 1), 12));
   v_price int := 30000;
+  v_price3 int := 80000;
+  v_price6 int := 150000;
+  v_price12 int := 300000;
   v_days int := 30;
   v_amount int;
   v_total_days int;
+  v_ref_input text := upper(btrim(coalesce(p_ref_code, '')));
+  v_referrer text;
   v_bank text;
   v_acc text;
   v_holder text;
@@ -1111,25 +1171,58 @@ begin
   end if;
   select coalesce(nullif(btrim(value), '')::int, 30000) into v_price from public.checklive_settings where key = 'price_vnd';
   select coalesce(nullif(btrim(value), '')::int, 30) into v_days from public.checklive_settings where key = 'paid_days';
+  select coalesce(nullif(btrim(value), '')::int, 80000) into v_price3 from public.checklive_settings where key = 'price_3m';
+  select coalesce(nullif(btrim(value), '')::int, 150000) into v_price6 from public.checklive_settings where key = 'price_6m';
+  select coalesce(nullif(btrim(value), '')::int, 300000) into v_price12 from public.checklive_settings where key = 'price_12m';
   v_price := coalesce(greatest(v_price, 1000), 30000);
+  v_price3 := coalesce(greatest(v_price3, 1000), 80000);
+  v_price6 := coalesce(greatest(v_price6, 1000), 150000);
+  v_price12 := coalesce(greatest(v_price12, 1000), 300000);
   v_days := coalesce(greatest(v_days, 1), 30);
+  -- Giá gói cước: 1 tháng 30k, 3 tháng 80k, 6 tháng 150k, 12 tháng 300k (cấu hình trong checklive_settings)
+  if v_months = 3 then
+    v_amount := v_price3;
+    v_total_days := v_days * 3;
+  elsif v_months = 6 then
+    v_amount := v_price6;
+    v_total_days := v_days * 6;
+  elsif v_months = 12 then
+    v_amount := v_price12;
+    v_total_days := v_days * 12;
+  else
+    v_amount := v_price * v_months;
+    v_total_days := v_days * v_months;
+  end if;
+  -- Mã giới thiệu: hợp lệ, không phải của chính mình → ghi nhận người giới thiệu để cộng 10% khi thanh toán thành công
+  if v_ref_input <> '' then
+    select uid into v_referrer
+      from public.checklive_members
+     where upper(coalesce(referral_code, '')) = v_ref_input
+     limit 1;
+    if v_referrer is null then
+      return jsonb_build_object('ok', false, 'error', 'ref_code', 'message', 'Mã giới thiệu không hợp lệ. Vui lòng kiểm tra lại hoặc để trống.');
+    end if;
+    if v_referrer = v_uid then
+      return jsonb_build_object('ok', false, 'error', 'ref_self', 'message', 'Không thể dùng mã giới thiệu của chính mình.');
+    end if;
+  end if;
   select btrim(coalesce((select value from public.checklive_settings where key = 'bank_code'), '')) into v_bank;
   select btrim(coalesce((select value from public.checklive_settings where key = 'bank_account_no'), '')) into v_acc;
   select btrim(coalesce((select value from public.checklive_settings where key = 'bank_account_name'), '')) into v_holder;
   if v_bank = '' or v_acc = '' or v_holder = '' then
     return jsonb_build_object('ok', false, 'error', 'bank', 'message', 'Chưa cấu hình tài khoản ngân hàng nhận tiền.');
   end if;
-  v_amount := v_price * v_months;
-  v_total_days := v_days * v_months;
-  -- Dùng lại mã đang chờ còn hạn CÙNG số tháng/số tiền để không tạo trùng; khác thời hạn thì tạo mã mới
+  -- Dùng lại mã đang chờ còn hạn CÙNG số tiền/số ngày/mã giới thiệu; khác thì tạo mã mới
   select * into r from public.checklive_payments
    where uid = v_uid and status = 'pending' and expires_at > now()
      and amount = v_amount and days = v_total_days
+     and coalesce(referrer_uid, '') = coalesce(v_referrer, '')
    order by created_at desc limit 1;
   if found then
     return jsonb_build_object('ok', true, 'code', r.code, 'amount', r.amount, 'days', r.days,
       'qr_url', r.qr_url, 'expires_at', floor(extract(epoch from r.expires_at)),
-      'bank_code', v_bank, 'bank_account_no', v_acc, 'bank_account_name', v_holder);
+      'bank_code', v_bank, 'bank_account_no', v_acc, 'bank_account_name', v_holder,
+      'referral_code', coalesce(r.referral_code, ''), 'referrer_uid', coalesce(r.referrer_uid, ''));
   end if;
   v_expires := now() + interval '15 minutes';
   loop
@@ -1137,11 +1230,12 @@ begin
     exit when not exists (select 1 from public.checklive_payments where code = v_code);
   end loop;
   v_qr := 'https://qr.sepay.vn/img?acc=' || v_acc || '&bank=' || v_bank || '&amount=' || v_amount || '&des=' || v_code || '&template=compact';
-  insert into public.checklive_payments (code, uid, amount, days, status, qr_url, expires_at)
-  values (v_code, v_uid, v_amount, v_total_days, 'pending', v_qr, v_expires);
+  insert into public.checklive_payments (code, uid, amount, days, status, qr_url, expires_at, referral_code, referrer_uid)
+  values (v_code, v_uid, v_amount, v_total_days, 'pending', v_qr, v_expires, nullif(v_ref_input, ''), v_referrer);
   return jsonb_build_object('ok', true, 'code', v_code, 'amount', v_amount, 'days', v_total_days,
     'qr_url', v_qr, 'expires_at', floor(extract(epoch from v_expires)),
-    'bank_code', v_bank, 'bank_account_no', v_acc, 'bank_account_name', v_holder);
+    'bank_code', v_bank, 'bank_account_no', v_acc, 'bank_account_name', v_holder,
+    'referral_code', coalesce(v_ref_input, ''), 'referrer_uid', coalesce(v_referrer, ''));
 end;
 $$;
 
@@ -1195,6 +1289,7 @@ declare
   v_paid timestamptz;
   v_token text;
   v_text text;
+  v_reward bigint := 0;
   v_app_id text;
   v_api_key text;
   v_site text;
@@ -1232,6 +1327,20 @@ begin
          updated_at = now()
    where uid = r.uid
   returning paid_until into v_paid;
+  -- Mã giới thiệu: cộng 10% số tiền khách nạp vào ví người giới thiệu (chỉ 1 lần cho mỗi giao dịch đã khoá)
+  if coalesce(r.referrer_uid, '') ~ '^-?[0-9]{3,30}$' and r.referrer_uid <> r.uid and r.amount > 0 then
+    v_reward := floor(r.amount * 10 / 100)::bigint;
+    if v_reward > 0 then
+      insert into public.checklive_members (uid, wallet_balance)
+      values (r.referrer_uid, v_reward)
+      on conflict (uid) do update
+        set wallet_balance = coalesce(public.checklive_members.wallet_balance, 0) + v_reward,
+            updated_at = now();
+      insert into public.checklive_wallet_tx (uid, amount, kind, payment_code, from_uid)
+      values (r.referrer_uid, v_reward, 'referral', v_code, r.uid);
+      update public.checklive_payments set referral_reward = v_reward where code = v_code;
+    end if;
+  end if;
   -- Báo ngay cho khách qua Telegram bot rằng đã nhận thanh toán và gia hạn bao lâu
   begin
     select btrim(coalesce((select value from public.checklive_settings where key = 'telegram_bot_token'), '')) into v_token;
@@ -1246,6 +1355,21 @@ begin
         headers := jsonb_build_object('Content-Type', 'application/json'),
         timeout_milliseconds := 5000
       );
+      -- Báo cho người giới thiệu biết vừa được cộng hoa hồng vào ví
+      if v_reward > 0 and r.referrer_uid ~ '^-?[0-9]{3,30}$' then
+        perform net.http_post(
+          url := 'https://api.telegram.org/bot' || v_token || '/sendMessage',
+          body := jsonb_build_object(
+            'chat_id', r.referrer_uid,
+            'text', '💰 CheckLive — Bạn nhận ' || replace(to_char(v_reward, 'FM999,999,999'), ',', '.') || 'đ hoa hồng giới thiệu' || E'\n'
+              || '👤 Từ UID ' || r.uid || ' thanh toán ' || replace(to_char(r.amount, 'FM999,999,999'), ',', '.') || 'đ' || E'\n'
+              || '💼 Số dư ví: xem trên trang CheckLive',
+            'disable_web_page_preview', true
+          ),
+          headers := jsonb_build_object('Content-Type', 'application/json'),
+          timeout_milliseconds := 5000
+        );
+      end if;
     end if;
   exception when others then null;
   end;
@@ -1277,14 +1401,15 @@ begin
     end if;
   exception when others then null;
   end;
-  return jsonb_build_object('ok', true, 'matched', true, 'uid', r.uid, 'code', v_code, 'amount', r.amount, 'days', r.days, 'paid_until', floor(extract(epoch from v_paid)));
+  return jsonb_build_object('ok', true, 'matched', true, 'uid', r.uid, 'code', v_code, 'amount', r.amount, 'days', r.days, 'paid_until', floor(extract(epoch from v_paid)),
+    'referral_reward', v_reward, 'referrer_uid', coalesce(r.referrer_uid, ''));
 end;
 $$;
 
 revoke all on function public.checklive_member_access(text) from public, anon, authenticated;
 grant execute on function public.checklive_member_access(text) to service_role;
-revoke all on function public.checklive_payment_start(text, integer) from public, anon, authenticated;
-grant execute on function public.checklive_payment_start(text, integer) to service_role;
+revoke all on function public.checklive_payment_start(text, integer, text) from public, anon, authenticated;
+grant execute on function public.checklive_payment_start(text, integer, text) to service_role;
 revoke all on function public.checklive_payment_status(text, text) from public, anon, authenticated;
 grant execute on function public.checklive_payment_status(text, text) to service_role;
 revoke all on function public.checklive_payment_confirm(text, text, integer, text, jsonb) from public, anon, authenticated;
