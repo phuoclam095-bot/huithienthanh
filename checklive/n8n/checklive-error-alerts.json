@@ -1,0 +1,115 @@
+{
+  "name": "CheckLive — Cảnh báo lỗi workflow (Telegram admin)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "e1f2a3b4-0001-4c01-9d01-000000000001",
+      "name": "Khi có lỗi",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        0
+      ],
+      "notes": "Workflow này nhận lỗi từ các workflow khác khi được chọn làm Error Workflow trong Settings của từng workflow (hoặc cài đặt mặc định của n8n)."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  COALESCE((SELECT value FROM public.checklive_settings WHERE key = 'telegram_bot_token'), '') AS token,\n  COALESCE((SELECT value FROM public.checklive_settings WHERE key = 'telegram_chat_id'), '') AS admin_chat;",
+        "options": {
+          "queryBatching": "independently"
+        }
+      },
+      "id": "e1f2a3b4-0002-4c02-9d02-000000000002",
+      "name": "Lấy bot token & admin",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -420,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Chọn credential Postgres/Supabase đã liên kết. Không nhúng token vào workflow."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Soạn tin báo lỗi workflow gửi Telegram admin (Error Trigger của n8n)\nconst trig = $('Khi có lỗi').first().json || {};\nconst cfg = $input.first().json || {};\nconst token = String(cfg.token || '').trim();\nconst chat = String(cfg.admin_chat || '').trim();\nif (!token || !/^-?[0-9]{3,30}$/.test(chat)) return [];\nconst ex = trig.execution || trig || {};\nconst wf = ex.workflow || {};\nconst err = ex.error || {};\nconst wfName = String(wf.name || ex.workflowName || trig.workflowName || 'Không rõ').slice(0, 120);\nconst errMsg = String(err.message || ex.errorMessage || trig.error || 'Không rõ lỗi').replace(/\\s+/g, ' ').slice(0, 300);\nconst node = String(ex.lastNodeExecuted || ex.nodeName || 'Không rõ').slice(0, 80);\nconst lines = [\n  '🚨 CheckLive — CÓ LỖI WORKFLOW',\n  '⚙️ Workflow: ' + wfName,\n  '🧩 Node: ' + node,\n  '❌ Lỗi: ' + errMsg\n];\nconst url = String(ex.url || ex.executionUrl || '').trim();\nif (url) lines.push('🔗 Xem chi tiết: ' + url);\nreturn [{ json: { chat_id: chat, text: lines.join('\\n').slice(0, 1000) } }];\n"
+      },
+      "id": "e1f2a3b4-0003-4c03-9d03-000000000003",
+      "name": "Soạn tin lỗi",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -180,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ String($('Lấy bot token & admin').first().json.token || '').trim() }}/sendMessage",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $json.chat_id, text: $json.text, disable_web_page_preview: true }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "e1f2a3b4-0004-4c04-9d04-000000000004",
+      "name": "Gửi Telegram lỗi",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        80,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Khi có lỗi": {
+      "main": [
+        [
+          {
+            "node": "Lấy bot token & admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lấy bot token & admin": {
+      "main": [
+        [
+          {
+            "node": "Soạn tin lỗi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Soạn tin lỗi": {
+      "main": [
+        [
+          {
+            "node": "Gửi Telegram lỗi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {}
+}
