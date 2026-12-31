@@ -466,6 +466,8 @@ declare
   v_nurl text;
   v_note text;
   v_platform text;
+  v_t record;
+  v_count int := 0;
   v_admin text := btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), ''));
 begin
   if v_owner !~ '^-?[0-9]{3,30}$' then
@@ -474,7 +476,7 @@ begin
       'message', 'Cần UID Telegram hợp lệ để xem và thao tác trên danh sách của bạn.'
     );
   end if;
-  if v_url = '' then
+  if v_action not in ('pause_all', 'resume_all') and v_url = '' then
     return jsonb_build_object('ok', false, 'error', 'url');
   end if;
 
@@ -545,7 +547,28 @@ begin
     v_admin := '';
   end if;
 
-  if v_action = 'pause' then
+  if v_action = 'pause_all' then
+    update public.checklive_targets set paused = true where owner_uid = v_owner or (v_admin <> '' and owner_uid = v_admin);
+    get diagnostics v_count = row_count;
+    return jsonb_build_object('ok', true, 'updated', v_count);
+  elsif v_action = 'resume_all' then
+    update public.checklive_targets set paused = false where owner_uid = v_owner or (v_admin <> '' and owner_uid = v_admin);
+    get diagnostics v_count = row_count;
+    return jsonb_build_object('ok', true, 'updated', v_count);
+  elsif v_action = 'check' then
+    -- Trả thông tin nick để workflow web dò ngay (không đổi dữ liệu ở đây); giới hạn 15 giây/lần/nick
+    select url, handle, kind, platform, last_checked_at into v_t
+      from public.checklive_targets
+     where url = v_url and (owner_uid = v_owner or (v_admin <> '' and v_owner = v_admin));
+    if not found then
+      return jsonb_build_object('ok', false, 'error', 'not_found');
+    end if;
+    if v_t.last_checked_at is not null and v_t.last_checked_at > (extract(epoch from now()) - 15) then
+      return jsonb_build_object('ok', false, 'error', 'rate', 'message', 'Nick vừa được kiểm tra ít giây trước — thử lại sau 15 giây.');
+    end if;
+    return jsonb_build_object('ok', true, 'url', v_t.url, 'handle', v_t.handle, 'kind', v_t.kind,
+      'platform', coalesce(nullif(v_t.platform, ''), 'facebook'));
+  elsif v_action = 'pause' then
     update public.checklive_targets set paused = true where url = v_url and (owner_uid = v_owner or (v_admin <> '' and v_owner = v_admin));
     v_ok := found;
   elsif v_action = 'resume' then
@@ -819,6 +842,37 @@ grant execute on function public.checklive_session_uid(text) to service_role;
 revoke all on function public.checklive_logout(text) from public, anon, authenticated;
 grant execute on function public.checklive_logout(text) to service_role;
 
+-- Đăng xuất tất cả thiết bị khác (giữ phiên hiện tại); cần token phiên hợp lệ
+create or replace function public.checklive_logout_others(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_hash text;
+  v_uid text;
+  v_count int := 0;
+begin
+  if coalesce(btrim(p_token), '') = '' then
+    return jsonb_build_object('ok', false, 'error', 'auth');
+  end if;
+  v_hash := encode(digest(btrim(p_token), 'sha256'), 'hex');
+  select uid into v_uid
+    from public.checklive_web_sessions
+   where token_hash = v_hash and expires_at > now();
+  if v_uid is null then
+    return jsonb_build_object('ok', false, 'error', 'auth');
+  end if;
+  delete from public.checklive_web_sessions
+   where uid = v_uid and token_hash <> v_hash;
+  get diagnostics v_count = row_count;
+  return jsonb_build_object('ok', true, 'revoked', v_count);
+end;
+$$;
+revoke all on function public.checklive_logout_others(text) from public, anon, authenticated;
+grant execute on function public.checklive_logout_others(text) to service_role;
+
 -- Bỏ hẳn đăng nhập quản trị bằng khoá web (không còn cửa hậu admin_web_key).
 -- Admin chỉ đăng nhập bằng Telegram; UID admin lấy từ telegram_chat_id (mặc định 5947873490), là admin vĩnh viễn.
 -- Giữ stub luôn báo 'disabled' (không đọc khoá, không tạo phiên) để workflow bản cũ chưa import lại không bị lỗi SQL.
@@ -1065,17 +1119,18 @@ begin
   if v_bank = '' or v_acc = '' or v_holder = '' then
     return jsonb_build_object('ok', false, 'error', 'bank', 'message', 'Chưa cấu hình tài khoản ngân hàng nhận tiền.');
   end if;
-  -- Dùng lại mã đang chờ còn hạn để không tạo trùng
+  v_amount := v_price * v_months;
+  v_total_days := v_days * v_months;
+  -- Dùng lại mã đang chờ còn hạn CÙNG số tháng/số tiền để không tạo trùng; khác thời hạn thì tạo mã mới
   select * into r from public.checklive_payments
    where uid = v_uid and status = 'pending' and expires_at > now()
+     and amount = v_amount and days = v_total_days
    order by created_at desc limit 1;
   if found then
     return jsonb_build_object('ok', true, 'code', r.code, 'amount', r.amount, 'days', r.days,
       'qr_url', r.qr_url, 'expires_at', floor(extract(epoch from r.expires_at)),
       'bank_code', v_bank, 'bank_account_no', v_acc, 'bank_account_name', v_holder);
   end if;
-  v_amount := v_price * v_months;
-  v_total_days := v_days * v_months;
   v_expires := now() + interval '15 minutes';
   loop
     v_code := 'SEVQR' || lpad((floor(random() * 900000) + 100000)::int::text, 6, '0');
@@ -1234,6 +1289,101 @@ revoke all on function public.checklive_payment_status(text, text) from public, 
 grant execute on function public.checklive_payment_status(text, text) to service_role;
 revoke all on function public.checklive_payment_confirm(text, text, integer, text, jsonb) from public, anon, authenticated;
 grant execute on function public.checklive_payment_confirm(text, text, integer, text, jsonb) to service_role;
+
+-- 10) Nhắc sắp hết hạn dùng thử / gói trả phí (chống gửi trùng bằng checklive_reminder_log) ----
+create table if not exists public.checklive_reminder_log (
+  uid text not null,
+  kind text not null,               -- trial_3h | trial_1h | paid_3d | paid_1d
+  period_end timestamptz not null,  -- mốc hết hạn tương ứng
+  sent_at timestamptz not null default now(),
+  primary key (uid, kind, period_end)
+);
+alter table public.checklive_reminder_log enable row level security;
+revoke all on table public.checklive_reminder_log from public, anon, authenticated;
+grant select, insert, update, delete on table public.checklive_reminder_log to service_role;
+
+create or replace function public.checklive_due_reminders()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_admin text;
+  v_site text;
+  v_rows jsonb := '[]'::jsonb;
+  v_kind text;
+  v_title text;
+  v_body text;
+  v_period timestamptz;
+  r record;
+begin
+  select btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), '')) into v_admin;
+  select btrim(coalesce((select value from public.checklive_settings where key = 'site_url'), '')) into v_site;
+  if v_site = '' or v_site ~* 'chonanhnhanh[.]vn' then
+    v_site := 'https://huithienthanh.vercel.app/checklive';
+  end if;
+  for r in
+    select uid, trial_ends_at, paid_until
+      from public.checklive_members
+     where (paid_until is not null and paid_until > now() and paid_until <= now() + interval '3 days')
+        or (coalesce(paid_until, now() - interval '1 second') <= now()
+            and trial_ends_at is not null and trial_ends_at > now() and trial_ends_at <= now() + interval '3 hours')
+  loop
+    if r.uid !~ '^-?[0-9]{3,30}$' or r.uid = v_admin then
+      continue;
+    end if;
+    v_kind := null;
+    v_title := '';
+    v_body := '';
+    v_period := null;
+    if r.paid_until is not null and r.paid_until > now() then
+      if r.paid_until <= now() + interval '1 day' then
+        v_kind := 'paid_1d';
+        v_title := '⏳ Gói CheckLive còn dưới 1 ngày';
+        v_body := 'Gói sử dụng của bạn hết hạn lúc ' || to_char(r.paid_until at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI:SS DD/MM/YYYY') || ' (giờ VN). Gia hạn 30.000đ/tháng để không gián đoạn theo dõi.';
+        v_period := r.paid_until;
+      elsif r.paid_until <= now() + interval '3 days' then
+        v_kind := 'paid_3d';
+        v_title := '⏳ Gói CheckLive còn dưới 3 ngày';
+        v_body := 'Gói sử dụng của bạn hết hạn lúc ' || to_char(r.paid_until at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI:SS DD/MM/YYYY') || ' (giờ VN). Gia hạn sớm 30.000đ/tháng — ngày được cộng dồn tiếp.';
+        v_period := r.paid_until;
+      end if;
+    elsif r.trial_ends_at is not null and r.trial_ends_at > now() then
+      if r.trial_ends_at <= now() + interval '1 hour' then
+        v_kind := 'trial_1h';
+        v_title := '🎁 Dùng thử CheckLive còn dưới 1 giờ';
+        v_body := 'Thời gian dùng thử miễn phí của bạn kết thúc lúc ' || to_char(r.trial_ends_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI:SS DD/MM/YYYY') || ' (giờ VN). Gia hạn 30.000đ/tháng để tiếp tục xem và nhận cảnh báo.';
+        v_period := r.trial_ends_at;
+      elsif r.trial_ends_at <= now() + interval '3 hours' then
+        v_kind := 'trial_3h';
+        v_title := '🎁 Dùng thử CheckLive còn dưới 3 giờ';
+        v_body := 'Thời gian dùng thử miễn phí của bạn kết thúc lúc ' || to_char(r.trial_ends_at at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI:SS DD/MM/YYYY') || ' (giờ VN). Gia hạn 30.000đ/tháng để tiếp tục sử dụng.';
+        v_period := r.trial_ends_at;
+      end if;
+    end if;
+    if v_kind is null or v_period is null then
+      continue;
+    end if;
+    insert into public.checklive_reminder_log (uid, kind, period_end)
+    values (r.uid, v_kind, v_period)
+    on conflict (uid, kind, period_end) do nothing;
+    if found then
+      v_rows := v_rows || jsonb_build_array(jsonb_build_object(
+        'uid', r.uid,
+        'kind', v_kind,
+        'title', v_title,
+        'body', v_body,
+        'url', rtrim(v_site, '/') || '/?paid=1',
+        'telegram_enabled', coalesce((select notify_enabled from public.checklive_subscribers where channel = 'telegram' and uid = r.uid), true)
+      ));
+    end if;
+  end loop;
+  return v_rows;
+end;
+$$;
+revoke all on function public.checklive_due_reminders() from public, anon, authenticated;
+grant execute on function public.checklive_due_reminders() to service_role;
 
 -- Yêu cầu PostgREST tải lại schema cache (tuỳ chọn, thường tự động)
 notify pgrst, 'reload schema';

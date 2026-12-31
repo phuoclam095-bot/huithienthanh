@@ -71,11 +71,14 @@
     paymentStarting: false,
     payPrice: 30000,
     payDays: 30,
+    payMonths: 1,
     access: null,
     telegramNotify: true,
     tgPrefBusy: false,
     filter: 'all',
     search: '',
+    sortBy: 'created',
+    onlyNotes: false,
     setup: false,
     libError: false,
     error: null,
@@ -179,6 +182,7 @@
       var isAdmin = !!(state.access && state.access.reason === 'admin');
       payBtn.hidden = !logged || needsSetup || isAdmin || paywall;
     }
+    updateBulkButtons();
     if (!logged && !needsSetup) startTelegramLogin(false);
   }
   function fmtAbs(ts) {
@@ -324,6 +328,23 @@
     if (f === 'wait') return st !== 'live' && st !== 'die';
     return true;
   }
+  function sortTargets(list) {
+    var arr = list.slice();
+    var byUrl = function (a, b) { return String(a.url || '').localeCompare(String(b.url || '')); };
+    var createdDesc = function (a, b) { return (Number(b.created_at || 0) - Number(a.created_at || 0)) || byUrl(a, b); };
+    if (state.sortBy === 'changed') {
+      arr.sort(function (a, b) {
+        return (Number(b.last_changed_at || 0) - Number(a.last_changed_at || 0)) || createdDesc(a, b);
+      });
+    } else if (state.sortBy === 'name') {
+      arr.sort(function (a, b) {
+        return displayName(a).localeCompare(displayName(b), 'vi', { sensitivity: 'base' }) || createdDesc(a, b);
+      });
+    } else {
+      arr.sort(createdDesc);
+    }
+    return arr;
+  }
   function countTargets(list) {
     var c = { all: list.length, live: 0, die: 0, wait: 0, paused: 0 };
     list.forEach(function (t) {
@@ -450,6 +471,7 @@
     var toggleClass = t.paused ? ' chip-resume' : ' chip-pause';
     var actions =
       '<div class="card-actions">' +
+        '<button class="chip-btn chip-check" type="button" data-act="check" data-url="' + esc(t.url) + '" title="Kiểm tra trạng thái nick này ngay">⚡ Kiểm tra ngay</button>' +
         '<button class="chip-btn' + toggleClass + '" type="button" data-act="toggle" data-url="' + esc(t.url) + '" title="' + (t.paused ? 'Bật lại theo dõi nick này' : 'Tạm dừng theo dõi nick này') + '">' + toggleLabel + '</button>' +
         '<button class="chip-btn" type="button" data-act="edit" data-url="' + esc(t.url) + '" title="Sửa tên hiển thị / ghi chú">✏️ Sửa</button>' +
         '<button class="chip-btn chip-share" type="button" data-act="share" data-url="' + esc(t.url) + '" title="Gửi / sao chép link Facebook của nick">📤 Gửi link</button>' +
@@ -542,14 +564,29 @@
     }
   }
 
+  function updateBulkButtons() {
+    var show = isLoggedIn() && !state.setup && !state.paywallBlocked && state.targets.length > 0;
+    ['#btn-pause-all', '#btn-resume-all', '#btn-export'].forEach(function (sel) {
+      var el = $(sel);
+      if (el) el.hidden = !show;
+    });
+  }
+
   /* ------------------------------------------------------------------ render main */
   function render() {
     renderAccessBanner();
-    var all = state.targets.slice().sort(function (a, b) {
-      return (a.created_at - b.created_at) || String(a.url).localeCompare(String(b.url));
-    });
+    updateBulkButtons();
+    var all = sortTargets(state.targets);
     renderStats(countTargets(all));
     renderNotice();
+
+    var sortSel = $('#sort-by');
+    if (sortSel && sortSel.value !== state.sortBy) sortSel.value = state.sortBy;
+    var notesBtn = $('#toggle-notes');
+    if (notesBtn) {
+      notesBtn.classList.toggle('is-active', !!state.onlyNotes);
+      notesBtn.setAttribute('aria-pressed', state.onlyNotes ? 'true' : 'false');
+    }
 
     var searched = all.filter(matchesSearch);
     renderPlatformTabs(searched);
@@ -558,6 +595,7 @@
     renderTabs(countsBySearch);
 
     var visible = platformScoped.filter(function (t) { return matchesFilter(t, state.filter); });
+    if (state.onlyNotes) visible = visible.filter(function (t) { return !!(t.note && String(t.note).trim()); });
     if (cfg.SHOW_PAUSED === false) visible = visible.filter(function (t) { return !t.paused; });
 
     var listEl = $('#list');
@@ -896,28 +934,55 @@
     var status = $('#pay-status'); if (status) status.textContent = 'Đang chờ xác nhận chuyển khoản… Hệ thống tự kiểm tra mỗi 5 giây.';
     updatePayClock();
   }
+  function payMonthsNow() {
+    var m = Math.round(Number(state.payMonths || 1));
+    return (m >= 1 && m <= 12) ? m : 1;
+  }
+  function renderPaywallTerms() {
+    var wrap = $('#pay-terms-wrap');
+    if (wrap) wrap.hidden = false;
+    var btns = document.querySelectorAll('#pay-terms .pay-term');
+    Array.prototype.forEach.call(btns, function (b) {
+      var active = Number(b.getAttribute('data-months') || 1) === payMonthsNow();
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      b.disabled = !!state.paymentStarting;
+    });
+    var hint = $('#pay-terms-hint');
+    if (hint) {
+      var total = Number(state.payPrice || 30000) * payMonthsNow();
+      var totalDays = Number(state.payDays || 30) * payMonthsNow();
+      hint.textContent = payMonthsNow() === 1
+        ? 'Thanh toán một lần — ngày sử dụng được cộng dồn, không tự động trừ tiền.'
+        : ('Gói ' + payMonthsNow() + ' tháng · ' + fmtVnd(total) + ' = ' + totalDays + ' ngày — thanh toán một lần, không tự động trừ tiền.');
+    }
+  }
   function renderPaywallCopy() {
     var blocked = !!state.paywallBlocked;
     var price = Number(state.payPrice || 30000);
     var days = Number(state.payDays || 30);
+    var months = payMonthsNow();
+    var total = price * months;
+    var totalDays = days * months;
     var title = $('#pay-title');
     var desc = $('#pay-desc');
     var hint = $('#pay-initial-hint');
     var start = $('#pay-start');
     if (blocked) {
       if (title) title.textContent = 'Dùng thử 1 ngày đã kết thúc';
-      if (desc) desc.innerHTML = 'Gia hạn chỉ <strong>' + esc(fmtVnd(price)) + '/' + esc(String(days)) + ' ngày</strong> để tiếp tục xem, thêm nick và nhận cảnh báo. Bấm nút bên dưới để tạo mã QR VietQR — hệ thống <strong>tự cộng dồn ngày và kích hoạt ngay</strong> khi nhận đúng số tiền.';
-      if (hint) hint.textContent = 'Bấm nút để tạo mã VietQR ' + fmtVnd(price) + '/' + days + ' ngày. Mỗi lần gia hạn cộng thêm ' + days + ' ngày.';
+      if (desc) desc.innerHTML = 'Gia hạn chỉ <strong>' + esc(fmtVnd(price)) + '/' + esc(String(days)) + ' ngày</strong> để tiếp tục xem, thêm nick và nhận cảnh báo. Gói đang chọn: <strong>' + esc(fmtVnd(total)) + ' / ' + esc(String(months)) + ' tháng (' + esc(String(totalDays)) + ' ngày)</strong>. Bấm nút bên dưới để tạo mã QR VietQR — hệ thống <strong>tự cộng dồn ngày và kích hoạt ngay</strong> khi nhận đúng số tiền.';
+      if (hint) hint.textContent = 'Bấm nút để tạo mã VietQR ' + fmtVnd(total) + ' cho ' + months + ' tháng (' + totalDays + ' ngày). Ngày sử dụng được cộng dồn.';
     } else {
       var a = state.access || {};
       var extra = '';
       if (a.reason === 'paid' && a.paid_until) extra = ' Gói hiện tại còn hạn đến ' + fmtAbs(a.paid_until) + '.';
       else if (a.reason === 'trial' && a.trial_ends_at) extra = ' Bạn đang dùng thử đến ' + fmtAbs(a.trial_ends_at) + '.';
       if (title) title.textContent = '💳 Thanh toán / Gia hạn sử dụng';
-      if (desc) desc.innerHTML = 'Gói <strong>' + esc(fmtVnd(price)) + ' = ' + esc(String(days)) + ' ngày</strong>.' + esc(extra) + ' Mỗi lần thanh toán được <strong>cộng dồn thêm ' + esc(String(days)) + ' ngày</strong> — bấm nút bên dưới để tạo mã QR VietQR, hệ thống tự kích hoạt khi nhận đủ tiền.';
-      if (hint) hint.textContent = 'Bấm nút để tạo mã VietQR ' + fmtVnd(price) + '. Mỗi lần gia hạn cộng thêm ' + days + ' ngày; nếu đang còn hạn hoặc còn dùng thử thì được cộng dồn tiếp.';
+      if (desc) desc.innerHTML = 'Gói đang chọn: <strong>' + esc(fmtVnd(total)) + ' / ' + esc(String(months)) + ' tháng (' + esc(String(totalDays)) + ' ngày)</strong>.' + esc(extra) + ' Mỗi lần thanh toán được <strong>cộng dồn thêm ' + esc(String(totalDays)) + ' ngày</strong> — bấm nút bên dưới để tạo mã QR VietQR, hệ thống tự kích hoạt khi nhận đủ tiền.';
+      if (hint) hint.textContent = 'Bấm nút để tạo mã VietQR ' + fmtVnd(total) + ' cho ' + months + ' tháng. Ngày sử dụng được cộng dồn; không tự động trừ tiền.';
     }
-    if (start && !state.paymentStarting) start.textContent = '💳 Tạo mã QR thanh toán ' + fmtVnd(price);
+    if (start && !state.paymentStarting) start.textContent = '💳 Tạo mã QR thanh toán ' + fmtVnd(total);
+    renderPaywallTerms();
   }
   function renderPaymentState() {
     var pay = state.payment || null;
@@ -926,10 +991,11 @@
     var check = $('#pay-check'); if (check) check.hidden = !pay;
     var nw = $('#pay-new'); if (nw) nw.hidden = !pay;
     var close = $('#pay-close'); if (close) close.hidden = !!state.paywallBlocked;
+    renderPaywallTerms();
     var start = $('#pay-start');
     if (start && !state.paymentStarting) {
       start.disabled = false;
-      start.textContent = '💳 Tạo mã QR thanh toán ' + fmtVnd(state.payPrice);
+      start.textContent = '💳 Tạo mã QR thanh toán ' + fmtVnd(Number(state.payPrice || 30000) * payMonthsNow());
     }
     if (pay) renderPaywallPayment(pay);
   }
@@ -970,10 +1036,13 @@
     if (start) { start.disabled = true; start.textContent = '⏳ Đang tạo mã QR…'; }
     var hint = $('#pay-initial-hint');
     if (hint) hint.textContent = 'Đang tạo mã QR thanh toán…';
-    webCall({ op: 'payment_start' }).then(function (res) {
+    var months = payMonthsNow();
+    var total = Number(state.payPrice || 30000) * months;
+    var totalDays = Number(state.payDays || 30) * months;
+    webCall({ op: 'payment_start', months: months }).then(function (res) {
       state.paymentStarting = false;
       var startBtn = $('#pay-start');
-      if (startBtn) { startBtn.disabled = false; startBtn.textContent = '💳 Tạo mã QR thanh toán ' + fmtVnd(state.payPrice); }
+      if (startBtn) { startBtn.disabled = false; startBtn.textContent = '💳 Tạo mã QR thanh toán ' + fmtVnd(total); }
       if (res && res.error === 'auth') { authExpired(); return; }
       if (!res || res.ok !== true) {
         var msg = (res && res.error === 'admin') ? 'Tài khoản quản trị không cần thanh toán.'
@@ -983,7 +1052,7 @@
         return;
       }
       state.payment = res;
-      if (hint) hint.textContent = 'Bấm nút để tạo mã VietQR ' + fmtVnd(state.payPrice) + '. Mỗi lần gia hạn cộng thêm ' + state.payDays + ' ngày; nếu đang còn hạn hoặc còn dùng thử thì được cộng dồn tiếp.';
+      if (hint) hint.textContent = 'Bấm nút để tạo mã VietQR ' + fmtVnd(total) + '. Mỗi lần gia hạn cộng thêm ' + totalDays + ' ngày; nếu đang còn hạn hoặc còn dùng thử thì được cộng dồn tiếp.';
       renderPaymentState();
       var code = String(res.code || '');
       payPollTimer = setInterval(function () { if (state.payment && state.payment.code === code) pollPayStatus(code); }, 5000);
@@ -997,6 +1066,7 @@
     state.paywall = info || { ok: false, error: 'payment_required' };
     state.payPrice = Number((info && info.price) || (state.access && state.access.price) || 30000);
     state.payDays = Number((info && info.days) || (state.access && state.access.days) || 30);
+    state.payMonths = 1;
     stopPayPolling();
     state.payment = null;
     state.paymentStarting = false;
@@ -1103,6 +1173,7 @@
     if (e === 'payment_required') return ['💳', 'Cần gia hạn sử dụng', 'Dùng thử 1 ngày đã kết thúc — quét mã QR để gia hạn 30.000đ/tháng.'];
     if (e === 'uid') return ['🆔', 'Cần UID Telegram', 'Nhập UID Telegram của bạn để xem và thao tác trên danh sách của bạn.'];
     if (e === 'not_found') return ['🔎', 'Nick không còn trong danh sách', 'Có thể nick vừa được xóa ở nơi khác.'];
+    if (e === 'rate') return ['⏳', 'Vừa kiểm tra xong', m || 'Nick vừa được kiểm tra ít giây trước — thử lại sau 15 giây.'];
     if (e === 'exists') return ['📋', 'Nick đã có trong danh sách', m || 'Nick này đã được theo dõi rồi.'];
     if (e === 'share') return ['🔗', 'Không mở được link chia sẻ', m || 'Hãy mở link trên Facebook, bấm vào trang cá nhân rồi sao chép link dạng facebook.com/ten.nick hoặc facebook.com/profile.php?id=... rồi dán lại.'];
     if (e === 'url' || e === 'reserved' || e === 'empty') return ['⚠️', 'Link chưa hợp lệ', m || 'Hãy kiểm tra lại link Facebook.'];
@@ -1216,6 +1287,11 @@
     if (act === 'share') { shareTarget(url); return; }
     if (act === 'edit') { openEdit(url); return; }
     if (act === 'delete') { openDelete(url); return; }
+    if (act === 'check') {
+      if (!t) return;
+      tryAction('check', url, {}, { tone: 'live', ico: '⚡', title: 'Đã kiểm tra ngay', text: displayName(t) + ' vừa được kiểm tra trạng thái.' });
+      return;
+    }
     if (act === 'toggle') {
       if (!t) return;
       if (t.paused) tryAction('resume', url, {}, { tone: 'live', ico: '▶️', title: 'Đã theo dõi tiếp', text: displayName(t) });
@@ -1250,28 +1326,56 @@
     if (addingBusy) return;
     var urlEl = $('#add-url');
     var noteEl = $('#add-note');
-    var url = urlEl ? String(urlEl.value || '').trim() : '';
+    var raw = urlEl ? String(urlEl.value || '') : '';
     var note = noteEl ? String(noteEl.value || '').trim() : '';
-    if (!url) { setAddError('Hãy dán link Facebook hoặc username.'); if (urlEl) urlEl.focus(); return; }
-    if (/\s/.test(url)) { setAddError('Link không được chứa khoảng trắng.'); if (urlEl) urlEl.focus(); return; }
+    var lines = raw.split(/\r?\n/).map(function (x) { return x.trim(); }).filter(function (x) { return !!x; });
+    if (!lines.length) { setAddError('Hãy dán ít nhất một link Facebook, Instagram hoặc TikTok.'); if (urlEl) urlEl.focus(); return; }
+    if (lines.length > 20) { setAddError('Mỗi lần chỉ thêm tối đa 20 link. Hãy chia thành nhiều lần.'); if (urlEl) urlEl.focus(); return; }
+    for (var i = 0; i < lines.length; i++) {
+      if (/\s/.test(lines[i])) {
+        setAddError('Dòng ' + (i + 1) + ': Link không được chứa khoảng trắng.');
+        if (urlEl) urlEl.focus();
+        return;
+      }
+    }
     if (note.length > 300) note = note.slice(0, 300);
     setAddError('');
     setAddBusy(true);
-    return tryAction('add', url, { note: note }, {
-      tone: 'live', ico: '➕', title: 'Đã thêm vào danh sách theo dõi', text: 'Nick sẽ được kiểm tra ở lượt quét tới (trong khoảng 1 phút).',
-    }, function (res) {
+    var okCount = 0;
+    var errors = [];
+    var failLines = [];
+    var chain = Promise.resolve();
+    lines.forEach(function (rawUrl) {
+      chain = chain.then(function () {
+        return callAction('add', rawUrl, { note: note }).then(function (res) {
+          if (res && res.ok) {
+            okCount += 1;
+          } else {
+            failLines.push(rawUrl);
+            errors.push(rawUrl + ' — ' + ((res && res.message) ? String(res.message) : actionErrorText(res)[2]));
+          }
+        });
+      });
+    });
+    return chain.then(function () {
       setAddBusy(false);
-      if (res && res.ok) {
+      if (okCount > 0) {
+        afterSuccess({
+          tone: 'live', ico: '➕',
+          title: okCount === 1 ? 'Đã thêm vào danh sách theo dõi' : ('Đã thêm ' + okCount + ' nick'),
+          text: okCount === 1 ? 'Nick sẽ được kiểm tra ngay và tự cập nhật ở lượt quét tới.' : 'Các nick sẽ được kiểm tra ngay và tự cập nhật ở lượt quét tới.'
+        });
+      }
+      if (!errors.length) {
         if (urlEl) urlEl.value = '';
         if (noteEl) noteEl.value = '';
         setAddError('');
         closeModal('#add-modal');
       } else {
-        setAddError((res && res.message) ? String(res.message) : actionErrorText(res)[2]);
+        if (urlEl) urlEl.value = failLines.join('\n');
+        var shown = errors.slice(0, 4).join(' · ') + (errors.length > 4 ? (' · … và ' + (errors.length - 4) + ' lỗi khác') : '');
+        setAddError((okCount ? ('Đã thêm ' + okCount + ' link. Còn lỗi: ') : '') + shown);
       }
-    }).then(function (ok) {
-      // ok=false khi lỗi — mở lại nút để không bị kẹt
-      if (!ok) setAddBusy(false);
     });
   }
 
@@ -1767,6 +1871,57 @@
     }
   }
 
+  function logoutOtherDevices() {
+    if (!isLoggedIn()) return;
+    webCall({ op: 'logout_all' }).then(function (res) {
+      if (res && res.error === 'auth') { authExpired(); return; }
+      if (!res || res.ok !== true) {
+        toast('warn', '⚠️', 'Chưa đăng xuất được thiết bị khác', 'Kiểm tra kết nối mạng và thử lại.');
+        return;
+      }
+      var n = Number(res.revoked) || 0;
+      toast('live', '🛡️', 'Đã đăng xuất thiết bị khác', n > 0 ? (n + ' phiên khác đã bị đăng xuất. Thiết bị này vẫn đăng nhập.') : 'Không có phiên nào khác đang đăng nhập.');
+    });
+  }
+  function bulkPause(resume) {
+    if (!isLoggedIn()) return;
+    if (!state.targets.length) { toast('warn', '📭', 'Chưa có nick nào', 'Hãy thêm link theo dõi trước.'); return; }
+    var action = resume ? 'resume_all' : 'pause_all';
+    if (resume) {
+      tryAction(action, '', {}, { tone: 'live', ico: '▶️', title: 'Đã theo dõi tiếp tất cả', text: 'Tất cả nick trong danh sách đã được theo dõi tiếp.' });
+    } else {
+      tryAction(action, '', {}, { tone: 'warn', ico: '⏸', title: 'Đã tạm dừng tất cả', text: 'Tất cả nick trong danh sách đang tạm dừng theo dõi.' });
+    }
+  }
+  function exportCsv() {
+    var rows = state.targets || [];
+    if (!rows.length) { toast('warn', '📭', 'Chưa có nick để xuất', 'Danh sách đang trống.'); return; }
+    var cell = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    var header = ['Tên hiển thị', 'Nền tảng', 'UID', 'Link', 'Trạng thái', 'Tạm dừng', 'Ghi chú', 'Kiểm tra gần nhất', 'Đổi trạng thái gần nhất'];
+    var lines = [header.map(cell).join(',')];
+    rows.forEach(function (t) {
+      var pf = (t.platform && PLATFORMS[t.platform]) ? PLATFORMS[t.platform].label : 'Facebook';
+      lines.push([
+        displayName(t), pf, uidOf(t), t.url, viewOf(t).label, t.paused ? 'Có' : 'Không', t.note || '',
+        t.last_checked_at ? fmtAbs(t.last_checked_at) : '', t.last_changed_at ? fmtAbs(t.last_changed_at) : ''
+      ].map(cell).join(','));
+    });
+    try {
+      var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'checklive-nick-' + new Date().toISOString().slice(0, 10) + '.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1200);
+      toast('live', '⬇️', 'Đã xuất CSV', rows.length + ' nick đã được xuất ra tệp.');
+    } catch (e) {
+      toast('warn', '⚠️', 'Không xuất được CSV', 'Trình duyệt không hỗ trợ tải tệp.');
+    }
+  }
+
   /* ------------------------------------------------------------------ events */
   function bindEvents() {
     var tabs = $('#tabs');
@@ -1833,6 +1988,24 @@
     });
     var payStart = $('#pay-start');
     if (payStart) payStart.addEventListener('click', startPaywall);
+    var payTerms = $('#pay-terms');
+    if (payTerms) payTerms.addEventListener('click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('.pay-term') : null;
+      if (!b || state.paymentStarting) return;
+      var m = Math.max(1, Math.min(12, Number(b.getAttribute('data-months')) || 1));
+      if (m === payMonthsNow() && state.payment) return;
+      state.payMonths = m;
+      if (state.payment) {
+        // Đổi thời hạn khi đã có QR (bấm Thanh toán / Gia hạn tạo QR ngay) → tạo lại mã đúng số tiền mới
+        stopPayPolling();
+        state.payment = null;
+        renderPaywallCopy();
+        renderPaymentState();
+        startPaywall();
+      } else {
+        renderPaywallCopy();
+      }
+    });
     var payNew = $('#pay-new');
     if (payNew) payNew.addEventListener('click', function () { state.payment = null; state.paymentStarting = false; startPaywall(); });
     var payClose = $('#pay-close');
@@ -1855,6 +2028,27 @@
     if (tgRetest) tgRetest.addEventListener('click', retestTelegram);
     var tgPrefToggle = $('#tg-pref-toggle');
     if (tgPrefToggle) tgPrefToggle.addEventListener('click', toggleTelegramPref);
+    var tgLogoutOthers = $('#tg-logout-others');
+    if (tgLogoutOthers) tgLogoutOthers.addEventListener('click', logoutOtherDevices);
+
+    var sortBy = $('#sort-by');
+    if (sortBy) sortBy.addEventListener('change', function () {
+      state.sortBy = String(sortBy.value || 'created');
+      scheduleRender();
+    });
+    var toggleNotes = $('#toggle-notes');
+    if (toggleNotes) toggleNotes.addEventListener('click', function () {
+      state.onlyNotes = !state.onlyNotes;
+      scheduleRender();
+    });
+    var btnPauseAll = $('#btn-pause-all');
+    if (btnPauseAll) btnPauseAll.addEventListener('click', function () { bulkPause(false); });
+    var btnResumeAll = $('#btn-resume-all');
+    if (btnResumeAll) btnResumeAll.addEventListener('click', function () { bulkPause(true); });
+    var btnExport = $('#btn-export');
+    if (btnExport) btnExport.addEventListener('click', exportCsv);
+    var btnSupport = $('#btn-support');
+    if (btnSupport) btnSupport.addEventListener('click', function () { openModal('#support-modal'); });
 
     document.addEventListener('click', function (e) {
       var target = e.target;
@@ -1876,6 +2070,7 @@
       else if (act === 'open-add') openAddModal();
       else if (act === 'open-telegram') openTelegramModal();
       else if (act === 'open-pay') openPayment();
+      else if (act === 'open-support') openModal('#support-modal');
       else if (act === 'clear-filters') {
         state.filter = 'all'; state.search = ''; state.platformFilter = 'all';
         var s = $('#search'); if (s) s.value = '';
@@ -1912,6 +2107,11 @@
     document.title = name + (tag ? ' — ' + tag : '');
     var sn = $('#site-name'); if (sn) sn.textContent = name;
     var st = $('#site-tagline'); if (st) st.textContent = tag;
+    var supportLink = $('#support-link');
+    if (supportLink) {
+      var su = String(cfg.SUPPORT_URL || '').trim();
+      if (/^https?:\/\//i.test(su)) supportLink.href = su;
+    }
     applyTelegramConfig();
   }
   function boot() {

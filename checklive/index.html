@@ -21,13 +21,13 @@
   <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icons/favicon-16.png" sizes="16x16" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/style.css?v=12">
+  <link rel="stylesheet" href="css/style.css?v=13">
 
   <!-- OneSignal Web SDK v16 -->
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <!-- Cấu hình + ứng dụng -->
-  <script src="js/config.js?v=8" defer></script>
-  <script src="js/app.js?v=22" defer></script>
+  <script src="js/config.js?v=9" defer></script>
+  <script src="js/app.js?v=23" defer></script>
 </head>
 <body>
   <div class="orb orb-a" aria-hidden="true"></div>
@@ -72,6 +72,7 @@
           <button class="btn" type="button" id="tg-login-refresh" hidden>🔄 Tạo mã mới</button>
         </div>
         <p class="form-hint" id="tg-login-hint" style="white-space: pre-line;">Đang tạo mã đăng nhập…</p>
+        <p class="gate-trial-note" id="gate-trial-note">🎁 <strong>Dùng thử miễn phí 24 giờ</strong> · Sau đó <strong>30.000đ/tháng</strong> · Không tự động trừ tiền</p>
         <div class="gate-actions" style="margin-top:12px;">
           <a class="btn gate-pr-btn" href="pr.html" id="pr-link">✨ Tìm hiểu dịch vụ CheckLive</a>
         </div>
@@ -83,6 +84,16 @@
         <div class="gate-icon" aria-hidden="true">💳</div>
         <h2 id="pay-title">Dùng thử 1 ngày đã kết thúc</h2>
         <p id="pay-desc">Gia hạn chỉ <strong>30.000đ/tháng</strong> để tiếp tục xem, thêm nick và nhận cảnh báo. Bấm nút bên dưới để tạo mã QR VietQR — hệ thống <strong>tự cộng dồn ngày và kích hoạt ngay</strong> khi nhận đúng số tiền.</p>
+        <div id="pay-terms-wrap" class="pay-terms">
+          <span class="pay-terms-label">Chọn thời hạn thanh toán</span>
+          <div class="pay-terms-btns" id="pay-terms" role="group" aria-label="Chọn thời hạn thanh toán">
+            <button type="button" class="pay-term is-active" data-months="1">1 tháng</button>
+            <button type="button" class="pay-term" data-months="3">3 tháng</button>
+            <button type="button" class="pay-term" data-months="6">6 tháng</button>
+            <button type="button" class="pay-term" data-months="12">12 tháng</button>
+          </div>
+          <p class="form-hint" id="pay-terms-hint">Thanh toán một lần — ngày sử dụng được cộng dồn, không tự động trừ tiền.</p>
+        </div>
         <div id="pay-initial" class="pay-initial">
           <button id="pay-start" class="btn btn-primary pay-start-btn" type="button">💳 Tạo mã QR thanh toán 30.000đ</button>
           <p class="form-hint" id="pay-initial-hint">Bấm nút để tạo mã VietQR 30.000đ/tháng. Mỗi lần gia hạn cộng thêm 30 ngày; nếu đang còn hạn hoặc còn dùng thử thì được cộng dồn tiếp.</p>
@@ -108,6 +119,7 @@
           <button id="pay-logout" class="btn" type="button">🚪 Đăng xuất</button>
         </div>
         <p class="form-hint">Chuyển đúng số tiền và giữ nguyên nội dung chuyển khoản <strong>SEVQR…</strong> để hệ thống tự xác nhận. Gói 30.000đ = 30 ngày, cộng dồn nếu gia hạn sớm.</p>
+        <p class="form-hint pay-support-note">Sau 5 phút chưa được kích hoạt? <button type="button" class="link-btn" data-action="open-support">Liên hệ hỗ trợ</button> — gửi mã giao dịch <strong>SEVQR…</strong> cho admin.</p>
       </div>
     </section>
 
@@ -154,6 +166,15 @@
     <section class="toolbar" aria-label="Bộ lọc và tìm kiếm">
       <div class="platform-tabs" id="platform-tabs" role="tablist" aria-label="Lọc theo nền tảng Facebook, Instagram, TikTok"></div>
       <div class="tabs" id="tabs" role="tablist" aria-label="Lọc theo trạng thái"></div>
+      <button class="chip-toggle" id="toggle-notes" type="button" aria-pressed="false" title="Chỉ hiện các nick có ghi chú">📝 Có ghi chú</button>
+      <label class="sort-wrap" for="sort-by">
+        <span class="sr-only">Sắp xếp danh sách</span>
+        <select id="sort-by" class="sort-select" aria-label="Sắp xếp danh sách">
+          <option value="created">Mới thêm trước</option>
+          <option value="changed">Vừa đổi trạng thái</option>
+          <option value="name">Tên A–Z</option>
+        </select>
+      </label>
       <label class="search" for="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
         <input id="search" type="search" placeholder="Tìm theo tên, UID, link, ghi chú…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Tìm kiếm nick">
@@ -165,6 +186,9 @@
       <button class="btn btn-pay" id="btn-payment" type="button" title="Thanh toán / gia hạn 30.000đ/tháng bằng mã QR" hidden>💳 Thanh toán / Gia hạn</button>
       <button class="btn btn-notify" id="btn-notify" type="button" title="Bật hoặc tắt thông báo trên ứng dụng" hidden>🔔 Nhận thông báo trên ứng dụng</button>
       <button class="btn btn-tg" id="btn-telegram" type="button" title="Nhận cảnh báo khi nick đổi trạng thái qua Telegram">🔔 Nhận thông báo Telegram</button>
+      <button class="btn" id="btn-pause-all" type="button" title="Tạm dừng theo dõi tất cả nick" hidden>⏸ Tạm dừng tất cả</button>
+      <button class="btn" id="btn-resume-all" type="button" title="Theo dõi tiếp tất cả nick" hidden>▶️ Theo dõi tiếp tất cả</button>
+      <button class="btn" id="btn-export" type="button" title="Xuất danh sách nick ra tệp CSV" hidden>⬇️ Xuất CSV</button>
     </section>
 
     <section id="notice" class="notice" hidden></section>
@@ -175,7 +199,7 @@
   </main>
 
   <footer class="footer">
-    <span>⚡ <strong>CheckLive</strong> · Cập nhật tự động · Thông báo khi nick đổi trạng thái · <a href="pr.html">Giới thiệu dịch vụ</a></span>
+    <span>⚡ <strong>CheckLive</strong> · Cập nhật tự động · Thông báo khi nick đổi trạng thái · <a href="pr.html">Giới thiệu dịch vụ</a> · <a href="policy.html">Chính sách &amp; điều khoản</a></span>
     <span id="footer-count" class="footer-count"></span>
   </footer>
 
@@ -229,10 +253,10 @@
       <h3 id="add-title">➕ Thêm link theo dõi</h3>
       <form id="add-form" class="form" novalidate>
         <label class="field">
-          <span>Link Facebook / Instagram / TikTok</span>
-          <input id="add-url" type="text" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://www.facebook.com/ten.nick · https://www.instagram.com/ten.nick · https://www.tiktok.com/@ten.nick">
+          <span>Link Facebook / Instagram / TikTok <small>(mỗi dòng một link)</small></span>
+          <textarea id="add-url" rows="3" maxlength="3000" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Mỗi dòng một link, ví dụ:&#10;https://www.facebook.com/ten.nick&#10;https://www.instagram.com/ten.tai.khoan&#10;https://www.tiktok.com/@ten.tai.khoan"></textarea>
         </label>
-        <p class="form-hint">Hỗ trợ link Facebook (facebook.com/ten.nick, profile.php?id=…, /people/…, /pages/…, username/ID số và cả link chia sẻ dạng facebook.com/share/…), Instagram (instagram.com/ten.tai.khoan) và TikTok (tiktok.com/@ten.tai.khoan).</p>
+        <p class="form-hint">Có thể dán nhiều link cùng lúc (tối đa 20 dòng). Hỗ trợ link Facebook (facebook.com/ten.nick, profile.php?id=…, /people/…, /pages/…, username/ID số và cả link chia sẻ dạng facebook.com/share/…), Instagram (instagram.com/ten.tai.khoan) và TikTok (tiktok.com/@ten.tai.khoan).</p>
         <label class="field">
           <span>Ghi chú</span>
           <textarea id="add-note" rows="3" maxlength="300" placeholder="Ghi chú (không bắt buộc)"></textarea>
@@ -292,6 +316,7 @@
         <div class="form-actions">
           <button class="btn" id="tg-change" type="button">🚪 Đăng xuất</button>
           <button class="btn btn-primary" id="tg-retest" type="button">📨 Gửi thử lại</button>
+          <button class="btn" id="tg-logout-others" type="button" title="Đăng xuất tài khoản này khỏi tất cả thiết bị khác">🛡️ Đăng xuất thiết bị khác</button>
         </div>
       </div>
       <p class="form-hint">Tin thử sẽ được gửi tới Telegram của bạn. Nếu chưa nhận được, hãy bấm Start trong bot rồi thử lại.</p>
@@ -316,6 +341,23 @@
       </div>
       <p class="form-hint" id="notify-iphone" hidden>Trên iPhone / iPad: hãy cài ứng dụng vào Màn hình chính, mở ứng dụng từ biểu tượng CheckLive rồi bật thông báo tại đây.</p>
       <p class="form-hint">Bạn có thể tắt thông báo bất cứ lúc nào tại đây. Nếu lỡ chọn “Chặn”, hãy mở phần cài đặt của trình duyệt cho trang này và cho phép Thông báo.</p>
+    </div>
+  </div>
+
+  <button class="support-fab" id="btn-support" type="button" title="Liên hệ hỗ trợ" aria-label="Liên hệ hỗ trợ">💬<span>Hỗ trợ</span></button>
+
+  <div id="support-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="support-title">
+    <div class="modal-card modal-sm">
+      <button class="modal-close" type="button" data-close aria-label="Đóng">✕</button>
+      <h3 id="support-title">💬 Liên hệ hỗ trợ</h3>
+      <p class="modal-body">Cần hỗ trợ thanh toán hoặc gặp lỗi khi sử dụng? Gửi cho admin <strong>mã giao dịch SEVQR…</strong> (hoặc ảnh chuyển khoản) kèm UID Telegram của bạn.</p>
+      <div class="step-box">
+        <p class="step-text">Nếu sau 5 phút chuyển khoản chưa được kích hoạt, hãy nhắn admin để được kiểm tra thủ công.</p>
+        <div class="form-actions">
+          <a class="btn btn-primary btn-block" id="support-link" href="https://t.me/Dvfb_live_bot?start=hotro" target="_blank" rel="noopener noreferrer">📲 Nhắn Telegram hỗ trợ</a>
+        </div>
+      </div>
+      <p class="form-hint">Thông tin thêm về dịch vụ: <a href="pr.html">Giới thiệu CheckLive</a> · <a href="policy.html">Chính sách &amp; điều khoản</a></p>
     </div>
   </div>
 
