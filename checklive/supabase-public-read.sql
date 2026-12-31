@@ -1671,7 +1671,7 @@ begin
    where status = 'paid' and paid_at is not null;
   select coalesce(jsonb_agg(jsonb_build_object('day', to_char(d.day, 'DD/MM'), 'date', to_char(d.day, 'YYYY-MM-DD'), 'amount', coalesce(p.amount, 0), 'orders', coalesce(p.orders, 0)) order by d.day), '[]'::jsonb)
     into v_days
-    from generate_series((current_date - 13), current_date, interval '1 day') d(day)
+    from generate_series((current_date - 13)::timestamp, current_date::timestamp, interval '1 day') d(day)
     left join (
       select (paid_at at time zone 'Asia/Ho_Chi_Minh')::date as day, sum(amount)::bigint as amount, count(*)::int as orders
       from public.checklive_payments where status = 'paid' and paid_at is not null
