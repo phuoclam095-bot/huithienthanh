@@ -83,7 +83,9 @@ insert into public.checklive_settings (key, value) values
   ('bank_account_name', 'LAM NAM PHUOC'),
   ('sepay_webhook_secret', ''),
   -- Khoá đăng nhập quản trị web (admin bỏ qua đăng nhập Telegram, thấy toàn bộ dữ liệu)
-  ('admin_web_key', '')
+  ('admin_web_key', ''),
+  -- Tạm khoá quyền admin để test như người dùng thường: epoch giây đến khi hết khoá; '0' = admin bình thường
+  ('admin_lock_until', '0')
 on conflict (key) do nothing;
 
 -- 4) Chuẩn hoá link Facebook người dùng dán trên web --------------------------
@@ -379,7 +381,15 @@ as $$
     where btrim(coalesce(p_uid, '')) ~ '^-?[0-9]{3,30}$'
       and (
         owner_uid = btrim(coalesce(p_uid, ''))
-        or btrim(coalesce(p_uid, '')) = btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), ''))
+        or (
+          btrim(coalesce(p_uid, '')) = btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), ''))
+          and not coalesce((
+            select case when btrim(coalesce(value, '0')) ~ '^[0-9]+$'
+                        then btrim(value)::bigint > floor(extract(epoch from now()))
+                        else false end
+              from public.checklive_settings where key = 'admin_lock_until'
+          ), false)
+        )
       )
     order by created_at asc, url asc
     limit 1000
@@ -480,6 +490,16 @@ begin
       'kind', v_norm ->> 'kind',
       'platform', v_platform
     );
+  end if;
+
+  -- Tạm khoá admin (admin_lock_until > now) → admin chỉ thao tác được nick của chính mình như người dùng thường
+  if v_admin <> '' and coalesce((
+    select case when btrim(coalesce(value, '0')) ~ '^[0-9]+$'
+                then btrim(value)::bigint > floor(extract(epoch from now()))
+                else false end
+      from public.checklive_settings where key = 'admin_lock_until'
+  ), false) then
+    v_admin := '';
   end if;
 
   if v_action = 'pause' then
@@ -916,7 +936,13 @@ begin
     return jsonb_build_object('ok', false, 'error', 'uid');
   end if;
   select btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), '')) into v_admin;
-  if v_admin <> '' and v_uid = v_admin then
+  if v_admin <> '' and v_uid = v_admin
+     and not coalesce((
+       select case when btrim(coalesce(value, '0')) ~ '^[0-9]+$'
+                   then btrim(value)::bigint > floor(extract(epoch from now()))
+                   else false end
+         from public.checklive_settings where key = 'admin_lock_until'
+     ), false) then
     return jsonb_build_object('ok', true, 'reason', 'admin', 'admin', true);
   end if;
   select greatest(1, least(coalesce(nullif(btrim(value), '')::int, 24), 720)) into v_trial_hours
