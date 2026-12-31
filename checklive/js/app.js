@@ -556,7 +556,7 @@
     if (a && a.reason === 'trial' && a.trial_ends_at) {
       var left = Math.max(0, Number(a.trial_ends_at) - Math.floor(Date.now() / 1000));
       var h = Math.floor(left / 3600), m = Math.floor((left % 3600) / 60);
-      html = '🎁 <strong>Bạn đang dùng thử miễn phí 1 ngày</strong> — còn <strong>' + h + ' giờ ' + m + ' phút</strong> (hết hạn ' + esc(fmtAbs(a.trial_ends_at)) + '). Gia hạn <strong>' + esc(fmtVnd(a.price || state.payPrice || 30000)) + '/' + esc(String(a.days || state.payDays || 30)) + ' ngày</strong> bằng mã VietQR — hệ thống tự cộng dồn ngày và kích hoạt.';
+      html = '🎁 <strong>Bạn đang dùng thử miễn phí</strong> — còn <strong>' + h + ' giờ ' + m + ' phút</strong> (hết hạn ' + esc(fmtAbs(a.trial_ends_at)) + '). Gia hạn <strong>' + esc(fmtVnd(a.price || state.payPrice || 30000)) + '/' + esc(String(a.days || state.payDays || 30)) + ' ngày</strong> bằng mã VietQR — hệ thống tự cộng dồn ngày và kích hoạt.';
     } else if (a && a.reason === 'paid' && a.paid_until) {
       html = '✅ <strong>Gói sử dụng còn hạn</strong> đến ' + esc(fmtAbs(a.paid_until)) + ' — cảm ơn bạn đã gia hạn CheckLive. Gia hạn sớm được cộng dồn thêm ngày.';
     }
@@ -931,7 +931,7 @@
       });
   }
 
-  /* ------------------------------------------------------------------ dùng thử 24h + thanh toán VietQR 30k/tháng */
+  /* ------------------------------------------------------------------ dùng thử miễn phí + thanh toán VietQR 30k/tháng */
   function fmtVnd(n) {
     var v = Math.max(0, Math.round(Number(n) || 0));
     try { return v.toLocaleString('vi-VN') + 'đ'; } catch (e) { return String(v) + 'đ'; }
@@ -1015,7 +1015,7 @@
     var hint = $('#pay-initial-hint');
     var start = $('#pay-start');
     if (blocked) {
-      if (title) title.textContent = 'Dùng thử 1 ngày đã kết thúc';
+      if (title) title.textContent = 'Dùng thử miễn phí đã kết thúc';
       if (desc) desc.innerHTML = 'Gia hạn chỉ <strong>' + esc(fmtVnd(price)) + '/' + esc(String(days)) + ' ngày</strong> để tiếp tục xem, thêm nick và nhận cảnh báo. Gói đang chọn: <strong>' + esc(fmtVnd(total)) + ' / ' + esc(String(months)) + ' tháng (' + esc(String(totalDays)) + ' ngày)</strong>. Bấm nút bên dưới để tạo mã QR VietQR — hệ thống <strong>tự cộng dồn ngày và kích hoạt ngay</strong> khi nhận đúng số tiền.';
       if (hint) hint.textContent = 'Bấm nút để tạo mã VietQR ' + fmtVnd(total) + ' cho ' + months + ' tháng (' + totalDays + ' ngày). Ngày sử dụng được cộng dồn.';
     } else {
@@ -1223,7 +1223,7 @@
     var e = res && res.error;
     var m = res && res.message ? String(res.message) : '';
     if (e === 'auth') return ['🔐', 'Phiên đăng nhập hết hạn', 'Vui lòng đăng nhập lại bằng Telegram.'];
-    if (e === 'payment_required') return ['💳', 'Cần gia hạn sử dụng', 'Dùng thử 1 ngày đã kết thúc — quét mã QR để gia hạn 30.000đ/tháng.'];
+    if (e === 'payment_required') return ['💳', 'Cần gia hạn sử dụng', 'Dùng thử miễn phí đã kết thúc — quét mã QR để gia hạn 30.000đ/tháng.'];
     if (e === 'uid') return ['🆔', 'Cần UID Telegram', 'Nhập UID Telegram của bạn để xem và thao tác trên danh sách của bạn.'];
     if (e === 'not_found') return ['🔎', 'Nick không còn trong danh sách', 'Có thể nick vừa được xóa ở nơi khác.'];
     if (e === 'rate') return ['⏳', 'Vừa kiểm tra xong', m || 'Nick vừa được kiểm tra ít giây trước — thử lại sau 15 giây.'];
@@ -1545,7 +1545,7 @@
     return webCall({ op: 'join', name: name || '', test: test !== false ? '1' : '0' }).then(function (res) {
       if (res && typeof res === 'object' && res.ok === true) return res;
       if (res && res.error === 'auth') { authExpired(); return { ok: false, error: 'auth', message: 'Phiên đăng nhập hết hạn.' }; }
-      if (res && res.error === 'payment_required') { showPaywall(res); return { ok: false, error: 'payment_required', message: 'Dùng thử 1 ngày đã kết thúc — hãy gia hạn để tiếp tục.' }; }
+      if (res && res.error === 'payment_required') { showPaywall(res); return { ok: false, error: 'payment_required', message: 'Dùng thử miễn phí đã kết thúc — hãy gia hạn để tiếp tục.' }; }
       if (res && res.error) return { ok: false, error: res.error, message: res.message };
       return { ok: false, error: 'network' };
     });

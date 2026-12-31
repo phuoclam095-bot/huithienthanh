@@ -76,7 +76,7 @@ insert into public.checklive_settings (key, value) values
   ('site_url', ''),
   -- Username Telegram cá nhân của admin (không có @) để bot /main, /admin tạo nút mở chat admin
   ('admin_username', ''),
-  -- Dùng thử 1 ngày + thu phí 30.000đ/tháng qua VietQR (SePay xác nhận tự động)
+  -- Dùng thử miễn phí + thu phí 30.000đ/tháng qua VietQR (SePay xác nhận tự động)
   ('trial_hours', '24'),
   ('price_vnd', '30000'),
   ('paid_days', '30'),
@@ -989,7 +989,7 @@ grant execute on function public.checklive_login_start() to service_role;
 revoke all on function public.checklive_login_poll(text) from public, anon, authenticated;
 grant execute on function public.checklive_login_poll(text) to service_role;
 
--- 8) Dùng thử 1 ngày + thu phí 30.000đ/tháng bằng VietQR (SePay tự xác nhận) ----
+-- 8) Dùng thử miễn phí + thu phí 30.000đ/tháng bằng VietQR (SePay tự xác nhận) ----
 create table if not exists public.checklive_members (
   uid text primary key,
   name text,
@@ -1059,7 +1059,7 @@ grant all on table public.checklive_payments to service_role;
 grant all on table public.checklive_sepay_events to service_role;
 grant select, insert, update, delete on table public.checklive_wallet_tx to service_role;
 
--- Kiểm tra quyền dùng: admin miễn phí; UID mới tự bắt đầu dùng thử 24 giờ;
+-- Kiểm tra quyền dùng: admin miễn phí; UID mới tự bắt đầu dùng thử miễn phí;
 -- còn hạn dùng thử hoặc paid_until > now() → ok; hết hạn → payment_required.
 create or replace function public.checklive_member_access(p_uid text)
 returns jsonb
