@@ -21,13 +21,13 @@
   <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icons/favicon-16.png" sizes="16x16" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/style.css?v=16">
+  <link rel="stylesheet" href="css/style.css?v=17">
 
   <!-- OneSignal Web SDK v16 -->
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <!-- Cấu hình + ứng dụng -->
   <script src="js/config.js?v=10" defer></script>
-  <script src="js/app.js?v=27" defer></script>
+  <script src="js/app.js?v=28" defer></script>
 </head>
 <body>
   <div class="orb orb-a" aria-hidden="true"></div>
@@ -101,6 +101,8 @@
         <p class="form-hint pay-ref-hint">Nhập mã người giới thiệu — người đó được cộng <strong>10%</strong> số tiền bạn nạp vào ví (gói 80.000đ → 8.000đ).</p>
         <div id="pay-initial" class="pay-initial">
           <button id="pay-start" class="btn btn-primary pay-start-btn" type="button">💳 Tạo mã QR thanh toán 30.000đ</button>
+          <button id="pay-wallet" class="btn" type="button" hidden></button>
+          <p class="form-hint" id="pay-wallet-hint" hidden></p>
           <p class="form-hint" id="pay-initial-hint">Bấm nút để tạo mã VietQR 30.000đ/tháng. Mỗi lần gia hạn cộng thêm 30 ngày; nếu đang còn hạn hoặc còn dùng thử thì được cộng dồn tiếp.</p>
         </div>
         <div class="pay-grid" id="pay-qr-area" hidden>
@@ -179,6 +181,7 @@
           <button class="bulk-item" id="btn-export" type="button" role="menuitem" title="Xuất danh sách nick ra tệp CSV">⬇️ Xuất CSV</button>
         </div>
       </div>
+      <button class="btn" id="btn-admin" type="button" title="Báo cáo doanh thu và trạng thái dịch vụ" hidden>📊 Quản trị</button>
     </section>
 
     <section id="notice" class="notice" hidden></section>
@@ -216,7 +219,16 @@
           <span>Ghi chú</span>
           <textarea id="edit-note" rows="3" maxlength="300" placeholder="Ghi chú (không bắt buộc)"></textarea>
         </label>
-        <p class="form-hint">Thay đổi được lưu ngay và hiển thị trên trang này.</p>
+        <label class="field" for="edit-alert-mode">
+          <span>Cảnh báo cho nick này</span>
+          <select id="edit-alert-mode">
+            <option value="all">🔔 Báo cả LIVE và DIE (mặc định)</option>
+            <option value="live">🟢 Chỉ báo khi LIVE</option>
+            <option value="die">🔴 Chỉ báo khi DIE</option>
+            <option value="off">🔕 Tắt cảnh báo nick này</option>
+          </select>
+        </label>
+        <p class="form-hint">Thay đổi được lưu ngay và hiển thị trên trang này. Tắt cảnh báo không ảnh hưởng theo dõi trạng thái hay lịch sử.</p>
         <div class="form-actions">
           <button class="btn" type="button" data-close>Hủy</button>
           <button class="btn btn-primary" type="submit">💾 Lưu thay đổi</button>
@@ -276,6 +288,28 @@
           <button class="btn" id="tg-pref-toggle" type="button" disabled>⏳ Đang kiểm tra…</button>
         </div>
       </div>
+      <div class="step-box" id="tg-quiet-box">
+        <div class="step-title">🌙 Giờ yên tĩnh (không gửi Telegram)</div>
+        <p class="step-text">Trong khoảng giờ này, cảnh báo Telegram cho chủ nick sẽ tạm tắt để không làm phiền. Thông báo trên ứng dụng vẫn gửi bình thường.</p>
+        <label class="check-row" for="quiet-toggle">
+          <input id="quiet-toggle" type="checkbox">
+          <span>Bật giờ yên tĩnh</span>
+        </label>
+        <div class="quiet-row">
+          <label class="field" for="quiet-start">
+            <span>Từ</span>
+            <select id="quiet-start"></select>
+          </label>
+          <label class="field" for="quiet-end">
+            <span>Đến</span>
+            <select id="quiet-end"></select>
+          </label>
+        </div>
+        <p class="form-hint" id="quiet-hint">Ví dụ: từ 23:00 đến 06:00 (giờ Việt Nam).</p>
+        <div class="form-actions">
+          <button class="btn" id="quiet-save" type="button">💾 Lưu giờ yên tĩnh</button>
+        </div>
+      </div>
       <div class="step-box" id="tg-step-bot">
         <div class="step-title"><span class="step-num">1</span> Lấy UID Telegram của bạn</div>
         <p class="step-text">Bấm nút dưới đây để mở bot Telegram, bấm <strong>Start</strong> (hoặc gửi <strong>/start</strong>) — bot sẽ trả lời <strong>UID</strong> (dãy số) của bạn.</p>
@@ -329,8 +363,28 @@
           <button class="btn btn-primary" type="button" id="notify-toggle" disabled>⏳ Đang chuẩn bị…</button>
         </div>
       </div>
-      <p class="form-hint" id="notify-iphone" hidden>Trên iPhone / iPad: hãy cài ứng dụng vào Màn hình chính, mở ứng dụng từ biểu tượng CheckLive rồi bật thông báo tại đây.</p>
+      <p class="form-hint" id="notify-iphone" hidden>📲 Trên iPhone / iPad: mở trang bằng <strong>Safari</strong> → bấm <strong>Chia sẻ</strong> → <strong>Thêm vào Màn hình chính</strong> → mở ứng dụng <strong>CheckLive</strong> từ biểu tượng ngoài màn hình chính → bấm <strong>Bật thông báo</strong> tại đây. Nếu chưa thấy thông báo ứng dụng, hãy dùng Telegram làm kênh chính.</p>
       <p class="form-hint">Bạn có thể tắt thông báo bất cứ lúc nào tại đây. Nếu lỡ chọn “Chặn”, hãy mở phần cài đặt của trình duyệt cho trang này và cho phép Thông báo.</p>
+    </div>
+  </div>
+
+  <div id="history-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="history-title">
+    <div class="modal-card">
+      <button class="modal-close" type="button" data-close aria-label="Đóng">✕</button>
+      <h3 id="history-title">📜 Lịch sử LIVE / DIE</h3>
+      <div id="history-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="ops-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="admin-title">
+    <div class="modal-card modal-wide">
+      <button class="modal-close" type="button" data-close aria-label="Đóng">✕</button>
+      <h3 id="admin-title">📊 Quản trị CheckLive</h3>
+      <div id="admin-body" class="modal-body"></div>
+      <div class="form-actions">
+        <button class="btn" type="button" id="admin-export" disabled>⬇️ Xuất doanh thu CSV</button>
+        <button class="btn btn-primary" type="button" data-close>Đóng</button>
+      </div>
     </div>
   </div>
 

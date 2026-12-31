@@ -41,8 +41,34 @@ alter table public.checklive_targets enable row level security;
 alter table public.checklive_targets add column if not exists owner_uid text;
 alter table public.checklive_targets add column if not exists avatar_url text;
 alter table public.checklive_targets add column if not exists platform text not null default 'facebook';
+-- Cài đặt cảnh báo riêng từng nick: all (mặc định) | live | die | off
+alter table public.checklive_targets add column if not exists alert_mode text not null default 'all';
+-- Thống kê thời lượng LIVE: mốc bắt đầu LIVE hiện tại + tổng số giây đã LIVE
+alter table public.checklive_targets add column if not exists live_started_at double precision;
+alter table public.checklive_targets add column if not exists live_seconds_total bigint not null default 0;
+-- Đánh dấu nick cần kiểm tra ưu tiên ngay (nút/nhắc kiểm tra ngay của bot)
+alter table public.checklive_targets add column if not exists force_check_at double precision;
 create index if not exists checklive_targets_owner_uid_idx on public.checklive_targets (owner_uid);
 create index if not exists checklive_targets_platform_idx on public.checklive_targets (platform);
+
+-- 1b) Lịch sử chuyển trạng thái LIVE/DIE theo từng nick (phục vụ thống kê thời lượng LIVE)
+create table if not exists public.checklive_status_history (
+  id bigserial primary key,
+  url text not null,
+  owner_uid text,
+  platform text not null default 'facebook',
+  status text not null,
+  prev_status text,
+  changed_at double precision not null,
+  duration_sec bigint,
+  display_name text,
+  note text,
+  created_at timestamptz not null default now()
+);
+create index if not exists checklive_status_history_url_idx on public.checklive_status_history (url, changed_at desc);
+alter table public.checklive_status_history enable row level security;
+revoke all on table public.checklive_status_history from public, anon, authenticated;
+grant select, insert, update, delete on table public.checklive_status_history to service_role;
 
 -- Bỏ quyền đọc công khai của bản cũ (nếu trước đây đã chạy file này)
 drop policy if exists "checklive_public_read_targets" on public.checklive_targets;
@@ -423,8 +449,8 @@ as $$
   from (
     select
       url, original_url, handle, kind, display_name, fb_uid, avatar_url, note, status, paused, platform,
-      last_checked_at, last_changed_at, last_latency_ms, last_outcome,
-      live_count, die_count, check_count, created_at
+      alert_mode, last_checked_at, last_changed_at, last_latency_ms, last_outcome,
+      live_count, die_count, check_count, created_at, live_started_at, live_seconds_total
     from public.checklive_targets
     where btrim(coalesce(p_uid, '')) ~ '^-?[0-9]{3,30}$'
       and (
@@ -457,7 +483,8 @@ create or replace function public.checklive_web_action(
   p_url text,
   p_note text default null,
   p_name text default null,
-  p_owner_uid text default null
+  p_owner_uid text default null,
+  p_alert_mode text default null
 ) returns jsonb
 language plpgsql
 security definer
@@ -472,6 +499,7 @@ declare
   v_nurl text;
   v_note text;
   v_platform text;
+  v_alert_mode text := lower(btrim(coalesce(p_alert_mode, '')));
   v_t record;
   v_count int := 0;
   v_admin text := btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), ''));
@@ -588,7 +616,8 @@ begin
     -- (tránh chèn dòng giả vào tin cảnh báo Telegram; web vẫn escape HTML khi hiển thị).
     update public.checklive_targets
        set note = nullif(left(btrim(regexp_replace(coalesce(p_note, ''), '\s+', ' ', 'g')), 300), ''),
-           display_name = coalesce(nullif(left(btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')), 120), ''), display_name)
+           display_name = coalesce(nullif(left(btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')), 120), ''), display_name),
+           alert_mode = case when v_alert_mode in ('all', 'live', 'die', 'off') then v_alert_mode else alert_mode end
      where url = v_url and (owner_uid = v_owner or (v_admin <> '' and v_owner = v_admin));
     v_ok := found;
   else
@@ -602,8 +631,8 @@ begin
 end;
 $$;
 
-revoke all on function public.checklive_web_action(text, text, text, text, text) from public, anon, authenticated;
-grant execute on function public.checklive_web_action(text, text, text, text, text) to service_role;
+revoke all on function public.checklive_web_action(text, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.checklive_web_action(text, text, text, text, text, text) to service_role;
 
 -- 6) Khách tự đăng ký UID Telegram để nhận cảnh báo + gửi tin thử ------------
 --    - Lưu UID vào checklive_subscribers (channel 'telegram', verified = true).
@@ -714,6 +743,51 @@ end;
 $$;
 revoke all on function public.checklive_telegram_pref(text, boolean) from public, anon, authenticated;
 grant execute on function public.checklive_telegram_pref(text, boolean) to service_role;
+
+-- 6c) Giờ yên tĩnh theo UID: tắt cảnh báo Telegram cho chủ nick trong khoảng giờ đã chọn (giờ VN).
+--     Thông báo ứng dụng (OneSignal) vẫn gửi bình thường.
+create or replace function public.checklive_quiet_pref(p_uid text, p_enabled boolean default null, p_start integer default null, p_end integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid text := btrim(coalesce(p_uid, ''));
+  v_enabled boolean;
+  v_start int;
+  v_end int;
+begin
+  if v_uid !~ '^-?[0-9]{3,30}$' then
+    return jsonb_build_object('ok', false, 'error', 'uid');
+  end if;
+  insert into public.checklive_members (uid) values (v_uid) on conflict (uid) do nothing;
+  if p_enabled is null and p_start is null and p_end is null then
+    select quiet_enabled, quiet_start, quiet_end into v_enabled, v_start, v_end
+      from public.checklive_members where uid = v_uid;
+    return jsonb_build_object('ok', true, 'enabled', coalesce(v_enabled, false), 'start', coalesce(v_start, 22), 'end', coalesce(v_end, 6));
+  end if;
+  select quiet_enabled, quiet_start, quiet_end into v_enabled, v_start, v_end
+    from public.checklive_members where uid = v_uid;
+  v_enabled := coalesce(p_enabled, coalesce(v_enabled, false));
+  if p_start is not null then
+    v_start := greatest(0, least(coalesce(p_start, 22), 23));
+  else
+    v_start := coalesce(v_start, 22);
+  end if;
+  if p_end is not null then
+    v_end := greatest(0, least(coalesce(p_end, 6), 23));
+  else
+    v_end := coalesce(v_end, 6);
+  end if;
+  update public.checklive_members
+     set quiet_enabled = v_enabled, quiet_start = v_start, quiet_end = v_end, updated_at = now()
+   where uid = v_uid;
+  return jsonb_build_object('ok', true, 'enabled', v_enabled, 'start', v_start, 'end', v_end);
+end;
+$$;
+revoke all on function public.checklive_quiet_pref(text, boolean, integer, integer) from public, anon, authenticated;
+grant execute on function public.checklive_quiet_pref(text, boolean, integer, integer) to service_role;
 
 -- 7) Đăng nhập web bằng Telegram Login Widget + phiên (session token) -------
 --    Web KHÔNG tự nhập UID nữa: bấm "Đăng nhập bằng Telegram", Telegram trả về
@@ -1004,6 +1078,10 @@ create table if not exists public.checklive_members (
 -- Nâng cấp an toàn cho DB đã có bảng cũ: thêm cột mã giới thiệu + ví hoa hồng
 alter table public.checklive_members add column if not exists referral_code text;
 alter table public.checklive_members add column if not exists wallet_balance bigint not null default 0;
+-- Giờ yên tĩnh: không gửi cảnh báo Telegram cho chủ nick trong khoảng quiet_start..quiet_end (giờ VN)
+alter table public.checklive_members add column if not exists quiet_enabled boolean not null default false;
+alter table public.checklive_members add column if not exists quiet_start smallint not null default 22;
+alter table public.checklive_members add column if not exists quiet_end smallint not null default 6;
 create unique index if not exists checklive_members_referral_code_idx
   on public.checklive_members (upper(referral_code)) where referral_code is not null;
 create table if not exists public.checklive_wallet_tx (
@@ -1080,6 +1158,9 @@ declare
   v_paid_until timestamptz;
   v_referral text;
   v_wallet bigint := 0;
+  v_quiet_enabled boolean := false;
+  v_quiet_start int := 22;
+  v_quiet_end int := 6;
 begin
   if v_uid !~ '^-?[0-9]{3,30}$' then
     return jsonb_build_object('ok', false, 'error', 'uid');
@@ -1119,21 +1200,25 @@ begin
   update public.checklive_members
      set referral_code = 'CL' || upper(substr(encode(digest(uid, 'sha256'), 'hex'), 1, 8))
    where uid = v_uid and coalesce(referral_code, '') = '';
-  select trial_ends_at, paid_until, referral_code, wallet_balance into v_trial_end, v_paid_until, v_referral, v_wallet
+  select trial_ends_at, paid_until, referral_code, wallet_balance, quiet_enabled, quiet_start, quiet_end
+    into v_trial_end, v_paid_until, v_referral, v_wallet, v_quiet_enabled, v_quiet_start, v_quiet_end
     from public.checklive_members where uid = v_uid;
   if v_paid_until is not null and v_paid_until > now() then
     return jsonb_build_object('ok', true, 'reason', 'paid', 'trial_ends_at', floor(extract(epoch from v_trial_end)), 'paid_until', floor(extract(epoch from v_paid_until)), 'price', v_price, 'days', v_days,
       'packages', jsonb_build_object('1', v_price, '3', v_price3, '6', v_price6, '12', v_price12),
-      'referral_code', coalesce(v_referral, ''), 'wallet_balance', coalesce(v_wallet, 0)::bigint);
+      'referral_code', coalesce(v_referral, ''), 'wallet_balance', coalesce(v_wallet, 0)::bigint,
+      'quiet_enabled', coalesce(v_quiet_enabled, false), 'quiet_start', coalesce(v_quiet_start, 22), 'quiet_end', coalesce(v_quiet_end, 6));
   end if;
   if v_trial_end is not null and v_trial_end > now() then
     return jsonb_build_object('ok', true, 'reason', 'trial', 'trial_ends_at', floor(extract(epoch from v_trial_end)), 'paid_until', null, 'price', v_price, 'days', v_days,
       'packages', jsonb_build_object('1', v_price, '3', v_price3, '6', v_price6, '12', v_price12),
-      'referral_code', coalesce(v_referral, ''), 'wallet_balance', coalesce(v_wallet, 0)::bigint);
+      'referral_code', coalesce(v_referral, ''), 'wallet_balance', coalesce(v_wallet, 0)::bigint,
+      'quiet_enabled', coalesce(v_quiet_enabled, false), 'quiet_start', coalesce(v_quiet_start, 22), 'quiet_end', coalesce(v_quiet_end, 6));
   end if;
   return jsonb_build_object('ok', false, 'error', 'payment_required', 'trial_ends_at', floor(extract(epoch from v_trial_end)), 'paid_until', floor(extract(epoch from v_paid_until)), 'price', v_price, 'days', v_days,
     'packages', jsonb_build_object('1', v_price, '3', v_price3, '6', v_price6, '12', v_price12),
-    'referral_code', coalesce(v_referral, ''), 'wallet_balance', coalesce(v_wallet, 0)::bigint);
+    'referral_code', coalesce(v_referral, ''), 'wallet_balance', coalesce(v_wallet, 0)::bigint,
+    'quiet_enabled', coalesce(v_quiet_enabled, false), 'quiet_start', coalesce(v_quiet_start, 22), 'quiet_end', coalesce(v_quiet_end, 6));
 end;
 $$;
 
@@ -1416,6 +1501,223 @@ revoke all on function public.checklive_payment_status(text, text) from public, 
 grant execute on function public.checklive_payment_status(text, text) to service_role;
 revoke all on function public.checklive_payment_confirm(text, text, integer, text, jsonb) from public, anon, authenticated;
 grant execute on function public.checklive_payment_confirm(text, text, integer, text, jsonb) to service_role;
+
+-- 9) Ví hoa hồng dùng để gia hạn + lịch sử LIVE/DIE + báo cáo quản trị ----------
+
+-- Gia hạn gói bằng số dư ví hoa hồng (trừ ví, cộng dồn ngày như thanh toán VietQR; không phát sinh hoa hồng mới).
+create or replace function public.checklive_wallet_pay(p_uid text, p_months integer default 1)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_uid text := btrim(coalesce(p_uid, ''));
+  v_months int := greatest(1, least(coalesce(p_months, 1), 12));
+  v_price int := 30000;
+  v_price3 int := 80000;
+  v_price6 int := 150000;
+  v_price12 int := 300000;
+  v_days int := 30;
+  v_amount int;
+  v_total_days int;
+  v_bal bigint := 0;
+  v_paid timestamptz;
+  v_paid_until timestamptz;
+  v_trial_ends timestamptz;
+begin
+  if v_uid !~ '^-?[0-9]{3,30}$' then
+    return jsonb_build_object('ok', false, 'error', 'uid');
+  end if;
+  if coalesce((public.checklive_member_access(v_uid) ->> 'reason'), '') = 'admin' then
+    return jsonb_build_object('ok', false, 'error', 'admin');
+  end if;
+  select greatest(1000, coalesce(nullif(btrim(value), '')::int, 30000)) into v_price from public.checklive_settings where key = 'price_vnd';
+  select greatest(1, coalesce(nullif(btrim(value), '')::int, 30)) into v_days from public.checklive_settings where key = 'paid_days';
+  select greatest(1000, coalesce(nullif(btrim(value), '')::int, 80000)) into v_price3 from public.checklive_settings where key = 'price_3m';
+  select greatest(1000, coalesce(nullif(btrim(value), '')::int, 150000)) into v_price6 from public.checklive_settings where key = 'price_6m';
+  select greatest(1000, coalesce(nullif(btrim(value), '')::int, 300000)) into v_price12 from public.checklive_settings where key = 'price_12m';
+  v_price := coalesce(v_price, 30000);
+  v_price3 := coalesce(v_price3, 80000);
+  v_price6 := coalesce(v_price6, 150000);
+  v_price12 := coalesce(v_price12, 300000);
+  v_days := coalesce(v_days, 30);
+  if v_months = 3 then
+    v_amount := v_price3; v_total_days := v_days * 3;
+  elsif v_months = 6 then
+    v_amount := v_price6; v_total_days := v_days * 6;
+  elsif v_months = 12 then
+    v_amount := v_price12; v_total_days := v_days * 12;
+  else
+    v_amount := v_price * v_months; v_total_days := v_days * v_months;
+  end if;
+  insert into public.checklive_members (uid) values (v_uid) on conflict (uid) do nothing;
+  select coalesce(wallet_balance, 0), paid_until, trial_ends_at into v_bal, v_paid_until, v_trial_ends
+    from public.checklive_members where uid = v_uid for update;
+  if v_bal < v_amount then
+    return jsonb_build_object('ok', false, 'error', 'insufficient_wallet', 'need', v_amount, 'wallet_balance', v_bal);
+  end if;
+  update public.checklive_members
+     set wallet_balance = v_bal - v_amount,
+         paid_until = greatest(now(), coalesce(v_paid_until, v_trial_ends, now())) + make_interval(days => v_total_days),
+         updated_at = now()
+   where uid = v_uid
+   returning wallet_balance, paid_until into v_bal, v_paid;
+  insert into public.checklive_wallet_tx (uid, amount, kind, from_uid)
+  values (v_uid, -v_amount, 'renewal', null);
+  return jsonb_build_object('ok', true, 'amount', v_amount, 'days', v_total_days, 'months', v_months,
+    'wallet_balance', v_bal, 'paid_until', floor(extract(epoch from v_paid)));
+end;
+$$;
+revoke all on function public.checklive_wallet_pay(text, integer) from public, anon, authenticated;
+grant execute on function public.checklive_wallet_pay(text, integer) to service_role;
+
+-- Lịch sử chuyển trạng thái + thống kê thời lượng LIVE của một nick (chỉ chủ nick hoặc admin).
+create or replace function public.checklive_target_history(p_uid text, p_url text, p_limit integer default 30)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid text := btrim(coalesce(p_uid, ''));
+  v_url text := btrim(coalesce(p_url, ''));
+  v_limit int := greatest(1, least(coalesce(p_limit, 30), 100));
+  v_admin text;
+  v_owner text;
+  v_t record;
+  v_events jsonb := '[]'::jsonb;
+begin
+  if v_uid !~ '^-?[0-9]{3,30}$' or v_url = '' then
+    return jsonb_build_object('ok', false, 'error', 'uid');
+  end if;
+  select btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), '')) into v_admin;
+  select * into v_t from public.checklive_targets where url = v_url;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'not_found');
+  end if;
+  v_owner := btrim(coalesce(v_t.owner_uid, ''));
+  if v_owner <> v_uid and not (v_admin <> '' and v_uid = v_admin and not coalesce((
+    select case when btrim(coalesce(value, '0')) ~ '^[0-9]+$'
+                then btrim(value)::bigint > floor(extract(epoch from now()))
+                else false end
+      from public.checklive_settings where key = 'admin_lock_until'
+  ), false)) then
+    return jsonb_build_object('ok', false, 'error', 'not_found');
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(h) order by h.changed_at desc), '[]'::jsonb) into v_events
+    from (
+      select status, prev_status, changed_at, duration_sec, display_name, note
+      from public.checklive_status_history
+      where url = v_url
+      order by changed_at desc
+      limit v_limit
+    ) h;
+  return jsonb_build_object('ok', true, 'url', v_url,
+    'status', v_t.status, 'live_started_at', v_t.live_started_at,
+    'live_seconds_total', coalesce(v_t.live_seconds_total, 0),
+    'event_count', (select count(*) from public.checklive_status_history where url = v_url),
+    'events', v_events);
+end;
+$$;
+revoke all on function public.checklive_target_history(text, text, integer) from public, anon, authenticated;
+grant execute on function public.checklive_target_history(text, text, integer) to service_role;
+
+-- Báo cáo doanh thu + trạng thái dịch vụ cho admin (chỉ đúng UID admin trong telegram_chat_id).
+create or replace function public.checklive_admin_stats(p_uid text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid text := btrim(coalesce(p_uid, ''));
+  v_admin text;
+  v_locked boolean := false;
+  v_rev_today bigint := 0;
+  v_rev_month bigint := 0;
+  v_rev_total bigint := 0;
+  v_orders_today int := 0;
+  v_orders_month int := 0;
+  v_orders_total int := 0;
+  v_days jsonb := '[]'::jsonb;
+  v_recent jsonb := '[]'::jsonb;
+  v_refs jsonb := '[]'::jsonb;
+  v_status jsonb := '{}'::jsonb;
+begin
+  if v_uid !~ '^-?[0-9]{3,30}$' then
+    return jsonb_build_object('ok', false, 'error', 'uid');
+  end if;
+  select btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), '')) into v_admin;
+  select coalesce((
+    select case when btrim(coalesce(value, '0')) ~ '^[0-9]+$'
+                then btrim(value)::bigint > floor(extract(epoch from now()))
+                else false end
+      from public.checklive_settings where key = 'admin_lock_until'
+  ), false) into v_locked;
+  if v_admin = '' or v_uid <> v_admin or v_locked then
+    return jsonb_build_object('ok', false, 'error', 'admin');
+  end if;
+  select coalesce(sum(amount), 0)::bigint,
+         count(*) filter (where (paid_at at time zone 'Asia/Ho_Chi_Minh')::date = (now() at time zone 'Asia/Ho_Chi_Minh')::date),
+         count(*) filter (where date_trunc('month', paid_at at time zone 'Asia/Ho_Chi_Minh') = date_trunc('month', now() at time zone 'Asia/Ho_Chi_Minh')),
+         count(*),
+         coalesce(sum(amount) filter (where (paid_at at time zone 'Asia/Ho_Chi_Minh')::date = (now() at time zone 'Asia/Ho_Chi_Minh')::date), 0)::bigint,
+         coalesce(sum(amount) filter (where date_trunc('month', paid_at at time zone 'Asia/Ho_Chi_Minh') = date_trunc('month', now() at time zone 'Asia/Ho_Chi_Minh')), 0)::bigint
+    into v_rev_total, v_orders_today, v_orders_month, v_orders_total, v_rev_today, v_rev_month
+    from public.checklive_payments
+   where status = 'paid' and paid_at is not null;
+  select coalesce(jsonb_agg(jsonb_build_object('day', to_char(d.day, 'DD/MM'), 'date', to_char(d.day, 'YYYY-MM-DD'), 'amount', coalesce(p.amount, 0), 'orders', coalesce(p.orders, 0)) order by d.day), '[]'::jsonb)
+    into v_days
+    from generate_series((current_date - 13), current_date, interval '1 day') d(day)
+    left join (
+      select (paid_at at time zone 'Asia/Ho_Chi_Minh')::date as day, sum(amount)::bigint as amount, count(*)::int as orders
+      from public.checklive_payments where status = 'paid' and paid_at is not null
+      group by 1
+    ) p on p.day = d.day::date;
+  select coalesce(jsonb_agg(to_jsonb(x) order by x.paid_at desc), '[]'::jsonb) into v_recent
+    from (
+      select code, uid, amount, days, floor(extract(epoch from paid_at)) as paid_at, coalesce(referral_code, '') as referral_code, coalesce(referral_reward, 0) as referral_reward
+      from public.checklive_payments where status = 'paid' and paid_at is not null
+      order by paid_at desc limit 20
+    ) x;
+  select coalesce(jsonb_agg(to_jsonb(x) order by x.reward desc), '[]'::jsonb) into v_refs
+    from (
+      select uid, sum(amount)::bigint as reward, count(*)::int as tx_count, count(distinct from_uid)::int as referred_count
+      from public.checklive_wallet_tx where kind = 'referral'
+      group by uid order by reward desc limit 10
+    ) x;
+  select jsonb_build_object(
+    'targets_total', (select count(*) from public.checklive_targets),
+    'targets_live', (select count(*) from public.checklive_targets where status = 'live' and not paused),
+    'targets_die', (select count(*) from public.checklive_targets where status = 'die' and not paused),
+    'targets_pending', (select count(*) from public.checklive_targets where status not in ('live', 'die') and not paused),
+    'targets_paused', (select count(*) from public.checklive_targets where paused),
+    'targets_error', (select count(*) from public.checklive_targets where last_outcome = 'error' or consecutive_errors > 0),
+    'members_total', (select count(*) from public.checklive_members),
+    'members_paid', (select count(*) from public.checklive_members where paid_until > now()),
+    'members_trial', (select count(*) from public.checklive_members where trial_ends_at > now() and coalesce(paid_until, now() - interval '1 second') <= now()),
+    'wallet_total', coalesce((select sum(wallet_balance) from public.checklive_members), 0),
+    'recent_errors', coalesce((
+      select jsonb_agg(to_jsonb(e) order by e.checked_at desc)
+      from (
+        select url, display_name, last_detail, last_checked_at as checked_at
+        from public.checklive_targets
+        where last_outcome = 'error' or consecutive_errors > 0
+        order by last_checked_at desc nulls last limit 10
+      ) e
+    ), '[]'::jsonb)
+  ) into v_status;
+  return jsonb_build_object('ok', true,
+    'revenue', jsonb_build_object('today', v_rev_today, 'month', v_rev_month, 'total', v_rev_total,
+      'orders_today', v_orders_today, 'orders_month', v_orders_month, 'orders_total', v_orders_total),
+    'daily', v_days, 'recent', v_recent, 'top_refs', v_refs, 'status', v_status);
+end;
+$$;
+revoke all on function public.checklive_admin_stats(text) from public, anon, authenticated;
+grant execute on function public.checklive_admin_stats(text) to service_role;
 
 -- 10) Nhắc sắp hết hạn dùng thử / gói trả phí (chống gửi trùng bằng checklive_reminder_log) ----
 create table if not exists public.checklive_reminder_log (

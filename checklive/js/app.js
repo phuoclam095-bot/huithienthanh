@@ -25,6 +25,7 @@
   };
   var cfg = Object.assign({}, DEFAULTS, window.CHECKLIVE_CONFIG || {});
   var SESSION_KEY = 'checklive-web-session';
+  var REF_KEY = 'checklive-ref-code';
 
   var STATUS = {
     live: { tone: 'live', label: 'LIVE' },
@@ -91,6 +92,11 @@
     newUrls: {},
     pendingScroll: null,
     deepLinkWanted: null,
+    sharedUrl: null,
+    addPending: false,
+    historyUrl: null,
+    adminStats: null,
+    quietBusy: false,
   };
 
   var pollingTimer = null;
@@ -183,6 +189,8 @@
       var isAdmin = !!(state.access && state.access.reason === 'admin');
       payBtn.hidden = !logged || needsSetup || isAdmin || paywall;
     }
+    var adminBtn = $('#btn-admin');
+    if (adminBtn) adminBtn.hidden = !(logged && state.access && state.access.reason === 'admin') || needsSetup;
     updateBulkButtons();
     if (!logged && !needsSetup) startTelegramLogin(false);
   }
@@ -280,6 +288,21 @@
     if (!start || !end || end < start) return null;
     return Math.max(0, (end - start) * 1000);
   }
+  function liveNowMs(t) {
+    if (!t) return 0;
+    var st = String(t.status || '').toLowerCase();
+    if (st !== 'live' || t.paused) return 0;
+    var start = Number(t.live_started_at || 0) || Number(t.last_changed_at || 0);
+    if (!start) return 0;
+    return Math.max(0, (Math.floor(Date.now() / 1000) - start) * 1000);
+  }
+  function liveModeLabel(mode) {
+    var m = String(mode || 'all').toLowerCase();
+    if (m === 'live') return '🟢 Chỉ báo LIVE';
+    if (m === 'die') return '🔴 Chỉ báo DIE';
+    if (m === 'off') return '🔕 Tắt cảnh báo';
+    return '';
+  }
   function normalizeRow(row) {
     var r = row || {};
     var out = {};
@@ -294,11 +317,15 @@
     out.note = r.note == null ? null : String(r.note);
     out.status = String(r.status || 'pending').toLowerCase();
     out.paused = !!r.paused;
+    var am = String(r.alert_mode || 'all').toLowerCase();
+    out.alert_mode = ['all', 'live', 'die', 'off'].indexOf(am) !== -1 ? am : 'all';
     out.last_checked_at = r.last_checked_at == null ? null : Number(r.last_checked_at);
     out.last_changed_at = r.last_changed_at == null ? null : Number(r.last_changed_at);
     out.last_latency_ms = r.last_latency_ms == null ? null : Number(r.last_latency_ms);
     out.live_count = r.live_count == null ? 0 : Number(r.live_count);
     out.die_count = r.die_count == null ? 0 : Number(r.die_count);
+    out.live_started_at = r.live_started_at == null ? null : Number(r.live_started_at);
+    out.live_seconds_total = r.live_seconds_total == null ? 0 : Number(r.live_seconds_total);
     out.created_at = r.created_at == null ? 0 : Number(r.created_at);
     return out;
   }
@@ -469,6 +496,16 @@
     if (procMs != null) {
       meta.push('<span class="meta-chip" title="Từ lúc thêm vào đến khi chuyển đổi trạng thái">⚡ Thời gian xử lý: <b>' + esc(fmtDur(procMs)) + '</b></span>');
     }
+    var liveNow = liveNowMs(t);
+    if (liveNow > 0) {
+      meta.push('<span class="meta-chip" title="Nick đang LIVE liên tục từ lúc chuyển trạng thái">🟢 Đang LIVE: <b>' + esc(fmtDur(liveNow)) + '</b></span>');
+    }
+    var totalLive = Number(t.live_seconds_total || 0);
+    if (totalLive > 0) {
+      meta.push('<span class="meta-chip" title="Tổng thời gian nick đã LIVE">⏱ Tổng LIVE: <b>' + esc(fmtDur(totalLive * 1000)) + '</b></span>');
+    }
+    var modeLabel = liveModeLabel(t.alert_mode);
+    if (modeLabel) meta.push('<span class="meta-chip" title="Cài đặt cảnh báo riêng của nick này">' + esc(modeLabel) + '</span>');
     if (!meta.length) meta.push('<span class="meta-chip">🕒 Chưa có lần kiểm tra nào</span>');
 
     var toggleLabel = t.paused ? '▶️ Theo dõi tiếp' : '⏸ Tạm dừng';
@@ -477,7 +514,8 @@
       '<div class="card-actions">' +
         '<button class="chip-btn chip-check" type="button" data-act="check" data-url="' + esc(t.url) + '" title="Kiểm tra trạng thái nick này ngay">⚡ Kiểm tra ngay</button>' +
         '<button class="chip-btn' + toggleClass + '" type="button" data-act="toggle" data-url="' + esc(t.url) + '" title="' + (t.paused ? 'Bật lại theo dõi nick này' : 'Tạm dừng theo dõi nick này') + '">' + toggleLabel + '</button>' +
-        '<button class="chip-btn" type="button" data-act="edit" data-url="' + esc(t.url) + '" title="Sửa tên hiển thị / ghi chú">✏️ Sửa</button>' +
+        '<button class="chip-btn" type="button" data-act="edit" data-url="' + esc(t.url) + '" title="Sửa tên hiển thị / ghi chú / cảnh báo">✏️ Sửa</button>' +
+        '<button class="chip-btn" type="button" data-act="history" data-url="' + esc(t.url) + '" title="Xem lịch sử LIVE / DIE và thời lượng LIVE">📜 Lịch sử</button>' +
         '<button class="chip-btn chip-share" type="button" data-act="share" data-url="' + esc(t.url) + '" title="Gửi / sao chép link Facebook của nick">📤 Gửi link</button>' +
         '<button class="chip-btn chip-danger" type="button" data-act="delete" data-url="' + esc(t.url) + '" title="Xóa nick khỏi danh sách theo dõi">🗑 Xóa</button>' +
       '</div>';
@@ -590,9 +628,10 @@
     if (!code) { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
     el.innerHTML = '<div class="access-banner-row"><div>🎁 Mã giới thiệu của bạn: <strong class="ref-code">' + esc(code) + '</strong>' +
-      '<button class="link-btn ref-copy-btn" type="button" data-action="copy-ref" data-code="' + esc(code) + '">Sao chép</button>' +
+      '<button class="link-btn ref-copy-btn" type="button" data-action="copy-ref" data-code="' + esc(code) + '">Sao chép mã</button>' +
+      '<button class="link-btn ref-copy-btn" type="button" data-action="copy-ref-link" data-code="' + esc(code) + '">Sao chép link</button>' +
       ' · 💰 Ví hoa hồng: <strong class="ref-wallet">' + esc(fmtVnd(wallet)) + '</strong>' +
-      '<span> — nhận 10% mỗi lần người được giới thiệu nạp tiền.</span></div></div>';
+      '<span> — nhận 10% mỗi lần người được giới thiệu nạp tiền. Có thể dùng số dư ví để gia hạn.</span></div></div>';
   }
 
   /* ------------------------------------------------------------------ render main */
@@ -626,6 +665,7 @@
     if (visible.length) {
       var sig = visible.map(function (t) {
         return [t.url, t.display_name, t.handle, t.kind, t.fb_uid, t.note, t.status, t.paused ? 1 : 0,
+          t.alert_mode, t.live_started_at, t.live_seconds_total,
           t.last_checked_at, t.last_changed_at, t.created_at, t.live_count, t.die_count,
           state.highlightUrl === t.url ? 1 : 0, state.flashUrl === t.url ? 1 : 0, state.newUrls[t.url] ? 1 : 0].join('~');
       }).join('||');
@@ -919,6 +959,12 @@
           });
         }
         applyDeepLink(false);
+        if ((state.sharedUrl || state.addPending) && isLoggedIn() && !state.paywallBlocked) {
+          var want = state.sharedUrl || '';
+          state.sharedUrl = null;
+          state.addPending = false;
+          setTimeout(function () { openAddModal(want); }, 60);
+        }
         scheduleRender();
       })
       .catch(function (err) {
@@ -978,6 +1024,87 @@
     var defaults = { '1': Number(state.payPrice || 30000), '3': 80000, '6': 150000, '12': 300000 };
     return defaults[m] || Number(state.payPrice || 30000);
   }
+  function getSavedRefCode() {
+    try {
+      var v = String(localStorage.getItem(REF_KEY) || '').trim().toUpperCase();
+      return /^CL[0-9A-F]{8}$/.test(v) ? v : '';
+    } catch (e) { return ''; }
+  }
+  function saveRefCode(code) {
+    var v = String(code || '').trim().toUpperCase();
+    if (!/^CL[0-9A-F]{8}$/.test(v)) return '';
+    try { localStorage.setItem(REF_KEY, v); } catch (e) { /* ignore */ }
+    return v;
+  }
+  function captureRefFromUrl() {
+    try {
+      var params = new URLSearchParams(location.search);
+      var ref = String(params.get('ref') || '').trim().toUpperCase();
+      if (/^CL[0-9A-F]{8}$/.test(ref)) saveRefCode(ref);
+    } catch (e) { /* ignore */ }
+  }
+  function prefillRefInput() {
+    var el = $('#pay-ref-code');
+    if (!el) return;
+    if (String(el.value || '').trim()) return;
+    var saved = getSavedRefCode();
+    var own = state.access && state.access.referral_code ? String(state.access.referral_code).toUpperCase() : '';
+    if (saved && saved !== own) el.value = saved;
+  }
+  function renderWalletPay() {
+    var btn = $('#pay-wallet');
+    var hint = $('#pay-wallet-hint');
+    if (!btn) return;
+    var a = state.access || {};
+    var wallet = Number(a.wallet_balance || 0);
+    var total = packagePrice(payMonthsNow());
+    var isAdmin = a.reason === 'admin';
+    var enough = wallet > 0 && wallet >= total && !isAdmin;
+    btn.hidden = !(wallet > 0) || isAdmin;
+    btn.disabled = !enough || !!state.paymentStarting;
+    if (wallet > 0) {
+      btn.textContent = enough
+        ? ('💰 Dùng số dư ví thanh toán ' + fmtVnd(total))
+        : ('💰 Ví có ' + fmtVnd(wallet) + ' — chưa đủ gói ' + fmtVnd(total));
+    }
+    if (hint) {
+      hint.hidden = !(wallet > 0 && !enough);
+      if (wallet > 0 && !enough) hint.textContent = 'Số dư ví chưa đủ cho gói đang chọn. Bạn có thể giới thiệu thêm bạn bè để nhận 10% hoặc thanh toán bằng mã QR bên dưới.';
+    }
+  }
+  function payWithWallet() {
+    if (!isLoggedIn() || state.paymentStarting) return;
+    var months = payMonthsNow();
+    var total = packagePrice(months);
+    var a = state.access || {};
+    if (Number(a.wallet_balance || 0) < total) return;
+    state.paymentStarting = true;
+    renderWalletPay();
+    var hint = $('#pay-initial-hint');
+    if (hint) hint.textContent = 'Đang trừ số dư ví và gia hạn gói…';
+    webCall({ op: 'wallet_pay', months: months }).then(function (res) {
+      state.paymentStarting = false;
+      if (res && res.error === 'auth') { authExpired(); return; }
+      if (!res || res.ok !== true) {
+        var msg = (res && res.error === 'insufficient_wallet') ? 'Số dư ví không đủ để thanh toán gói này.'
+          : ((res && res.message) ? String(res.message) : 'Chưa thanh toán được bằng ví. Vui lòng thử lại.');
+        if (hint) hint.textContent = msg;
+        renderWalletPay();
+        toast('warn', '⚠️', 'Chưa thanh toán bằng ví được', msg);
+        return;
+      }
+      stopPayPolling();
+      state.payment = null;
+      state.paywall = null;
+      state.paywallBlocked = false;
+      state.paymentStarting = false;
+      if (state.access) state.access.wallet_balance = Number(res.wallet_balance || 0);
+      closeAllModals();
+      applyUidUi();
+      toast('live', '✅', 'Đã gia hạn bằng số dư ví', 'Đã cộng ' + String(res.days || 0) + ' ngày sử dụng. Ví còn ' + fmtVnd(res.wallet_balance || 0) + '.');
+      loadMemberAndTargets();
+    });
+  }
   function renderPaywallTerms() {
     var wrap = $('#pay-terms-wrap');
     if (wrap) wrap.hidden = false;
@@ -1002,6 +1129,7 @@
         ? 'Thanh toán một lần — ngày sử dụng được cộng dồn, không tự động trừ tiền.'
         : ('Gói ' + months + ' tháng · ' + fmtVnd(total) + (save > 0 ? (' (tiết kiệm ' + fmtVnd(save) + ')') : '') + ' = ' + totalDays + ' ngày — thanh toán một lần, không tự động trừ tiền.');
     }
+    renderWalletPay();
   }
   function renderPaywallCopy() {
     var blocked = !!state.paywallBlocked;
@@ -1118,8 +1246,10 @@
     state.payPrice = Number((info && info.price) || (state.access && state.access.price) || 30000);
     state.payDays = Number((info && info.days) || (state.access && state.access.days) || 30);
     state.payPackages = normalizePackages((info && info.packages) || (state.access && state.access.packages));
+    if (info && info.wallet_balance !== undefined) state.access = info;
     state.payMonths = 1;
     var refEl = $('#pay-ref-code'); if (refEl) refEl.value = '';
+    prefillRefInput();
     stopPayPolling();
     state.payment = null;
     state.paymentStarting = false;
@@ -1210,6 +1340,7 @@
       url: url,
       note: extra.note == null ? '' : String(extra.note),
       name: extra.name == null ? '' : String(extra.name),
+      alert_mode: extra.alert_mode == null ? '' : String(extra.alert_mode),
     }).then(function (res) {
       if (!res) return { ok: false, error: 'network' };
       if (res.error === 'auth') { authExpired(); return { ok: false, error: 'auth' }; }
@@ -1261,8 +1392,10 @@
     editingUrl = url;
     var nameEl = $('#edit-name');
     var noteEl = $('#edit-note');
+    var modeEl = $('#edit-alert-mode');
     if (nameEl) nameEl.value = String(t.display_name || '');
     if (noteEl) noteEl.value = String(t.note || '');
+    if (modeEl) modeEl.value = ['all', 'live', 'die', 'off'].indexOf(String(t.alert_mode || 'all')) !== -1 ? String(t.alert_mode || 'all') : 'all';
     openModal('#edit-modal');
   }
   function submitEdit(e) {
@@ -1271,11 +1404,58 @@
     var url = editingUrl;
     var nameEl = $('#edit-name');
     var noteEl = $('#edit-note');
+    var modeEl = $('#edit-alert-mode');
     var name = nameEl ? String(nameEl.value || '').trim() : '';
     var note = noteEl ? String(noteEl.value || '').trim() : '';
+    var alertMode = modeEl ? String(modeEl.value || 'all').trim() : 'all';
     editingUrl = null;
     closeModal('#edit-modal');
-    tryAction('edit', url, { name: name, note: note }, { tone: 'live', ico: '✏️', title: 'Đã lưu thay đổi', text: 'Tên hiển thị và ghi chú đã được cập nhật.' });
+    tryAction('edit', url, { name: name, note: note, alert_mode: alertMode }, { tone: 'live', ico: '✏️', title: 'Đã lưu thay đổi', text: 'Tên hiển thị, ghi chú và cài đặt cảnh báo đã được cập nhật.' });
+  }
+  function openHistory(url) {
+    var t = findTarget(url);
+    if (!t) return;
+    state.historyUrl = url;
+    var title = $('#history-title');
+    if (title) title.textContent = '📜 Lịch sử LIVE / DIE — ' + displayName(t);
+    var body = $('#history-body');
+    if (body) body.innerHTML = '<p class="form-hint">Đang tải lịch sử…</p>';
+    openModal('#history-modal');
+    webCall({ op: 'history', url: url }).then(function (res) {
+      if (state.historyUrl !== url) return;
+      if (res && res.error === 'auth') { closeModal('#history-modal'); authExpired(); return; }
+      if (res && res.error === 'payment_required') { closeModal('#history-modal'); showPaywall(res); return; }
+      if (!res || res.ok !== true) {
+        if (body) body.innerHTML = '<p class="form-hint">Chưa tải được lịch sử. Vui lòng thử lại.</p>';
+        return;
+      }
+      var events = Array.isArray(res.events) ? res.events : [];
+      var totalSec = Number(res.live_seconds_total || 0);
+      var start = Number(res.live_started_at || 0);
+      var nowSec = Math.floor(Date.now() / 1000);
+      var nowLive = String(res.status || t.status || '').toLowerCase() === 'live' && start > 0 && !t.paused
+        ? Math.max(0, nowSec - start) : 0;
+      var base = (state.targets.filter(function (x) { return x.url === url; })[0] || {});
+      var html = '<div class="hist-summary">' +
+        '<span class="meta-chip">⏱ Tổng LIVE: <b>' + esc(fmtDur((totalSec + nowLive) * 1000)) + '</b></span>' +
+        (nowLive > 0 ? '<span class="meta-chip">🟢 Đang LIVE: <b>' + esc(fmtDur(nowLive * 1000)) + '</b></span>' : '') +
+        '<span class="meta-chip">🔄 Số lần đổi trạng thái: <b>' + esc(String(Number(res.event_count || events.length) || events.length)) + '</b></span>' +
+        '</div>';
+      if (!events.length) {
+        html += '<p class="form-hint">Chưa có lần chuyển LIVE / DIE nào được ghi nhận. Lịch sử sẽ bắt đầu từ lần đổi trạng thái tiếp theo.</p>';
+      } else {
+        html += '<ul class="hist-list">' + events.map(function (ev) {
+          var st = String(ev.status || '').toLowerCase();
+          var prev = String(ev.prev_status || '').trim();
+          var toLabel = st === 'live' ? '🟢 LIVE' : (st === 'die' ? '🔴 DIE' : esc(st.toUpperCase()));
+          var trans = prev ? (prev.toUpperCase() + ' → ') : '';
+          var dur = ev.duration_sec == null ? '' : (' · LIVE ' + fmtDur(Number(ev.duration_sec) * 1000));
+          return '<li class="hist-item"><span><strong>' + esc(trans) + toLabel + '</strong>' + esc(dur) + '</span>' +
+            '<small>' + esc(fmtAbs(ev.changed_at)) + '</small></li>';
+        }).join('') + '</ul>';
+      }
+      if (body) body.innerHTML = html;
+    });
   }
   function openDelete(url) {
     var t = findTarget(url);
@@ -1339,6 +1519,7 @@
     var t = findTarget(url);
     if (act === 'share') { shareTarget(url); return; }
     if (act === 'edit') { openEdit(url); return; }
+    if (act === 'history') { openHistory(url); return; }
     if (act === 'delete') { openDelete(url); return; }
     if (act === 'check') {
       if (!t) return;
@@ -1366,13 +1547,17 @@
     btn.disabled = !!busy;
     btn.textContent = busy ? '⏳ Đang thêm…' : '➕ Thêm vào theo dõi';
   }
-  function openAddModal() {
+  function openAddModal(prefill) {
     if (!isLoggedIn()) { authExpired(); return; }
     setAddError('');
     setAddBusy(false);
-    var url = $('#add-url'); if (url) url.value = '';
+    var pre = (typeof prefill === 'string' && prefill.trim()) ? prefill.trim() : '';
+    if (!pre && state.sharedUrl) { pre = String(state.sharedUrl || '').trim(); state.sharedUrl = null; }
+    var url = $('#add-url');
+    if (url) url.value = pre;
     var note = $('#add-note'); if (note) note.value = '';
     openModal('#add-modal');
+    if (pre) toast('live', '📲', 'Đã điền sẵn link vừa chia sẻ', 'Kiểm tra link rồi bấm Thêm vào theo dõi.');
   }
   function submitAdd(e) {
     if (e) e.preventDefault();
@@ -1533,10 +1718,79 @@
       else toast('warn', '🔕', 'Đã tắt thông báo Telegram', 'Bạn sẽ không nhận cảnh báo qua Telegram nữa; thông báo trên ứng dụng vẫn giữ nguyên.');
     });
   }
+  function initQuietSelects() {
+    var s = $('#quiet-start'), e = $('#quiet-end');
+    if (!s || !e || s.options.length) return;
+    for (var h = 0; h < 24; h++) {
+      var label = pad(h) + ':00';
+      var o1 = document.createElement('option'); o1.value = String(h); o1.textContent = label; s.appendChild(o1);
+      var o2 = document.createElement('option'); o2.value = String(h); o2.textContent = label; e.appendChild(o2);
+    }
+  }
+  function renderQuietPref() {
+    initQuietSelects();
+    var a = state.access || {};
+    var en = !!a.quiet_enabled;
+    var start = Number(a.quiet_start == null ? 22 : a.quiet_start);
+    var end = Number(a.quiet_end == null ? 6 : a.quiet_end);
+    var cb = $('#quiet-toggle'); if (cb) cb.checked = en;
+    var s = $('#quiet-start'); if (s) s.value = String(start >= 0 && start <= 23 ? start : 22);
+    var e = $('#quiet-end'); if (e) e.value = String(end >= 0 && end <= 23 ? end : 6);
+    var btn = $('#quiet-save');
+    if (btn) {
+      btn.disabled = !!state.quietBusy;
+      btn.textContent = state.quietBusy ? '⏳ Đang lưu…' : '💾 Lưu giờ yên tĩnh';
+    }
+    var hint = $('#quiet-hint');
+    if (hint) {
+      hint.textContent = en
+        ? ('Đang bật: không gửi Telegram từ ' + pad(start) + ':00 đến ' + pad(end) + ':00 (giờ Việt Nam). Thông báo ứng dụng vẫn gửi bình thường.')
+        : 'Đang tắt. Bật để tạm ngừng cảnh báo Telegram trong khoảng giờ bạn chọn (ví dụ 23:00 – 06:00).';
+    }
+  }
+  function saveQuietPref() {
+    if (!isLoggedIn() || state.quietBusy) return;
+    var cb = $('#quiet-toggle');
+    var s = $('#quiet-start');
+    var e = $('#quiet-end');
+    var enabled = !!(cb && cb.checked);
+    var start = Number(s ? s.value : 22);
+    var end = Number(e ? e.value : 6);
+    if (enabled && start === end) {
+      toast('warn', '🌙', 'Giờ yên tĩnh chưa hợp lệ', 'Giờ bắt đầu và kết thúc phải khác nhau.');
+      return;
+    }
+    state.quietBusy = true;
+    renderQuietPref();
+    webCall({
+      op: 'quiet_pref',
+      quiet_enabled: enabled ? '1' : '0',
+      quiet_start: String(start),
+      quiet_end: String(end),
+    }).then(function (res) {
+      state.quietBusy = false;
+      if (res && res.error === 'auth') { authExpired(); return; }
+      if (!res || res.ok !== true) {
+        renderQuietPref();
+        toast('warn', '⚠️', 'Chưa lưu được giờ yên tĩnh', 'Kiểm tra kết nối mạng và thử lại.');
+        return;
+      }
+      if (state.access) {
+        state.access.quiet_enabled = !!res.enabled;
+        state.access.quiet_start = Number(res.start);
+        state.access.quiet_end = Number(res.end);
+      }
+      renderQuietPref();
+      toast('live', '🌙', 'Đã lưu giờ yên tĩnh', res.enabled
+        ? ('Không gửi Telegram từ ' + pad(Number(res.start)) + ':00 đến ' + pad(Number(res.end)) + ':00 (giờ VN). Thông báo ứng dụng vẫn gửi.')
+        : 'Đã tắt giờ yên tĩnh — cảnh báo Telegram hoạt động bình thường.');
+    });
+  }
   function openTelegramModal() {
     if (!isLoggedIn()) { applyUidUi(); scheduleRender(); return; }
     setTgBusy(false);
     syncTelegramModal();
+    renderQuietPref();
     openModal('#telegram-modal');
     loadTelegramPref();
   }
@@ -1975,6 +2229,99 @@
     }
   }
 
+  /* ------------------------------------------------------------------ quản trị: doanh thu + trạng thái dịch vụ */
+  function renderAdminStats(d) {
+    var body = $('#admin-body');
+    if (!body) return;
+    var rev = (d && d.revenue) || {};
+    var st = (d && d.status) || {};
+    var html = '<div class="admin-grid">' +
+      '<div class="admin-stat"><small>Doanh thu hôm nay</small><strong>' + esc(fmtVnd(rev.today || 0)) + '</strong></div>' +
+      '<div class="admin-stat"><small>Doanh thu tháng này</small><strong>' + esc(fmtVnd(rev.month || 0)) + '</strong></div>' +
+      '<div class="admin-stat"><small>Tổng doanh thu</small><strong>' + esc(fmtVnd(rev.total || 0)) + '</strong></div>' +
+      '<div class="admin-stat"><small>Đơn đã thanh toán</small><strong>' + esc(String(rev.orders_total || 0)) + '</strong><small>Hôm nay: ' + esc(String(rev.orders_today || 0)) + ' · Tháng: ' + esc(String(rev.orders_month || 0)) + '</small></div>' +
+      '</div>';
+    html += '<div class="admin-section"><h4>📡 Trạng thái dịch vụ</h4><div class="admin-grid">' +
+      '<div class="admin-stat"><small>Nick đang theo dõi</small><strong>' + esc(String(st.targets_total || 0)) + '</strong><small>Live ' + esc(String(st.targets_live || 0)) + ' · Die ' + esc(String(st.targets_die || 0)) + ' · Chờ ' + esc(String(st.targets_pending || 0)) + ' · Tạm dừng ' + esc(String(st.targets_paused || 0)) + '</small></div>' +
+      '<div class="admin-stat"><small>Nick lỗi quét</small><strong>' + esc(String(st.targets_error || 0)) + '</strong><small>Kiểm tra lại nick lỗi / cookie Facebook</small></div>' +
+      '<div class="admin-stat"><small>Thành viên</small><strong>' + esc(String(st.members_total || 0)) + '</strong><small>Gói còn hạn ' + esc(String(st.members_paid || 0)) + ' · Dùng thử ' + esc(String(st.members_trial || 0)) + '</small></div>' +
+      '<div class="admin-stat"><small>Tổng số dư ví</small><strong>' + esc(fmtVnd(st.wallet_total || 0)) + '</strong></div>' +
+      '</div></div>';
+    var daily = Array.isArray(d && d.daily) ? d.daily : [];
+    if (daily.length) {
+      html += '<div class="admin-section"><h4>📈 Doanh thu 14 ngày gần nhất</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Ngày</th><th>Doanh thu</th><th>Đơn</th></tr></thead><tbody>' +
+        daily.map(function (x) { return '<tr><td>' + esc(x.day || x.date || '') + '</td><td>' + esc(fmtVnd(x.amount || 0)) + '</td><td>' + esc(String(x.orders || 0)) + '</td></tr>'; }).join('') +
+        '</tbody></table></div></div>';
+    }
+    var recent = Array.isArray(d && d.recent) ? d.recent : [];
+    html += '<div class="admin-section"><h4>🧾 Đơn gần đây</h4>' + (recent.length
+      ? '<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Thời gian</th><th>Mã</th><th>UID</th><th>Số tiền</th><th>Ngày</th><th>Mã GT</th></tr></thead><tbody>' +
+        recent.map(function (o) {
+          return '<tr><td>' + esc(fmtAbs(o.paid_at)) + '</td><td>' + esc(o.code || '') + '</td><td>' + esc(o.uid || '') + '</td><td>' + esc(fmtVnd(o.amount || 0)) + '</td><td>' + esc(String(o.days || '')) + '</td><td>' + esc(o.referral_code || '—') + '</td></tr>';
+        }).join('') + '</tbody></table></div>'
+      : '<p class="form-hint">Chưa có giao dịch nào.</p>') + '</div>';
+    var refs = Array.isArray(d && d.top_refs) ? d.top_refs : [];
+    if (refs.length) {
+      html += '<div class="admin-section"><h4>👥 Top người giới thiệu</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>UID</th><th>Hoa hồng</th><th>Lượt</th><th>Người giới thiệu</th></tr></thead><tbody>' +
+        refs.map(function (r) { return '<tr><td>' + esc(r.uid || '') + '</td><td>' + esc(fmtVnd(r.reward || 0)) + '</td><td>' + esc(String(r.tx_count || 0)) + '</td><td>' + esc(String(r.referred_count || 0)) + '</td></tr>'; }).join('') +
+        '</tbody></table></div></div>';
+    }
+    var errs = Array.isArray(st.recent_errors) ? st.recent_errors : [];
+    if (errs.length) {
+      html += '<div class="admin-section"><h4>⚠️ Cảnh báo lỗi gần đây</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Nick</th><th>Lỗi</th><th>Lúc</th></tr></thead><tbody>' +
+        errs.map(function (e) { return '<tr><td>' + esc(e.display_name || e.url || '') + '</td><td>' + esc(e.last_detail || '') + '</td><td>' + esc(fmtAbs(e.checked_at)) + '</td></tr>'; }).join('') +
+        '</tbody></table></div></div>';
+    }
+    body.innerHTML = html;
+    var exp = $('#admin-export'); if (exp) exp.disabled = false;
+  }
+  function loadAdminStats() {
+    webCall({ op: 'admin_stats' }).then(function (res) {
+      if (res && res.error === 'auth') { closeModal('#ops-modal'); authExpired(); return; }
+      if (res && res.error === 'payment_required') { closeModal('#ops-modal'); showPaywall(res); return; }
+      if (!res || res.ok !== true) {
+        var body = $('#admin-body');
+        if (body) body.innerHTML = '<p class="form-hint">Không tải được báo cáo quản trị. Tài khoản này không có quyền quản trị hoặc kết nối lỗi.</p>';
+        return;
+      }
+      state.adminStats = res;
+      renderAdminStats(res);
+    });
+  }
+  function openAdmin() {
+    if (!isLoggedIn()) { authExpired(); return; }
+    var body = $('#admin-body');
+    if (body) body.innerHTML = '<p class="form-hint">Đang tải báo cáo…</p>';
+    var exp = $('#admin-export'); if (exp) exp.disabled = true;
+    state.adminStats = null;
+    openModal('#ops-modal');
+    loadAdminStats();
+  }
+  function exportAdminCsv() {
+    var d = state.adminStats;
+    if (!d) { toast('warn', '📊', 'Chưa có dữ liệu', 'Bấm tải lại báo cáo trước khi xuất.'); return; }
+    var recent = Array.isArray(d.recent) ? d.recent : [];
+    var cell = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    var lines = [['Thời gian', 'Mã giao dịch', 'UID', 'Số tiền', 'Số ngày', 'Mã giới thiệu', 'Hoa hồng'].map(cell).join(',')];
+    recent.forEach(function (o) {
+      lines.push([fmtAbs(o.paid_at), o.code || '', o.uid || '', o.amount || 0, o.days || '', o.referral_code || '', o.referral_reward || 0].map(cell).join(','));
+    });
+    try {
+      var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'checklive-doanh-thu-' + new Date().toISOString().slice(0, 10) + '.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1200);
+      toast('live', '⬇️', 'Đã xuất CSV doanh thu', recent.length + ' giao dịch gần đây đã được xuất.');
+    } catch (e) {
+      toast('warn', '⚠️', 'Không xuất được CSV', 'Trình duyệt không hỗ trợ tải tệp.');
+    }
+  }
+
   /* ------------------------------------------------------------------ events */
   function bindEvents() {
     var tabs = $('#tabs');
@@ -2041,6 +2388,14 @@
     });
     var payStart = $('#pay-start');
     if (payStart) payStart.addEventListener('click', startPaywall);
+    var payWallet = $('#pay-wallet');
+    if (payWallet) payWallet.addEventListener('click', payWithWallet);
+    var quietSave = $('#quiet-save');
+    if (quietSave) quietSave.addEventListener('click', saveQuietPref);
+    var btnAdmin = $('#btn-admin');
+    if (btnAdmin) btnAdmin.addEventListener('click', openAdmin);
+    var adminExport = $('#admin-export');
+    if (adminExport) adminExport.addEventListener('click', exportAdminCsv);
     var payTerms = $('#pay-terms');
     if (payTerms) payTerms.addEventListener('click', function (e) {
       var b = e.target && e.target.closest ? e.target.closest('.pay-term') : null;
@@ -2138,6 +2493,14 @@
           else toast('warn', '⚠️', 'Không sao chép được', 'Hãy chọn và sao chép mã thủ công.');
         });
       }
+      else if (act === 'copy-ref-link') {
+        var refLinkCode = String(b.getAttribute('data-code') || '');
+        var refLink = location.origin + location.pathname + '?ref=' + encodeURIComponent(refLinkCode);
+        copyText(refLink).then(function (ok) {
+          if (ok) toast('live', '🔗', 'Đã sao chép link giới thiệu', 'Gửi link cho bạn bè — khi họ thanh toán, mã sẽ tự điền và bạn nhận 10% vào ví.');
+          else toast('warn', '⚠️', 'Không sao chép được', 'Hãy sao chép địa chỉ trang rồi thêm ?ref=' + refLinkCode + ' thủ công.');
+        });
+      }
       else if (act === 'clear-filters') {
         state.filter = 'all'; state.search = ''; state.platformFilter = 'all';
         var s = $('#search'); if (s) s.value = '';
@@ -2184,9 +2547,23 @@
     }
     applyTelegramConfig();
   }
+  function captureShareTarget() {
+    try {
+      var p = new URLSearchParams(location.search);
+      if (p.get('add') === '1') state.addPending = true;
+      if (p.get('share') === '1') {
+        var text = [p.get('title'), p.get('text'), p.get('url')].filter(Boolean).join(' ');
+        var m = text.match(/https?:\/\/[^\s<>"']+/i);
+        if (m) state.sharedUrl = m[0].replace(/[),.;!?]+$/g, '');
+        else state.addPending = true;
+      }
+    } catch (e) { /* ignore */ }
+  }
   function boot() {
     initTheme();
     applyConfigToDom();
+    captureRefFromUrl();
+    captureShareTarget();
     var session = getSession();
     state.token = session.token;
     state.ownerUid = session.uid;
