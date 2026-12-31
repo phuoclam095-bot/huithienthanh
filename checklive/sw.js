@@ -1,7 +1,7 @@
 /* CheckLive static PWA service worker — network-first cho file cùng origin (để cập nhật
  * js/config.js / giao diện mới ngay khi online), cache dự phòng khi offline.
  * OneSignal có service worker riêng ở push/onesignal/OneSignalSDKWorker.js (không đụng nhau). */
-const CACHE = 'checklive-static-v4';
+const CACHE = 'checklive-static-v5';
 const SHELL = [
   './',
   './index.html',
@@ -38,8 +38,8 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // CDN thư viện (Supabase JS, OneSignal): stale-while-revalidate để vẫn mở được offline
-  if (url.hostname === 'cdn.jsdelivr.net' || url.hostname === 'cdn.onesignal.com') {
+  // CDN thư viện (OneSignal): stale-while-revalidate để vẫn mở được offline
+  if (url.hostname === 'cdn.onesignal.com') {
     event.respondWith(
       caches.open(CACHE).then(async (cache) => {
         const cached = await cache.match(req);

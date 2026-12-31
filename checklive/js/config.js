@@ -1,23 +1,22 @@
 /* ============================================================================
- * CheckLive — cấu hình trang web tĩnh (GitHub Pages)
+ * CheckLive — cấu hình trang web tĩnh (Vercel / GitHub Pages)
  * ----------------------------------------------------------------------------
- * 1) SUPABASE_URL      : Settings → API → Project URL (https://xxxx.supabase.co)
- * 2) SUPABASE_ANON_KEY : Settings → API → anon / public key  (KHÔNG dùng service_role!)
- * 3) ONESIGNAL_APP_ID  : OneSignal → Settings → Keys & IDs → App ID (để trống nếu chưa dùng)
- * 4) TELEGRAM_BOT_USERNAME : username bot Telegram (không có @) để khách bấm mở bot lấy UID
- * 5) SITE_NAME         : tên hiển thị trên đầu trang / khi cài ứng dụng
+ * KHÔNG đặt khoá Supabase / mật khẩu / token trong file này.
+ * Trang chỉ gọi 1 địa chỉ webhook của n8n; n8n dùng node Postgres đã liên kết
+ * sẵn để đọc/ghi và chỉ trả dữ liệu của đúng UID Telegram người xem.
  *
- * Lưu ý: anon key là khoá công khai, an toàn khi để trong file này vì Supabase
- * dùng RLS. Nhớ chạy file supabase-public-read.sql: bảng checklive_targets
- * KHÔNG mở đọc trực tiếp; trang chỉ tải danh sách theo UID Telegram của người
- * xem qua hàm checklive_user_targets. TUYỆT ĐỐI không dán service_role key.
+ * 1) WEBHOOK_URL : địa chỉ webhook của workflow "CheckLive — Web cho trang tĩnh"
+ *                  (n8n → Webhook CheckLive → copy Production URL,
+ *                   ví dụ https://n8n.example.com/webhook/checklive-web)
+ *                  Đây chỉ là địa chỉ công khai, không phải khoá bí mật.
+ * 2) ONESIGNAL_APP_ID : OneSignal → Settings → Keys & IDs → App ID
+ *                  (để trống nếu chưa dùng thông báo đẩy)
+ * 3) TELEGRAM_BOT_USERNAME : username bot Telegram (không có @) để mở bot lấy UID
+ * 4) SITE_NAME   : tên hiển thị trên đầu trang / khi cài ứng dụng
  * ========================================================================== */
 window.CHECKLIVE_CONFIG = {
-  SUPABASE_URL: "https://YOUR-PROJECT.supabase.co",
-  SUPABASE_ANON_KEY: "YOUR_SUPABASE_ANON_KEY",
-
-  // Tên bảng nguồn (chỉ để tham khảo; trang đọc qua hàm theo UID, không đọc trực tiếp)
-  TABLE: "checklive_targets",
+  // Địa chỉ webhook n8n (Production URL của node Webhook CheckLive)
+  WEBHOOK_URL: "https://YOUR-N8N-DOMAIN/webhook/checklive-web",
 
   // OneSignal Web Push (tuỳ chọn — để trống nếu chưa muốn bật thông báo đẩy)
   ONESIGNAL_APP_ID: "",

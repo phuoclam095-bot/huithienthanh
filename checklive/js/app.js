@@ -1,8 +1,9 @@
 /* ============================================================================
  * CheckLive — bảng theo dõi theo UID Telegram
- * Dữ liệu: chỉ tải danh sách của đúng UID Telegram người xem qua hàm RPC
- *   checklive_user_targets(p_uid) — không đọc trực tiếp bảng, không thấy dữ liệu người khác.
- * Thao tác thêm / sửa / tạm dừng / xóa: RPC có mã PIN + UID sở hữu (checklive_web_action).
+ * Dữ liệu: trang KHÔNG chứa khoá cơ sở dữ liệu. Mọi yêu cầu đi qua một địa chỉ
+ *   webhook của n8n (cfg.WEBHOOK_URL); n8n dùng node Postgres đã liên kết sẵn để
+ *   đọc/ghi và chỉ trả về danh sách của đúng UID Telegram người xem.
+ * Thao tác thêm / sửa / tạm dừng / xóa: webhook có mã PIN + UID sở hữu.
  * Thông báo đẩy: OneSignal Web SDK v16 (tuỳ chọn) — gắn thiết bị với UID (OneSignal.login)
  *   để chỉ nhận thông báo của nick thuộc UID đó; bấm thông báo mở link (?nick=… / link FB).
  * PWA: manifest + service worker + cài ứng dụng
@@ -12,9 +13,7 @@
   'use strict';
 
   var DEFAULTS = {
-    SUPABASE_URL: '',
-    SUPABASE_ANON_KEY: '',
-    TABLE: 'checklive_targets',
+    WEBHOOK_URL: '',
     ONESIGNAL_APP_ID: '',
     TELEGRAM_BOT_USERNAME: 'Dvfb_live_bot',
     SITE_NAME: 'CheckLive',
@@ -24,9 +23,6 @@
     SHOW_PAUSED: true,
   };
   var cfg = Object.assign({}, DEFAULTS, window.CHECKLIVE_CONFIG || {});
-  var RPC_TARGETS = 'checklive_user_targets';
-  var RPC_ACTION = 'checklive_web_action';
-  var RPC_TG_JOIN = 'checklive_telegram_join';
   var PIN_KEY = 'checklive-pin';
   var TG_UID_KEY = 'checklive-tg-uid';
   var TG_NAME_KEY = 'checklive-tg-name';
@@ -71,7 +67,6 @@
     deepLinkWanted: null,
   };
 
-  var client = null;
   var pollingTimer = null;
   var renderTimer = null;
   var flashTimer = null;
@@ -95,11 +90,40 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
   function pad(n) { return String(n).padStart(2, '0'); }
+  function webhookUrl() {
+    var url = String(cfg.WEBHOOK_URL || '').trim();
+    if (!/^https?:\/\/[^\s]+$/i.test(url)) return '';
+    if (url.indexOf('YOUR-') !== -1 || url.indexOf('YOUR_') !== -1) return '';
+    return url;
+  }
   function isConfigured() {
-    var url = String(cfg.SUPABASE_URL || '').trim();
-    var key = String(cfg.SUPABASE_ANON_KEY || '').trim();
-    return /^https?:\/\/[^\s]+$/i.test(url) && url.indexOf('YOUR-PROJECT') === -1 &&
-      key.length > 20 && key.indexOf('YOUR_') === -1;
+    return !!webhookUrl();
+  }
+  // Gửi yêu cầu dạng form (không gây preflight CORS) tới webhook n8n.
+  // Trả về {ok:true,...} hoặc {ok:false, error:'network'} — không bao giờ ném lỗi ra ngoài.
+  function webCall(payload) {
+    var url = webhookUrl();
+    if (!url) return Promise.resolve({ ok: false, error: 'disabled' });
+    var body = new URLSearchParams();
+    Object.keys(payload || {}).forEach(function (k) {
+      var v = payload[k];
+      if (v !== undefined && v !== null) body.set(k, String(v));
+    });
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+      cache: 'no-store',
+    }).then(function (res) {
+      if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : '?'));
+      return res.json();
+    }).then(function (data) {
+      if (data && typeof data === 'object') return data;
+      return { ok: false, error: 'network' };
+    }).catch(function (err) {
+      console.warn('webhook error', err);
+      return { ok: false, error: 'network' };
+    });
   }
   function oneSignalConfigured() {
     var id = String(cfg.ONESIGNAL_APP_ID || '').trim();
@@ -494,7 +518,7 @@
     if (pollingTimer) clearInterval(pollingTimer);
     var sec = Math.max(5, Number(cfg.POLL_SECONDS || 20));
     pollingTimer = setInterval(function () {
-      if (!client || !state.ownerUid || document.hidden) return;
+      if (!isConfigured() || !state.ownerUid || document.hidden) return;
       fetchTargets({ silent: true });
     }, sec * 1000);
   }
@@ -511,7 +535,7 @@
     lastTabsSig = '';
     applyUidUi();
     syncOneSignalUid();
-    if (next && client) {
+    if (next && isConfigured()) {
       setConn('connecting');
       fetchTargets();
     } else {
@@ -520,13 +544,13 @@
   }
   function fetchTargets(opts) {
     opts = opts || {};
-    if (!client || !validTelegramUid(state.ownerUid)) return Promise.resolve();
+    if (!isConfigured() || !validTelegramUid(state.ownerUid)) return Promise.resolve();
     var wantedUid = state.ownerUid;
-    return client.rpc(RPC_TARGETS, { p_uid: wantedUid })
+    return webCall({ op: 'targets', uid: wantedUid })
       .then(function (res) {
-        if (res && res.error) throw res.error;
         if (state.ownerUid !== wantedUid) return; // UID vừa đổi → bỏ kết quả cũ
-        var data = res ? res.data : null;
+        if (!res || res.ok !== true) throw new Error((res && res.error) || 'network');
+        var data = res.targets;
         if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { data = []; } }
         var rows = Array.isArray(data) ? data : [];
         var prevByUrl = {};
@@ -586,25 +610,21 @@
     try { if (p) localStorage.setItem(PIN_KEY, p); else localStorage.removeItem(PIN_KEY); } catch (e) { /* ignore */ }
   }
   function callAction(pin, action, url, extra) {
-    if (!client || typeof client.rpc !== 'function') return Promise.resolve({ ok: false, error: 'disabled' });
+    if (!isConfigured()) return Promise.resolve({ ok: false, error: 'disabled' });
     if (!validTelegramUid(state.ownerUid)) return Promise.resolve({ ok: false, error: 'uid' });
     extra = extra || {};
-    return client.rpc(RPC_ACTION, {
-      p_pin: pin || '',
-      p_action: action,
-      p_url: url,
-      p_note: extra.note == null ? null : String(extra.note),
-      p_name: extra.name == null ? null : String(extra.name),
-      p_owner_uid: state.ownerUid,
+    return webCall({
+      op: 'action',
+      pin: pin || '',
+      action: action,
+      url: url,
+      note: extra.note == null ? '' : String(extra.note),
+      name: extra.name == null ? '' : String(extra.name),
+      uid: state.ownerUid,
     }).then(function (res) {
-      if (res && res.error) { console.warn('action error', res.error); return { ok: false, error: 'network' }; }
-      var d = res && res.data;
-      if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { /* ignore */ } }
-      if (Array.isArray(d)) d = d[0];
-      if (d && typeof d === 'object') return d;
-      return { ok: false, error: 'network' };
-    }).catch(function (err) {
-      console.warn('action exception', err);
+      if (!res || res.error === 'disabled') return { ok: false, error: 'disabled' };
+      if (res.error === 'uid' || res.error === 'network') return { ok: false, error: res.error };
+      if (res.ok === true || res.error) return res;
       return { ok: false, error: 'network' };
     });
   }
@@ -909,16 +929,10 @@
     openModal('#telegram-modal');
   }
   function callTelegramJoin(uid, name, test) {
-    if (!client || typeof client.rpc !== 'function') return Promise.resolve({ ok: false, error: 'network' });
-    return client.rpc(RPC_TG_JOIN, { p_uid: uid, p_name: name || null, p_test: test !== false }).then(function (res) {
-      if (res && res.error) { console.warn('telegram join error', res.error); return { ok: false, error: 'network' }; }
-      var d = res && res.data;
-      if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { /* ignore */ } }
-      if (Array.isArray(d)) d = d[0];
-      if (d && typeof d === 'object') return d;
-      return { ok: false, error: 'network' };
-    }).catch(function (err) {
-      console.warn('telegram join exception', err);
+    if (!isConfigured()) return Promise.resolve({ ok: false, error: 'network' });
+    return webCall({ op: 'join', uid: uid, name: name || '', test: test !== false ? '1' : '0' }).then(function (res) {
+      if (res && typeof res === 'object' && res.ok === true) return res;
+      if (res && res.error) return { ok: false, error: res.error, message: res.message };
       return { ok: false, error: 'network' };
     });
   }
@@ -1365,9 +1379,9 @@
     });
     window.addEventListener('hashchange', function () { applyDeepLink(true); scheduleRender(); });
     window.addEventListener('popstate', function () { applyDeepLink(true); scheduleRender(); });
-    window.addEventListener('online', function () { if (client) fetchTargets({ silent: true }); });
+    window.addEventListener('online', function () { if (isConfigured()) fetchTargets({ silent: true }); });
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && client) fetchTargets({ silent: true });
+      if (!document.hidden && isConfigured()) fetchTargets({ silent: true });
     });
   }
 
@@ -1405,25 +1419,6 @@
     if (!isConfigured()) {
       state.setup = true;
       setConn('connecting');
-      applyUidUi();
-      scheduleRender();
-      return;
-    }
-    if (!window.supabase || typeof window.supabase.createClient !== 'function') {
-      state.libError = true;
-      setConn('off');
-      applyUidUi();
-      scheduleRender();
-      return;
-    }
-    try {
-      client = window.supabase.createClient(String(cfg.SUPABASE_URL).trim(), String(cfg.SUPABASE_ANON_KEY).trim(), {
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
-    } catch (err) {
-      state.error = err;
-      state.libError = true;
-      setConn('off');
       applyUidUi();
       scheduleRender();
       return;

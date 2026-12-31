@@ -1,249 +1,210 @@
-# CheckLive — Trang web tĩnh realtime (GitHub Pages + Supabase + OneSignal + PWA)
+# CheckLive — Trang web tĩnh theo UID Telegram (Vercel / GitHub Pages + n8n webhook + OneSignal + PWA)
 
-Trang web **tĩnh** (chỉ HTML/CSS/JS, không cần server/VPS) tải dữ liệu từ **Supabase** (bảng `checklive_targets` do **n8n** ghi mỗi phút) **theo đúng UID Telegram của người xem**: mỗi người chỉ thấy danh sách nick của mình, không thấy dữ liệu của người khác. Trang tự làm mới mỗi 20 giây qua hàm `checklive_user_targets(p_uid)`; bảng `checklive_targets` **không** mở đọc trực tiếp cho `anon`. Kèm sẵn:
+Trang web **tĩnh** (chỉ HTML/CSS/JS, không cần server/VPS) **không chứa khoá cơ sở dữ liệu** (không có địa chỉ Supabase, không có anon key, không có service_role key). Mọi thao tác đọc/ghi đều gọi **một địa chỉ webhook của n8n**; n8n dùng **node Postgres đã liên kết sẵn với Supabase** để chạy các hàm SQL và **chỉ trả về dữ liệu theo đúng UID Telegram của người xem**.
 
-- 🎨 **Logo + bộ icon** cài ứng dụng (PWA: Android, iPhone/iPad, desktop).
-- 🔔 **Thông báo đẩy OneSignal** (tuỳ chọn): khách bấm nút 🔔 để bật; thiết bị được gắn với UID Telegram (`OneSignal.login(uid)`), n8n chỉ đẩy thông báo của nick thuộc đúng UID đó kèm **link** mở nhanh nick / trang Facebook khi trạng thái đổi; cũng có thể gửi tay từ OneSignal Dashboard với bất kỳ link nào.
+Trang tự làm mới mỗi 20 giây qua webhook. Có thể mở nhanh bộ lọc bằng địa chỉ `?filter=live`, `?filter=die`, `?filter=wait`, `?filter=paused` và mở nhanh nick bằng `?nick=…` (đường link thông báo đẩy dùng). Kèm sẵn:
+
+- 🆔 **Tách dữ liệu theo UID Telegram**: lần đầu mở trang, người dùng nhập UID Telegram (lấy từ bot [@Dvfb_live_bot](https://t.me/Dvfb_live_bot)); trang chỉ tải các nick có `owner_uid` = UID đó. Người khác không thấy danh sách của nhau, kể cả khi xem dữ liệu mạng của trình duyệt.
+- 🎨 **Logo + bộ icon cài ứng dụng** (PWA: Android, iPhone/iPad, desktop). Bấm **Cài ứng dụng** trên thanh đầu trang (hoặc menu trình duyệt → **Thêm vào Màn hình chính**).
+- 🔔 **Thông báo đẩy OneSignal** (tuỳ chọn): khách bấm nút 🔔 để bật; thiết bị được gắn với UID Telegram (`OneSignal.login(uid)`), n8n chỉ đẩy thông báo của nick thuộc đúng UID đó kèm **link** mở nhanh nick / trang Facebook khi trạng thái đổi.
 - ➕ **Thêm link + ghi chú ngay trên web** (bảo vệ bằng **mã PIN**): dán link hồ sơ / Trang Facebook (hoặc username, ID số), thêm ghi chú — nick vào danh sách ở trạng thái **Đang chờ**, thuộc UID của bạn và được kiểm tra ở lượt quét tới. Link chia sẻ rút gọn `/share/…` vẫn gửi qua bot Telegram bằng `/add`.
-- 🔔 **Nhận cảnh báo qua Telegram**: bấm **Nhận thông báo Telegram** → mở bot [@Dvfb_live_bot](https://t.me/Dvfb_live_bot) lấy UID (dãy số) → dán UID → **Lưu UID & gửi thử** để nhận tin nhắn thử, bắt đầu nhận cảnh báo LIVE / DIE **và** mở đúng danh sách theo dõi của UID đó.
-- 🛠 **Quản lý ngay trên web** (bảo vệ bằng **mã PIN**): ✏️ **Sửa** tên/ghi chú, ⏸ **Tạm dừng** / ▶️ **Theo dõi tiếp**, 📤 **Gửi link**, 🗑 **Xóa** — tất cả ghi thẳng vào Supabase để n8n áp dụng ngay.
-- 🕒 Mỗi nick hiển thị **thời gian đổi trạng thái** (`🔄 LIVE → DIE: …` / `DIE → LIVE: …`), **lần kiểm tra gần nhất** và **thời gian xử lý** (`⚡ Thời gian xử lý: 420 ms`) giống tin Telegram; khi nick vừa đổi trạng thái, thông báo nổi trên trang cũng ghi rõ thời gian đổi + thời gian xử lý. **Thời gian** luôn ghi theo ngày / giờ / phút / giây và bỏ các đơn vị 0 ở đầu: `59 giây`, `1 phút 5 giây`, `2 giờ 0 phút 7 giây`, `1 ngày 2 giờ 3 phút 4 giây`.
-- 🔎 Tìm kiếm, lọc LIVE / DIE / Đang chờ / Tạm dừng, thống kê, deep link `?nick=…` (bấm thông báo mở trang sẽ tự tô sáng nick).
-- 🌗 Giao diện sáng / tối, tối ưu điện thoại. **Mọi chữ trên giao diện đều là tiếng Việt đơn giản** — không hiện thuật ngữ kỹ thuật (Supabase, js, n8n, OneSignal, SQL…) cho người xem.
+- 🔔 **Nhận cảnh báo qua Telegram**: bấm **Nhận thông báo Telegram** → mở bot lấy UID (dãy số) → dán UID → **Lưu UID & gửi thử** để nhận tin nhắn thử, bắt đầu nhận cảnh báo LIVE / DIE **và** mở đúng danh sách theo dõi của UID đó.
+- ⏱️ **Thẻ nick giống Telegram**: trạng thái LIVE / DIE / Đang chờ / Tạm dừng, tên FB, UID FB, ghi chú, `🔄 LIVE → DIE / DIE → LIVE: <giờ>` (thời gian đổi trạng thái), `✅ Kiểm tra: <giờ>`, `⚡ Thời gian xử lý: <thời gian>` (ngày/giờ/phút/giây, dưới 1 giây hiện `N ms`).
+- ⚙️ **Thao tác trên thẻ** (cần PIN + đúng UID sở hữu): `⏸ Tạm dừng` / `▶️ Theo dõi tiếp`, `✏️ Sửa`, `📤 Gửi link`, `🗑 Xóa`.
+- 🔎 **Lọc / tìm kiếm / làm mới** tức thì, giao diện tiếng Việt không hiện thuật ngữ kỹ thuật.
+
+## 1. Cấu trúc thư mục
 
 ```
 site/
-├─ index.html                 ← trang chính
-├─ css/style.css
-├─ js/config.js               ← SỬA FILE NÀY: Supabase URL + anon key, OneSignal App ID, username bot Telegram
-├─ js/app.js
-├─ manifest.webmanifest       ← PWA (cài ứng dụng)
-├─ sw.js                      ← service worker (offline + cập nhật)
-├─ push/onesignal/OneSignalSDKWorker.js
-├─ favicon.svg
-├─ icons/                     ← logo + icon 192/512, maskable, apple-touch, favicon, notification 256
-├─ supabase-public-read.sql   ← CHẠY trong Supabase SQL Editor (1 lần, chạy lại để nâng cấp)
-└─ README.md
+├── index.html                  # Giao diện (cổng nhập UID, danh sách, các hộp thoại)
+├── css/style.css
+├── js/config.js                # WEBHOOK_URL (địa chỉ webhook n8n) + OneSignal App ID
+├── js/app.js                   # Gọi webhook n8n, không chứa khoá CSDL
+├── sw.js                       # Service worker (cache giao diện, network-first)
+├── manifest.webmanifest + icons + favicon.svg + push/onesignal/
+├── supabase-public-read.sql    # Hàm SQL + cột owner_uid + khoá quyền anon
+└── README.md
 ```
 
----
+Workflow webhook nằm ở [`../n8n/checklive-web-api.json`](../n8n/checklive-web-api.json) (cùng 2 workflow quét cảnh báo + bot trong thư mục `n8n/`).
 
-## 1. Chuẩn bị Supabase (1 lần — hoặc chạy lại file để nâng cấp)
+## 2. Cách tách dữ liệu theo UID Telegram
 
-Mở **Supabase → SQL Editor → New query** → dán toàn bộ [`supabase-public-read.sql`](supabase-public-read.sql) → **Run**.
+- Mỗi dòng trong `checklive_targets` có cột **`owner_uid`** = UID Telegram (chat id dạng số) của người sở hữu nick.
+- **Web** không đọc bảng trực tiếp, không giữ khoá Supabase. Trang gửi `op=targets&uid=<UID>` tới webhook n8n; node Postgres gọi hàm `checklive_user_targets(p_uid)` — hàm **chỉ trả các dòng có `owner_uid = p_uid`**, không trả cột nhạy cảm, UID sai/không có trả về danh sách rỗng.
+- **Thêm / Sửa / Tạm dừng / Theo dõi tiếp / Xóa trên web**: gửi `op=action` kèm `pin`, `action`, `url`, `note`, `name`, `uid`; node Postgres gọi `checklive_web_action(p_pin, p_action, p_url, p_note, p_name, p_owner_uid)`. Hàm kiểm tra **đúng mã PIN** và **chỉ cập nhật/xóa nick có `owner_uid` = đúng UID gửi lên** — không sửa/xóa được nick của UID khác. Thêm link mới sẽ gán `owner_uid` = UID người thêm.
+- **Nhận cảnh báo Telegram**: gửi `op=join` kèm `uid`, `name`, `test`; node Postgres gọi `checklive_telegram_join(p_uid, p_name, p_test)` — lưu UID vào `checklive_subscribers` và gửi tin nhắn thử qua bot (dùng `pg_net`, tối đa 1 tin thử / 15 giây cho mỗi UID; bot token đọc từ `checklive_settings.telegram_bot_token`, **không bao giờ trả về trình duyệt**).
+- **Quyền trong Supabase**: `anon` / `authenticated` **không** đọc/ghi trực tiếp được bảng nào và **không gọi được hàm nào**; quyền chỉ cấp cho `service_role` / chủ bảng (n8n dùng node Postgres đã liên kết). Bảng `checklive_targets` bị gỡ khỏi Realtime công khai.
+- **Bot Telegram**: `/add` gán `owner_uid` = UID người gửi; `/list`, `/ds`, `/links`, `/all`, `/danhsach`, `/tim` chỉ trả các nick có `owner_uid` = đúng UID người hỏi.
+- **Cảnh báo**: workflow quét chỉ gửi Telegram cho **chủ nick** (`owner_uid`) + **admin** (`telegram_chat_id`, nếu bật), không phát cho toàn bộ người đăng ký; OneSignal chỉ đẩy theo `include_aliases: { external_id: [owner_uid] }`.
+
+> ⚠️ **UID Telegram là khoá tách dữ liệu, không phải mật khẩu:** ai **biết đúng UID Telegram** của người khác vẫn có thể nhập UID đó để xem danh sách của người đó. Trang không trả danh sách tất cả mọi người và không lộ UID của người khác khi thêm trùng link; hãy giữ UID riêng tư, không chia sẻ UID kèm link trang. Không ghi thông tin nhạy cảm vào ghi chú.
+
+## 3. Cài đặt lần đầu (Supabase + n8n + web)
+
+### Bước 1 — Chạy SQL trong Supabase
+
+Mở **Supabase → SQL Editor → New query**, dán toàn bộ nội dung file `site/supabase-public-read.sql` rồi bấm **Run** (chạy lại nhiều lần vẫn an toàn).
 
 File này:
-- **Thu hồi quyền đọc trực tiếp** bảng `checklive_targets` của `anon`/`authenticated` (bỏ policy đọc công khai + bỏ bảng khỏi Realtime công khai).
-- Thêm cột `owner_uid` (UID Telegram chủ nick) + chỉ mục; gán nick cũ chưa có chủ cho UID admin trong `telegram_chat_id` để không mất dữ liệu.
-- Tạo hàm `public.checklive_user_targets(p_uid)` (`security definer`) — **chỉ trả các nick có `owner_uid` = đúng UID truyền vào**; UID sai/không có trả về danh sách rỗng. Trang tĩnh gọi hàm này theo UID đã lưu trên thiết bị.
-- Tạo hàm `public.checklive_normalize_target(p_raw)` (chỉ gọi nội bộ) để chuẩn hoá link Facebook: `facebook.com/ten.nick`, `profile.php?id=…`, `/people/…/<id>`, `/pages/…/<id>`, `/pg/<username>`, `fb.com/…`, username hoặc ID số dán trần; từ chối link bài viết / ảnh / video / nhóm và báo rõ link `/share/…` cần gửi qua bot.
-- Tạo hàm `public.checklive_web_action(p_pin, p_action, p_url, p_note, p_name, p_owner_uid)` để **Thêm link + ghi chú / Sửa / Tạm dừng / Theo dõi tiếp / Xóa** từ web — **chỉ chạy khi đúng mã PIN** và **chỉ thao tác trên nick thuộc đúng `p_owner_uid`**; `anon` không được cấp quyền ghi trực tiếp lên bảng. Thêm link sẽ gán `owner_uid`, chặn trùng và lưu nick ở trạng thái `pending` (Đang chờ) kèm ghi chú (tối đa 300 ký tự). Vì mỗi link Facebook chỉ theo dõi 1 lần trong bảng, nếu nick đã được UID khác theo dõi thì web báo “Nick này đã có trong danh sách theo dõi.” (không lộ nick thuộc ai).
-- Tạo hàm `public.checklive_telegram_join(p_uid, p_name, p_test)` để khách **dán UID Telegram** (dãy số) → lưu vào `checklive_subscribers` (`channel = 'telegram'`, `verified = true`) và **gửi tin thử** qua bot Telegram bằng extension `pg_net` (`net.http_post` gọi `api.telegram.org/bot<token>/sendMessage`). Hàm này **không cần PIN** (không ai đoán được UID người khác), mỗi UID chỉ gửi thử tối đa 1 lần / 15 giây; bot token đọc từ `checklive_settings.telegram_bot_token` và **không bao giờ trả về trình duyệt**.
-- Thêm các khoá cấu hình: `onesignal_app_id`, `onesignal_api_key`, `site_url`, `web_action_pin`. Bot token dùng khoá `telegram_bot_token` đã có sẵn từ schema n8n (`n8n/supabase-n8n-schema.sql`).
-- **Không** cấp quyền cho `checklive_settings` (chứa `fb_cookie`, bot token, API key) và `checklive_subscribers` (chat id khách) — hai bảng này vẫn chỉ `service_role` đọc ghi.
+- Thêm cột `owner_uid` + chỉ mục; gán nick cũ chưa có chủ cho UID admin trong `telegram_chat_id` để không mất dữ liệu.
+- Thu hồi quyền đọc/ghi trực tiếp bảng `checklive_targets` của `anon`/`authenticated` và gỡ bảng khỏi Realtime công khai.
+- Tạo `public.checklive_normalize_target(p_raw)` (chuẩn hoá link Facebook: `facebook.com/ten.nick`, `profile.php?id=…`, `/people/…/<id>`, `/pages/…/<id>`, `/pg/<username>`, `fb.com/…`, username hoặc ID số dán trần; từ chối link bài viết / ảnh / video / nhóm và báo rõ link `/share/…` cần gửi qua bot).
+- Tạo `public.checklive_user_targets(p_uid)` — chỉ trả nick có `owner_uid` = đúng UID truyền vào.
+- Tạo `public.checklive_web_action(p_pin, p_action, p_url, p_note, p_name, p_owner_uid)` — mã PIN + đúng UID sở hữu; thêm link lưu trạng thái `pending` (Đang chờ) kèm ghi chú tối đa 300 ký tự. Vì mỗi link Facebook chỉ theo dõi 1 lần trong bảng, nếu nick đã được UID khác theo dõi thì web báo “Nick này đã có trong danh sách theo dõi.” (không lộ nick thuộc ai).
+- Tạo `public.checklive_telegram_join(p_uid, p_name, p_test)` — lưu UID vào `checklive_subscribers` và gửi tin thử qua `pg_net` (`net.http_post` gọi `api.telegram.org/bot<token>/sendMessage`).
+- Thêm các khoá cấu hình mặc định `onesignal_app_id`, `onesignal_api_key`, `site_url`, `web_action_pin` (nếu chưa có).
 
-> 📌 **Cần cho tin thử Telegram:** Supabase phải bật extension **`pg_net`** (file SQL tự chạy `create extension if not exists pg_net with schema extensions;`; nếu báo lỗi quyền, vào **Database → Extensions** bật `pg_net` rồi chạy lại file SQL) và đã điền `telegram_bot_token` (Bot Token của `@Dvfb_live_bot`). Chưa có token thì UID vẫn được lưu nhưng tin thử không gửi được (giao diện báo “chưa gửi được tin thử”). Lưu ý `pg_net` gửi **bất đồng bộ**: trang báo “đã gửi tin thử” khi yêu cầu đã được xếp hàng; nếu Telegram từ chối (UID chưa bấm Start, token sai…) thì không có tin — kiểm tra `select id, status_code, content, error_msg from net._http_response order by id desc limit 5;` trong SQL Editor.
-
-**Bật mã PIN quản lý web** (nếu để trống, các nút Sửa / Tạm dừng / Xóa sẽ báo “Chưa bật quản lý trên trang” — trang vẫn xem được bình thường):
+Đặt mã PIN quản lý web (bắt buộc nếu muốn thêm/sửa/xóa trên web; để trống = tắt các thao tác này):
 
 ```sql
 update public.checklive_settings set value = 'PIN-CUA-BAN' where key = 'web_action_pin';
 ```
 
-Nên dùng PIN dài (≥ 8 ký tự). Ai nhập đúng PIN trên trình duyệt sẽ được phép sửa/tạm dừng/xóa các nick (trình duyệt ghi nhớ PIN trên thiết bị đó). Muốn tắt quản lý web: đặt lại `web_action_pin = ''`.
+Đặt UID admin (người nhận cảnh báo + thấy nút điều khiển trên Telegram; nick cũ chưa có chủ cũng được gán cho UID này):
 
-> ⚠️ **UID Telegram là khoá tách dữ liệu:** trang chỉ gọi `checklive_user_targets(p_uid)` theo UID đã nhập/lưu trên thiết bị, nên người dùng thường chỉ thấy danh sách của mình. Tuy nhiên ai **biết đúng UID Telegram** của người khác vẫn có thể nhập UID đó để xem danh sách — hãy giữ UID riêng tư, không chia sẻ UID kèm link trang. Không ghi thông tin nhạy cảm vào ghi chú.
+```sql
+insert into public.checklive_settings (key, value) values ('telegram_chat_id', '5947873490')
+on conflict (key) do update set value = excluded.value;
+```
 
-## 2. Cấu hình `js/config.js`
+Đặt bot token (dùng cho tin nhắn thử trên web — workflow bot dùng credential Telegram riêng):
+
+```sql
+insert into public.checklive_settings (key, value) values ('telegram_bot_token', 'TOKEN-BOT')
+on conflict (key) do update set value = excluded.value;
+```
+
+> Nếu database còn thiếu bảng/cột cơ bản, chạy `n8n/supabase-n8n-schema.sql` trước rồi chạy `site/supabase-public-read.sql`.
+
+### Bước 2 — Import workflow webhook n8n
+
+1. Trong n8n: **Workflows → Create Workflow → ⋯ → Import from File** → chọn `n8n/checklive-web-api.json`.
+2. Mở node **Postgres xử lý** → chọn credential **Postgres/Supabase đã liên kết sẵn** của bạn (cùng credential với các workflow quét/bot).
+3. **Save → Active**.
+4. Mở node **Webhook CheckLive** → copy **Production URL** (dạng `https://<n8n-cua-ban>/webhook/checklive-web`).
+
+Workflow chỉ gồm 5 node: `Webhook CheckLive (POST /checklive-web, CORS *)` → `Chuẩn hoá yêu cầu` → `Postgres xử lý` (gọi hàm SQL theo `op`) → `Trả lời` → `Trả về web` (JSON + header CORS). Không cần thêm credential nào khác.
+
+Kiểm tra webhook bằng curl (thay URL và UID):
+
+```bash
+curl -s -X POST "https://<n8n-cua-ban>/webhook/checklive-web" \
+  -d "op=targets" -d "uid=5947873490"
+```
+
+Kết quả đúng: `{"ok":true,"targets":[...]}` — chỉ các nick có `owner_uid = 5947873490`.
+
+### Bước 3 — Điền `site/js/config.js`
 
 ```js
 window.CHECKLIVE_CONFIG = {
-  SUPABASE_URL: "https://xxxxxxxxxxxx.supabase.co",   // Settings → API → Project URL
-  SUPABASE_ANON_KEY: "eyJhbGciOi...",                  // Settings → API → anon / public key
-  ONESIGNAL_APP_ID: "",                                // điền sau ở bước 4 (tuỳ chọn)
-  TELEGRAM_BOT_USERNAME: "Dvfb_live_bot",              // username bot (không có dấu @) để khách mở bot lấy UID
-  ...
+  WEBHOOK_URL: "https://<n8n-cua-ban>/webhook/checklive-web",
+  ONESIGNAL_APP_ID: "",              // tuỳ chọn
+  TELEGRAM_BOT_USERNAME: "Dvfb_live_bot",
+  SITE_NAME: "CheckLive",
+  SITE_TAGLINE: "Cập nhật trạng thái tự động",
+  POLL_SECONDS: 20,
+  SHOW_NOTES: true,
+  SHOW_PAUSED: true,
 };
 ```
 
-- `SUPABASE_ANON_KEY` là **anon public key** (an toàn để công khai — Supabase bảo vệ bằng RLS). **Tuyệt đối không** dán `service_role` key vào đây.
-- Để trống `ONESIGNAL_APP_ID` thì trang vẫn chạy bình thường, chỉ ẩn nút 🔔.
-- `TELEGRAM_BOT_USERNAME` đổi được mà không cần sửa code — nút **Mở bot Telegram để lấy UID** sẽ trỏ tới `https://t.me/<username>?start=checklive`.
+- **Không** điền Supabase URL / anon key / service_role key vào đây — trang không cần và không dùng.
+- `WEBHOOK_URL` chỉ là địa chỉ công khai của webhook n8n, không phải khoá bí mật.
+- Nếu chưa điền `WEBHOOK_URL` (còn `YOUR-N8N-DOMAIN`), trang hiện thông báo **Trang chưa được kết nối dữ liệu** và hướng dẫn liên hệ quản trị viên.
 
-## 3. Đưa lên GitHub Pages
+### Bước 4 — Đưa thư mục `site/` lên Vercel / GitHub Pages
 
-> 🚀 **Bản đang chạy (Vercel):** <https://huithienthanh.vercel.app/checklive/>
->
-> Trang nằm ở **thư mục con `checklive/`** trong repo `phuoclam095-bot/huithienthanh` — Vercel tự triển khai lại khi repo cập nhật. **Không** ghi đè các file ở thư mục gốc (trang Hụi Thiên Thanh đang chạy ở `https://huithienthanh.vercel.app/`). Khi cập nhật, chỉ thay các file trong `checklive/` (giữ nguyên đường dẫn tương đối và các file gốc). Địa chỉ chạy chính thức là đường dẫn Vercel ở trên — **không** dùng `chonanhnhanh.vn` hay `github.io` cho CheckLive.
+- **Vercel (khuyến nghị):** đưa thư mục `site/` lên repo (ví dụ nhánh `main`, thư mục `checklive/`); địa chỉ chính thức `https://huithienthanh.vercel.app/checklive/`.
+- **GitHub Pages:** bật Pages cho repo, đặt thư mục gốc là nơi chứa `site/`.
+- Trang dùng đường dẫn tương đối nên chạy được cả ở `/checklive/` lẫn tên miền riêng.
+- Sau khi cập nhật file, bump số `?v=` trong `index.html` và `CACHE` trong `sw.js` (đang là `checklive-static-v5`) để người dùng nhận bản mới.
 
-**Tự triển khai lại (thủ công):** upload **toàn bộ nội dung bên trong `site/`** vào thư mục `checklive/` của repo (không upload `data/`, cookie, token hay `.env`). Ví dụ với repo `phuoclam095-bot/huithienthanh`: tạo/đổi các file trong `checklive/index.html`, `checklive/css/…`, `checklive/js/…`… rồi Commit; Pages tự build lại sau 1–2 phút.
+### Bước 5 — Workflow quét + bot Telegram (bắt buộc để có dữ liệu)
 
-**Repo mới (nếu muốn tách riêng):**
+Import và chọn credential theo hướng dẫn trong [`../n8n/README.md`](../n8n/README.md):
+- `n8n/checklive-check-alerts.json` — quét Facebook mỗi phút, cập nhật `checklive_targets`, gửi cảnh báo Telegram (chủ nick + admin) và OneSignal (theo `external_id`).
+- `n8n/checklive-telegram-bot.json` — bot `/start`, `/add`, `/list`, `/tim` và nút inline (đã lọc theo `owner_uid`).
 
-Chỉ upload **nội dung bên trong `site/`** lên repo (không upload `data/`, cookie, token hay `.env`).
+## 4. OneSignal (thông báo đẩy trên web — tuỳ chọn)
 
-**Cách A — GitHub web (không cần cài gì):**
-1. Vào <https://github.com/new> → tên repo (vd `checklive`) → chọn **Public** (GitHub Pages miễn phí cho repo public) → **Create repository**.
-2. Ở repo mới → **uploading an existing file** → kéo thả **toàn bộ nội dung** thư mục `site/` (index.html, css, js, icons, push, manifest.webmanifest, sw.js, favicon.svg, …) → **Commit changes**.
-3. Vào **Settings → Pages** → **Build and deployment → Source: Deploy from a branch** → Branch: `main` / folder `/ (root)` → **Save**.
-4. Đợi 1–2 phút → mở `https://<tai-khoan>.github.io/<ten-repo>/`.
+1. Tạo ứng dụng **Web Push** trên [OneSignal](https://onesignal.com) với site URL (ví dụ `https://huithienthanh.vercel.app/checklive/`).
+2. Điền **App ID** vào `ONESIGNAL_APP_ID` trong `js/config.js`.
+3. Điền `onesignal_app_id` + `onesignal_api_key` (App API Key) trong `checklive_settings` (hoặc chạy lại `supabase-public-read.sql` rồi update) + `site_url`:
 
-**Cách B — Git (nếu bạn có Git):**
-```bash
-cd "C:/Users/phuoc/Documents/Default Project/checklive/site"
-git init
-git add .
-git commit -m "CheckLive static realtime dashboard"
-git branch -M main
-git remote add origin https://github.com/<tai-khoan>/<ten-repo>.git
-git push -u origin main
+```sql
+insert into public.checklive_settings (key, value) values
+  ('onesignal_app_id', '<ONESIGNAL_APP_ID>'),
+  ('onesignal_api_key', '<ONESIGNAL_APP_API_KEY>'),
+  ('site_url', 'https://huithienthanh.vercel.app/checklive/')
+on conflict (key) do update set value = excluded.value;
 ```
-Rồi bật Pages như bước 3.
 
-> 💡 **Muốn link đẹp & OneSignal dễ cấu hình:** đặt tên repo là `<tai-khoan>.github.io` (user site → link `https://<tai-khoan>.github.io/`) hoặc gắn **custom domain** trong Settings → Pages. Với repo dạng project (`https://<tai-khoan>.github.io/<ten-repo>/`), trang vẫn chạy được (service worker của PWA và OneSignal đặt theo đường dẫn tương đối) nhưng khi khai báo **OneSignal Site URL** nên dùng custom domain hoặc user site để tránh lệch origin/scope.
-
-## 4. OneSignal Web Push (tuỳ chọn)
-
-1. Tạo tài khoản <https://onesignal.com> → **New App / Create App** → chọn **Web**.
-2. Nhập **Site Name** (CheckLive) và **Site URL** = đúng origin trang của bạn:
-   - Bản đang chạy: `https://huithienthanh.vercel.app` (trang CheckLive ở `/checklive/`).
-   - Hoặc `https://<tai-khoan>.github.io` (nếu dùng user site) / `https://checklive.tenmien.com` (custom domain).
-   - Khi test local có thể thêm app riêng với Site URL `http://localhost:8790` (bật tuỳ chọn *Treat HTTP localhost as HTTPS*).
-3. Chọn kiểu tích hợp **Custom Code** (trang tự khai báo service worker trong code) — không cần dán snippet của OneSignal, trang đã có sẵn:
-   - SDK: `https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js`
-   - `OneSignal.init({ appId, serviceWorkerPath: 'push/onesignal/OneSignalSDKWorker.js', serviceWorkerParam: { scope: '…/push/onesignal/' } })` (tự tính theo đường dẫn trang).
-   - File `push/onesignal/OneSignalSDKWorker.js` đã có trong repo.
-   - Trong **Settings → Push & In-app setup → Web → Advanced Push Settings**: **không** bật “Customize service worker paths” (để code tự điều khiển).
-4. Lấy **App ID** ở **Settings → Keys & IDs** → dán vào `ONESIGNAL_APP_ID` trong `js/config.js` (commit lại lên GitHub).
-5. Tải lên **Default Icon URL** (Settings → Web): dùng file `icons/notification-icon-256.png` (256×256) trong repo.
-6. Mở trang trên điện thoại/desktop (HTTPS, **không** dùng cửa sổ ẩn danh) → bấm nút **🔔** trên đầu trang (hoặc nút **🔔 Nhận thông báo trên ứng dụng** trong thanh thao tác) → trong hộp thoại **Cài đặt thông báo trên ứng dụng** bấm **🔔 Bật thông báo** → **Cho phép**. Kiểm tra **Audience → Subscriptions** trong OneSignal thấy thiết bị *Subscribed*.
-
-**Cài đặt thông báo trên ứng dụng (nút 🔔 trên đầu trang / nút “🔔 Nhận thông báo trên ứng dụng”):**
-- Bấm nút 🔔 hoặc nút **🔔 Nhận thông báo trên ứng dụng** trong thanh thao tác → mở hộp thoại **Cài đặt thông báo trên ứng dụng**.
-- Hộp thoại hiển thị rõ trạng thái: **Đã bật thông báo trên thiết bị này** / **Chưa bật thông báo** / **Thông báo đang tắt trên thiết bị này** / **Thông báo đang bị chặn** / **Cần cài ứng dụng vào Màn hình chính** (iPhone/iPad).
-- Bấm **🔔 Bật thông báo** → trình duyệt hỏi quyền → chọn **Cho phép** → nút đổi thành **🔕 Tắt thông báo** (icon 🔔 trên đầu trang sáng màu; nút ngoài thanh thao tác ghi “🔔 Thông báo ứng dụng: Đang bật”). Bấm **🔕 Tắt thông báo** để ngừng nhận tin trên thiết bị đó — vẫn bật lại được bất cứ lúc nào.
-- Nếu lỡ chọn “Chặn”: mở phần cài đặt của trình duyệt cho trang này, cho phép Thông báo rồi quay lại bật.
-- Không hiện nút nếu `ONESIGNAL_APP_ID` trống, trang chạy HTTP thường (không phải HTTPS/localhost) hoặc trình duyệt không hỗ trợ.
-- iPhone/iPad: cần **iOS 16.4+**, thêm trang vào Màn hình chính trước, **mở app từ icon ngoài màn hình chính** rồi mở **Cài đặt thông báo** và bấm **Bật thông báo**.
-
-### 4.1. Gửi thông báo kèm link
-
-**Cách 1 — Gửi tay từ OneSignal Dashboard (link bất kỳ):**
-**Messages → New Push** → chọn audience *Subscribed Users* → nhập tiêu đề / nội dung → mở **Launch URL** và dán link muốn mở khi khách bấm (link Facebook, bài viết, hoặc link trang tĩnh):
-- `https://<trang>/?nick=https%3A%2F%2Fwww.facebook.com%2Flamnamphuoc95` → mở trang, tự tô sáng & cuộn tới nick đó.
-- `https://<trang>/?filter=die` → mở trang đã lọc sẵn nick DIE (`live`, `wait`, `paused` tương tự).
-- `https://<trang>/?uid=100003243936400` → tìm theo UID.
-- Hoặc dán thẳng link Facebook `https://www.facebook.com/...` nếu muốn mở Facebook.
-
-**Cách 2 — Tự động từ n8n khi nick đổi trạng thái (khuyên dùng):**
-1. Import lại `n8n/checklive-check-alerts.json` (bản **18 node**, có nhánh `Chuẩn bị OneSignal → Gửi OneSignal`) và chọn lại credential Postgres ở 3 node như cũ.
-2. Trong **Supabase → SQL Editor** (hoặc Table Editor → `checklive_settings`), điền:
-   ```sql
-   insert into public.checklive_settings (key, value) values
-     ('onesignal_app_id',  'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'),
-     ('onesignal_api_key', 'os_v2_app_...'),                 -- App API Key: OneSignal → Settings → Keys & IDs
-     ('site_url',          'https://huithienthanh.vercel.app/checklive')  -- không có dấu / ở cuối
-   on conflict (key) do update set value = excluded.value;
-   ```
-   - `site_url` để trống cũng được: khi đó thông báo đẩy dùng thẳng link Facebook làm URL.
-   - `onesignal_app_id` hoặc `onesignal_api_key` trống → workflow tự bỏ qua OneSignal (không ảnh hưởng cảnh báo Telegram).
-3. Khi nick đổi trạng thái, ngoài tin Telegram cho **chủ nick** (và admin), workflow gửi 1 push OneSignal **chỉ tới thiết bị của chủ nick** qua `include_aliases: { external_id: [owner_uid] }` (trang gọi `OneSignal.login(uid)` khi đã có UID Telegram):
+4. Khi nick đổi trạng thái, ngoài tin Telegram cho **chủ nick** (và admin), workflow gửi 1 push OneSignal **chỉ tới thiết bị của chủ nick** qua `include_aliases: { external_id: [owner_uid] }` (trang gọi `OneSignal.login(uid)` khi đã có UID Telegram):
    - Tiêu đề: `🔴 CheckLive — NICK ĐÃ DIE` / `🟢 CheckLive — NICK ĐÃ LIVE TRỞ LẠI`
    - Nội dung: `Tên FB (UID …) · DIE/LIVE · giờ VN · ghi chú`
    - URL khi bấm: `<site_url>/?nick=<link Facebook>` (hoặc link Facebook nếu chưa có `site_url`).
    - Muốn nhận push, thiết bị phải **nhập UID Telegram trên trang** rồi bấm 🔔 **Bật thông báo** (OneSignal gắn `external_id` = UID đó). Không còn phát cho tất cả người đăng ký.
-4. Thử gửi tới đúng 1 UID (thay key/app id/owner uid/site):
-   ```bash
-   curl -X POST https://api.onesignal.com/notifications \
-     -H "Authorization: Key <ONESIGNAL_APP_API_KEY>" \
-     -H "Content-Type: application/json; charset=utf-8" \
-     -d '{
-       "app_id": "<ONESIGNAL_APP_ID>",
-       "target_channel": "push",
-       "include_aliases": { "external_id": ["5947873490"] },
-       "headings": { "en": "🟢 CheckLive — thử thông báo" },
-       "contents": { "en": "Bấm để mở nick Lâm Nam Phước" },
-       "url": "https://<trang>/?nick=https%3A%2F%2Fwww.facebook.com%2Flamnamphuoc95"
-     }'
-   ```
-   Kết quả trả về `{"id":"...","recipients":...}`; thiết bị của UID đó đã nhập UID + bấm 🔔 sẽ nhận thông báo, bấm vào mở đúng link.
+5. Thử gửi tới đúng 1 UID (thay key/app id/owner uid/site):
 
-> ⚠️ `onesignal_api_key` (App API Key) là **bí mật** — chỉ lưu trong `checklive_settings` (Supabase) cho n8n dùng; **không** dán vào `site/js/config.js` hay commit lên GitHub. Trên trang tĩnh chỉ có `ONESIGNAL_APP_ID` (công khai).
+```bash
+curl -X POST https://api.onesignal.com/notifications \
+  -H "Authorization: Key <ONESIGNAL_APP_API_KEY>" \
+  -H "Content-Type: application/json; charset=utf-8" \
+  -d '{
+    "app_id": "<ONESIGNAL_APP_ID>",
+    "target_channel": "push",
+    "include_aliases": { "external_id": ["5947873490"] },
+    "headings": { "en": "🟢 CheckLive — thử thông báo" },
+    "contents": { "en": "Bấm để mở nick Lâm Nam Phước" },
+    "url": "https://<trang>/?nick=https%3A%2F%2Fwww.facebook.com%2Flamnamphuoc95"
+  }'
+```
 
-## 5. Quản lý trên web (Sửa / Tạm dừng / Theo dõi tiếp / Gửi link / Xóa)
+Kết quả trả về `{"id":"...","recipients":...}`; thiết bị của UID đó đã nhập UID + bấm 🔔 sẽ nhận thông báo, bấm vào mở đúng link.
 
-Trên mỗi thẻ nick có các nút:
+> Lưu ý: OneSignal Web Push cần trang chạy **HTTPS** (Vercel/GitHub Pages đều có sẵn). Trên iPhone/iPad cần **cài ứng dụng vào Màn hình chính** rồi mở từ biểu tượng CheckLive; trang hiện hướng dẫn khi vào **Cài đặt thông báo trên ứng dụng** (nút 🔔) → **Bật thông báo**. Bấm lại để **Tắt thông báo**; trạng thái hiển thị rõ: `Đã bật thông báo trên ứng dụng` / `Đã tắt thông báo trên thiết bị này` / `Thông báo đang bị chặn` / `Cần cài ứng dụng vào Màn hình chính`.
 
-| Nút | Tác dụng | Cần PIN? |
-| --- | --- | --- |
-| `➕ Thêm link theo dõi` | Thêm link Facebook / username / ID số + ghi chú vào `checklive_targets` (trạng thái `pending`, kiểm tra ở lượt quét tới; báo nếu link sai, link `/share/…` hoặc nick đã có) | Có |
-| `⏸ Tạm dừng` / `▶️ Theo dõi tiếp` | Đặt `paused = true/false` trong `checklive_targets` — n8n sẽ bỏ qua / quét lại nick này ở lượt kế tiếp | Có |
-| `✏️ Sửa` | Đổi **tên hiển thị** và **ghi chú** (lưu vào `display_name`, `note`) | Có |
-| `📤 Gửi link` | Mở bảng chia sẻ của điện thoại (Web Share API) hoặc sao chép link Facebook của nick vào bộ nhớ tạm | Không |
-| `🗑 Xóa` | Xóa nick khỏi `checklive_targets` (có hộp xác nhận) | Có |
+Các file service worker không đụng nhau: `sw.js` (giao diện, cache) và `push/onesignal/OneSignalSDKWorker.js` (OneSignal).
 
-- **Mở trang lần đầu:** trang hiện ô **Xem danh sách theo UID Telegram của bạn** — bấm mở bot Telegram lấy UID, dán UID và bấm **Lưu UID & gửi thử**; danh sách nick của đúng UID đó sẽ hiện ra. UID được ghi nhớ trên thiết bị (`localStorage`) cho các lần sau; muốn xem/đổi sang UID khác bấm **Nhận thông báo Telegram** → **Đổi UID**.
-- Lần đầu bấm một thao tác cần PIN, trang hỏi **mã PIN quản lý** (giá trị `web_action_pin` trong `checklive_settings`, xem bước 1). Nhập đúng → thực hiện và ghi nhớ PIN trên thiết bị đó (`localStorage`) cho các lần sau. Nhập sai → báo “Mã PIN không đúng”.
-- Thao tác đi qua hàm `checklive_web_action` (Supabase RPC, `security definer`) — **anon không có quyền ghi trực tiếp** lên bảng; chỉ gọi được hàm khi đúng PIN **và đúng UID sở hữu nick** (`p_owner_uid`); không sửa/xóa được nick của UID khác. Kết quả ghi vào `checklive_targets` ngay lập tức; trang tự tải lại danh sách theo UID và n8n dùng bảng này ở lượt quét kế tiếp.
-- Sau khi thao tác thành công, trang tự làm mới danh sách và hiện thông báo xác nhận (ví dụ “⏸ Đã tạm dừng theo dõi”).
-- **Không có chế độ tự đổi trạng thái / dữ liệu mẫu**: trạng thái trên web **chỉ** thay đổi khi dữ liệu trong Supabase thay đổi (do n8n quét hoặc do thao tác Thêm / Sửa / Tạm dừng / Xóa ở trên).
-- Trang chưa kết nối được dữ liệu sẽ hiện thông báo đơn giản “Trang chưa được kết nối dữ liệu — vui lòng liên hệ quản trị viên” (không hiện thuật ngữ kỹ thuật).
+## 5. Nhập UID Telegram và dùng trang
 
-### 5.1. Thêm link + ghi chú trên web
+- **Mở trang lần đầu:** trang hiện ô **Xem danh sách theo UID Telegram của bạn** — bấm **Mở bot Telegram lấy UID**, bấm **Start** trong bot để nhận UID (dãy số), quay lại trang bấm **Nhập UID để xem danh sách** → dán UID → **Lưu UID & gửi thử**. Danh sách nick của đúng UID đó hiện ra ngay. UID được ghi nhớ trên thiết bị (`localStorage`) cho các lần sau; muốn xem/đổi sang UID khác bấm **Nhận thông báo Telegram** → **✏️ Đổi UID**.
+- **Ai đã từng `/add` bằng bot:** nick thuộc đúng UID Telegram đã gửi `/add`; nhập đúng UID đó trên trang để thấy.
+- **Thao tác trên thẻ:** `⏸ Tạm dừng` / `▶️ Theo dõi tiếp`, `✏️ Sửa` (tên hiển thị + ghi chú), `📤 Gửi link` (chia sẻ / sao chép link), `🗑 Xóa`.
+- **Mã PIN:** lần đầu bấm một thao tác cần PIN, trang hỏi **mã PIN quản lý** (giá trị `web_action_pin` trong `checklive_settings`). Nhập đúng → thực hiện và ghi nhớ PIN trên thiết bị đó (`localStorage`) cho các lần sau. Nhập sai → báo “Mã PIN không đúng”.
+- **Thao tác đi qua webhook n8n** có mã PIN **và đúng UID sở hữu nick**; không sửa/xóa được nick của UID khác, không cần và không lộ khoá Supabase. Kết quả ghi vào `checklive_targets` ngay lập tức; trang tự tải lại danh sách theo UID và n8n dùng bảng này ở lượt quét kế tiếp.
+- **Thêm link + ghi chú trên web:** bấm **➕ Thêm link theo dõi** → dán link Facebook / username / ID số + ghi chú (tuỳ chọn, tối đa 300 ký tự) → **Thêm vào theo dõi**. Link chia sẻ rút gọn `/share/…` cần gửi qua bot Telegram bằng `/add`.
 
-1. Bấm **➕ Thêm link theo dõi** (trên thanh thao tác hoặc trong màn hình danh sách trống).
-2. Dán link Facebook (hoặc username / ID số) và ghi chú nếu muốn → **➕ Thêm vào theo dõi** → nhập **mã PIN quản lý** (lần đầu; sau đó trình duyệt ghi nhớ PIN).
-3. Nếu hợp lệ, nick xuất hiện ngay ở trạng thái **ĐANG CHỜ**, gắn với **UID Telegram của bạn** (`owner_uid`) và được n8n kiểm tra ở lượt quét tới (khoảng 1 phút). Nếu link sai, link bài viết/ảnh/nhóm, nick đã có hoặc là link `/share/…`, biểu mẫu hiện lỗi tiếng Việt rõ ràng.
-4. Link `/share/…` (link chia sẻ rút gọn) **không thêm trực tiếp trên trang được** vì cần mở redirect để biết hồ sơ đích — hãy gửi qua bot Telegram bằng `/add <link> <ghi chú>` hoặc mở link trên Facebook rồi sao chép link hồ sơ.
+   Nick mới xuất hiện ngay ở trạng thái **ĐANG CHỜ**, gắn với **UID Telegram của bạn** (`owner_uid`) và được n8n kiểm tra ở lượt quét tới (khoảng 1 phút). Nếu link sai, link bài viết/ảnh/nhóm, nick đã có hoặc là link `/share/…`, biểu mẫu hiện lỗi tiếng Việt rõ ràng.
 
-### 5.2. Nhận cảnh báo qua Telegram (lấy UID – dán UID – gửi thử)
+- **Nhận cảnh báo Telegram:** bấm **🔔 Nhận thông báo Telegram**:
+  1. Mở bot Telegram (nút **Mở bot Telegram**).
+  2. Bấm **Start** (hoặc gõ `/start`) trong bot để nhận UID (dãy số).
+  3. Quay lại trang, dán UID vào ô **UID Telegram** (có thể nhập thêm tên gọi tuỳ chọn) → bấm **💾 Lưu UID & gửi thử**.
+  4. Trang gọi webhook (`op=join`) để lưu UID vào danh sách người nhận và gửi **tin nhắn thử** qua bot tới Telegram của bạn; đồng thời trang dùng UID đó để tải **danh sách theo dõi riêng của bạn**. Thấy tin thử là thành công; UID được ghi nhớ trên thiết bị và có thể bấm **📨 Gửi thử lại** hoặc **✏️ Đổi UID**.
 
-1. Bấm **🔔 Nhận thông báo Telegram**.
-2. Bấm **📲 Mở bot Telegram để lấy UID** → trong Telegram bấm **Start** (hoặc gửi `/start`). Bot [`@Dvfb_live_bot`](https://t.me/Dvfb_live_bot) trả lời kèm **UID** (dãy số, ví dụ `5947873490`). Nếu bot chưa trả lời, kiểm tra workflow bot n8n đang bật.
-3. Dán **UID** vào ô, điền **Tên gọi** (không bắt buộc) → bấm **💾 Lưu UID & gửi thử**.
-4. Trang gọi `checklive_telegram_join` để lưu UID vào danh sách người nhận và gửi **tin nhắn thử** qua bot tới Telegram của bạn; đồng thời trang dùng UID đó để tải **danh sách theo dõi riêng của bạn** (nick do bạn thêm trên web hoặc bằng `/add` từ chính Telegram đó). Thấy tin thử là thành công; UID được ghi nhớ trên thiết bị và có thể bấm **📨 Gửi thử lại** hoặc **✏️ Đổi UID**.
-5. Nếu chưa nhận được tin thử: bấm **Start** trong bot một lần (Telegram chỉ cho bot nhắn trước khi người dùng mở bot), đợi vài giây rồi bấm **📨 Gửi thử lại**. Các thông báo: đã gửi thử, vừa gửi thử ít phút trước (chờ 15 giây), hoặc chưa gửi được vì bot chưa được cấu hình (`telegram_bot_token` trống / `pg_net` chưa bật).
-6. Muốn ngừng nhận: xóa UID khỏi bảng `checklive_subscribers` trong Supabase (Table Editor) hoặc chặn bot trong Telegram.
+## 6. Kiểm thử & xử lý sự cố
 
-## 6. Cài ứng dụng (PWA)
-
-- **Android (Chrome/Edge/Cốc Cốc…):** mở trang bằng HTTPS → bấm nút **⬇** trên đầu trang (hoặc menu ⋮ → **Cài ứng dụng** / **Thêm vào màn hình chính**).
-- **iPhone/iPad (Safari):** bấm **Chia sẻ** → **Thêm vào Màn hình chính** → **Thêm**; mở ứng dụng **CheckLive** từ màn hình chính; iOS 16.4+ bấm 🔔 để bật thông báo (phải mở từ icon ngoài màn hình chính).
-- **Máy tính (Chrome/Edge):** biểu tượng cài đặt trên thanh địa chỉ hoặc nút ⬇ trên trang.
-- Nút ⬇ tự ẩn khi trang đã chạy ở dạng ứng dụng (standalone) hoặc trình duyệt chưa hỗ trợ (khi đó bấm ⬇ sẽ hiện hướng dẫn).
-
-Logo/icon đã có sẵn trong `icons/`: `icon-192.png`, `icon-512.png` (any), `icon-maskable-192.png`, `icon-maskable-512.png` (maskable), `apple-touch-icon.png` (180), `notification-icon-256.png` (OneSignal), `favicon-16.png`, `favicon-32.png`, `favicon.ico`, `logo-1024.png`; favicon vector `favicon.svg`. Muốn vẽ lại: `python tools/generate_site_icons.py` (cần Pillow, chỉ dùng lúc tạo icon — website không cần Python).
-
-## 7. Deep link / tham số URL
-
-| URL | Tác dụng |
-| --- | --- |
-| `?filter=live` / `die` / `wait` / `paused` | Mở sẵn bộ lọc trạng thái |
-| `?nick=<link Facebook / username / UID>` | Tô sáng & cuộn tới nick đó (dùng trong thông báo OneSignal) |
-| `?uid=<UID>` | Tìm theo UID |
-
-## 8. Cách trang hoạt động & xử lý lỗi
-
-- **Nguồn dữ liệu:** gọi RPC `checklive_user_targets(p_uid)` với UID Telegram đã lưu trên thiết bị — **chỉ nhận các nick có `owner_uid` = UID đó**; trang không đọc trực tiếp bảng và không dùng Realtime công khai. Trang tự làm mới mỗi **20 giây** (đổi `POLL_SECONDS` trong `config.js`) và khi quay lại tab / có mạng lại / bấm ↻.
-- **Sửa / Tạm dừng / Xóa / Thêm:** gọi RPC `checklive_web_action` (PIN + `p_owner_uid`). **Gửi link:** thuần trình duyệt, không ghi dữ liệu.
-- **Chưa thấy danh sách:** kiểm tra đã nhập UID Telegram (nút **Nhập UID để xem danh sách**) và đã chạy `supabase-public-read.sql` bản mới (có `checklive_user_targets`, `owner_uid`, `checklive_web_action` 6 tham số), đúng `SUPABASE_URL` / `SUPABASE_ANON_KEY`. Nếu tài khoản của bạn là admin và dữ liệu cũ chưa có chủ, chạy lại file SQL để gán nick cũ cho UID admin trong `telegram_chat_id`.
+- **Trang báo “Trang chưa được kết nối dữ liệu”:** chưa điền `WEBHOOK_URL` thật trong `js/config.js` (đang còn `YOUR-N8N-DOMAIN`), hoặc file `config.js` chưa được deploy lại.
+- **Trang báo “Không tải được dữ liệu” / “Mất kết nối”:** kiểm tra workflow `checklive-web-api.json` đã **Active**, đúng Production URL, node **Postgres xử lý** đã chọn credential Supabase và chạy được; đã chạy `supabase-public-read.sql` bản mới (có hàm `checklive_user_targets`, `checklive_web_action` 6 tham số, `checklive_telegram_join`). Thử curl ở Bước 2 để tách lỗi webhook/CSDL; bấm **↻** hoặc **Thử lại**.
+- **Webhook trả `{"ok":false,"error":"server"}`:** xem tab **Executions** của workflow web: thường do chưa chạy SQL hoặc node Postgres chưa chọn credential / lỗi kết nối DB.
+- **Lỗi CORS trên trình duyệt:** kiểm tra node **Trả về web** còn header `Access-Control-Allow-Origin: *` và node **Webhook CheckLive** có `Allowed Origins (CORS) = *`; trang gửi dạng form (`application/x-www-form-urlencoded`) nên không cần preflight.
+- **Chưa thấy danh sách:** kiểm tra đã nhập UID Telegram (nút **Nhập UID để xem danh sách**); nick cũ chưa có chủ phải chạy lại SQL để gán cho UID admin trong `telegram_chat_id`; nếu tài khoản của bạn là admin, hãy dùng đúng UID đó.
 - **Không thấy nick vừa thêm bằng bot:** nick do `/add` trong Telegram thuộc đúng UID người gửi; trang phải nhập đúng UID đó mới thấy. Nick thêm trên web thì thuộc UID đang dùng trên trang.
-- **Chờ cập nhật trạng thái:** tối đa 20 giây (trang tự làm mới), hoặc bấm nút làm mới ↻ ở đầu trang.
-- **Bấm Thêm / Sửa / Tạm dừng / Xóa báo “Chưa bật quản lý trên trang”:** chưa đặt `web_action_pin` (hoặc chưa chạy lại file SQL mới để tạo/cập nhật hàm `checklive_web_action`).
-- **Bấm nút báo “Mã PIN không đúng”:** nhập lại đúng `web_action_pin`; nếu quên, chạy `update public.checklive_settings set value='PIN-MOI' where key='web_action_pin';` (các thiết bị đã lưu PIN cũ sẽ được hỏi lại khi thao tác).
-- **Thêm link báo “Link chưa hợp lệ” / “Nick đã có trong danh sách”:** kiểm tra link là hồ sơ/Trang cụ thể (không phải bài viết, ảnh, video, nhóm); nick trùng link chuẩn hoá thì xóa bớt hoặc sửa nick cũ. Link `/share/…` gửi qua bot bằng `/add`.
+- **Chờ cập nhật trạng thái:** tối đa 20 giây (trang tự làm mới qua webhook), hoặc bấm nút làm mới ↻ ở đầu trang.
 - **Nhập UID Telegram báo “UID Telegram phải là dãy số”:** chỉ dán phần số bot trả lời (không dán `@username` hay chữ). Nếu UID đúng mà không nhận được tin thử: kiểm tra `telegram_bot_token` trong `checklive_settings`, đã bật extension `pg_net` và đã chạy lại `supabase-public-read.sql`; sau đó bấm Start trong bot và **Gửi thử lại**.
-- **OneSignal không hiện nút 🔔 / không nhận push:** phải chạy HTTPS (hoặc localhost), `ONESIGNAL_APP_ID` đúng, Site URL trong OneSignal đúng origin, `push/onesignal/OneSignalSDKWorker.js` truy cập được, không ở chế độ ẩn danh, đã bấm Allow; trên iOS phải cài vào Màn hình chính và mở từ icon.
-- **Cập nhật giao diện:** service worker dùng network-first nên online là tự lấy bản mới; nếu trình duyệt còn cache, tăng số `?v=3` ở `index.html` (CSS/JS) hoặc `CACHE = 'checklive-static-v3'` trong `sw.js`.
-- **Mất mạng:** vẫn mở được vỏ trang (cache) và hiển thị dữ liệu lần cuối nếu file đã được cache; dữ liệu mới cần mạng.
+- **“Nick này đã có trong danh sách theo dõi.”:** mỗi link Facebook chỉ theo dõi 1 lần trong bảng; nếu nick đã thuộc UID khác thì web không tiết lộ nick thuộc ai và không cho thêm trùng.
+- **Mã PIN:** nếu quên, cập nhật lại `web_action_pin` trong `checklive_settings` (hoặc để trống để tắt thao tác trên web).
 
-## 9. Giới hạn bảo mật (đọc kỹ)
+## 7. Ghi chú kỹ thuật & bảo mật
 
-- `SUPABASE_ANON_KEY` và `ONESIGNAL_APP_ID` là công khai — bình thường với web tĩnh.
-- **Không** để `service_role` key, `fb_cookie`, `telegram_bot_token`, `onesignal_api_key`, `web_action_pin` trong repo/`config.js`.
-- `anon` **không** đọc/ghi trực tiếp được bảng nào; chỉ gọi được 3 hàm `security definer`: `checklive_user_targets(p_uid)` (chỉ trả nick của đúng UID đó), `checklive_web_action(...)` (yêu cầu PIN + đúng UID sở hữu) và `checklive_telegram_join(...)` (không cần PIN, chỉ nhận UID dạng số, lưu người nhận và gửi thử có giới hạn tần suất). `checklive_settings` và `checklive_subscribers` vẫn bị khoá với anon — chỉ hàm `security definer` đọc ghi.
-- **UID Telegram là khoá tách dữ liệu, không phải mật khẩu:** ai biết đúng UID của người khác có thể nhập UID đó để xem danh sách của người đó. Trang không trả danh sách tất cả mọi người và không lộ UID của người khác khi thêm trùng link; hãy giữ UID riêng tư.
-- Hàm `checklive_web_action` so sánh PIN bằng `md5` và không giới hạn số lần thử — hãy dùng PIN dài (≥ 8 ký tự), không chia sẻ link kèm PIN; đổi PIN định kỳ nếu nghi lộ.
-- `checklive_telegram_join` không trả về bot token hay dữ liệu người nhận khác; chỉ trả `{ok, uid, test}`. Ai biết UID Telegram của người khác vẫn có thể đăng ký/gửi thử cho UID đó (tối đa 1 tin thử / 15 giây) — nếu cần chặt hơn, hãy tắt hàm này hoặc thêm xác thực.
-- Dữ liệu trong `checklive_targets` là công khai với ai có link web (kể cả ghi chú) — cân nhắc trước khi ghi giá khách, thông tin nội bộ… vào `note`.
-- Trang tĩnh chỉ ghi qua các hàm trên; **thêm link mới** có thể làm ngay trên web (cần PIN), qua bot Telegram (`/add`) hoặc web Python / n8n.
+- `js/app.js` dùng `fetch` gửi `application/x-www-form-urlencoded` tới `WEBHOOK_URL` với `cache: 'no-store'`; không có thư viện Supabase, không có anon key, không có service_role key, không có Realtime.
+- Các hàm SQL trong `supabase-public-read.sql` là `security definer`, `set search_path = public, pg_temp`; quyền thực thi chỉ cấp cho `service_role` (và chủ bảng là user Postgres mà n8n dùng). `anon` / `authenticated` bị thu hồi toàn bộ quyền bảng và hàm.
+- `checklive_user_targets` chỉ chọn đúng các cột cần hiển thị (không trả `last_notified_status`, `consecutive_errors`, `last_source`…), lọc `owner_uid = btrim(p_uid)` và giới hạn 1000 dòng.
+- `checklive_web_action` yêu cầu PIN (so sánh `md5`) và UID hợp lệ; mọi câu `update/delete` đều có điều kiện `owner_uid = v_owner`.
+- Hook n8n là endpoint công khai (giống mọi webhook); dữ liệu vẫn được giới hạn theo UID và thao tác ghi vẫn cần PIN. **Không** đặt khoá bí mật trong `config.js` hoặc trong mã nguồn trang.
+- `checklive_telegram_join` không trả về bot token hay dữ liệu người nhận khác; chỉ trả `{ok, uid, test}`. Ai biết UID Telegram của người khác vẫn có thể đăng ký/gửi thử cho UID đó (tối đa 1 tin thử / 15 giây) — nếu cần chặt hơn, hãy bỏ qua `op=join` hoặc thêm xác thực.
+- Định dạng thời gian: `ngày/giờ/phút/giây`, bỏ đơn vị 0 ở đầu, giữ các đơn vị nhỏ hơn khi đã bắt đầu; dưới 1 giây hiện `N ms`. Thời gian đổi trạng thái + thời gian xử lý lấy từ `last_changed_at`, `last_latency_ms` do workflow quét ghi.

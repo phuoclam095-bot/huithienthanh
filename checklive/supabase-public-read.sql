@@ -1,5 +1,5 @@
 -- ===========================================================================
--- CheckLive — cấu hình cho trang web tĩnh (GitHub Pages / Vercel)
+-- CheckLive — cấu hình cơ sở dữ liệu cho web qua webhook n8n (Supabase Postgres)
 --   1) Tách dữ liệu theo UID Telegram: mỗi người chỉ đọc được nick của mình
 --      qua hàm checklive_user_targets(p_uid); KHÔNG mở đọc trực tiếp bảng
 --   2) Thêm link + ghi chú / Sửa / Tạm dừng / Theo dõi tiếp / Xóa trên web
@@ -7,13 +7,18 @@
 --   3) Khách tự dán UID Telegram để nhận cảnh báo + gửi tin thử qua bot
 --      qua hàm checklive_telegram_join (dùng pg_net gọi Telegram Bot API)
 --
+-- Các hàm dưới đây được workflow webhook n8n (checklive-web-api.json) gọi qua
+-- node Postgres đã liên kết sẵn. Trang web tĩnh KHÔNG chứa khoá Supabase và
+-- KHÔNG gọi trực tiếp Supabase.
+--
 -- Chạy trong Supabase → SQL Editor → New query → dán toàn bộ file → Run.
 -- An toàn khi chạy lại nhiều lần (kể cả với dữ liệu cũ).
 --
 -- BẢO MẬT:
---   * anon KHÔNG đọc/ghi trực tiếp được bảng nào; chỉ gọi 3 hàm RPC ở dưới.
+--   * anon / authenticated KHÔNG đọc/ghi trực tiếp được bảng nào và KHÔNG gọi
+--     được hàm nào — mọi quyền chỉ cấp cho service_role / chủ bảng (n8n).
 --   * checklive_user_targets chỉ trả các dòng có owner_uid = p_uid (lọc theo
---     đúng UID Telegram của người xem), không trả cột nhạy cảm.
+--     đúng UID Telegram người xem), không trả cột nhạy cảm.
 --   * KHÔNG cấp quyền cho checklive_settings (fb_cookie, bot token, API key…)
 --     và checklive_subscribers (chat id khách) — chỉ service_role / hàm
 --     security definer đọc ghi.
@@ -35,7 +40,7 @@ create index if not exists checklive_targets_owner_uid_idx on public.checklive_t
 drop policy if exists "checklive_public_read_targets" on public.checklive_targets;
 revoke select, insert, update, delete on table public.checklive_targets from anon, authenticated;
 
--- Không đẩy bảng qua Realtime công khai nữa (trang tự làm mới bằng RPC theo UID)
+-- Không đẩy bảng qua Realtime công khai nữa (trang tự làm mới qua webhook theo UID)
 do $$
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
@@ -262,12 +267,12 @@ begin
 end;
 $$;
 
--- Hàm chuẩn hoá chỉ được gọi nội bộ từ checklive_web_action (không cấp cho anon)
-revoke all on function public.checklive_normalize_target(text) from public;
+-- Hàm chuẩn hoá chỉ được gọi nội bộ từ checklive_web_action (không cấp cho client)
+revoke all on function public.checklive_normalize_target(text) from public, anon, authenticated;
 
 -- 4b) Đọc danh sách nick THEO ĐÚNG UID Telegram của người xem ------------------
 --     Trả về mảng JSON các dòng có owner_uid = p_uid; UID sai/không có → mảng rỗng.
---     anon không đọc trực tiếp được bảng checklive_targets (đã revoke ở trên).
+--     Chỉ workflow webhook n8n (node Postgres) gọi hàm này; anon không gọi được.
 create or replace function public.checklive_user_targets(p_uid text)
 returns jsonb
 language sql
@@ -289,8 +294,8 @@ as $$
   ) x;
 $$;
 
-revoke all on function public.checklive_user_targets(text) from public;
-grant execute on function public.checklive_user_targets(text) to anon, authenticated;
+revoke all on function public.checklive_user_targets(text) from public, anon, authenticated;
+grant execute on function public.checklive_user_targets(text) to service_role;
 
 -- 5) Hàm quản lý trên web (chỉ qua PIN + đúng UID sở hữu, không mở quyền ghi trực tiếp cho anon)
 --    p_action: 'add' (p_url = link dán thô, p_note = ghi chú) | 'edit' | 'pause' | 'resume' | 'delete'
@@ -411,8 +416,8 @@ begin
 end;
 $$;
 
-revoke all on function public.checklive_web_action(text, text, text, text, text, text) from public;
-grant execute on function public.checklive_web_action(text, text, text, text, text, text) to anon, authenticated;
+revoke all on function public.checklive_web_action(text, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.checklive_web_action(text, text, text, text, text, text) to service_role;
 
 -- 6) Khách tự đăng ký UID Telegram để nhận cảnh báo + gửi tin thử ------------
 --    - Lưu UID vào checklive_subscribers (channel 'telegram', verified = true).
@@ -490,8 +495,8 @@ begin
 end;
 $$;
 
-revoke all on function public.checklive_telegram_join(text, text, boolean) from public;
-grant execute on function public.checklive_telegram_join(text, text, boolean) to anon, authenticated;
+revoke all on function public.checklive_telegram_join(text, text, boolean) from public, anon, authenticated;
+grant execute on function public.checklive_telegram_join(text, text, boolean) to service_role;
 
 -- Yêu cầu PostgREST tải lại schema cache (tuỳ chọn, thường tự động)
 notify pgrst, 'reload schema';
