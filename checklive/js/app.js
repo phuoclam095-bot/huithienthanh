@@ -499,8 +499,25 @@
       '<button class="btn btn-tg" type="button" data-action="open-telegram">🔔 Nhận thông báo Telegram</button></div></div>';
   }
 
+  function renderAccessBanner() {
+    var el = $('#access-banner');
+    if (!el) return;
+    var a = state.access || null;
+    var html = '';
+    if (a && a.reason === 'trial' && a.trial_ends_at) {
+      var left = Math.max(0, Number(a.trial_ends_at) - Math.floor(Date.now() / 1000));
+      var h = Math.floor(left / 3600), m = Math.floor((left % 3600) / 60);
+      html = '🎁 <strong>Bạn đang dùng thử miễn phí 1 ngày</strong> — còn <strong>' + h + ' giờ ' + m + ' phút</strong> (hết hạn ' + esc(fmtAbs(a.trial_ends_at)) + '). Hết hạn chỉ cần gia hạn <strong>30.000đ/tháng</strong> bằng mã VietQR — hệ thống tự kích hoạt.';
+    } else if (a && a.reason === 'paid' && a.paid_until) {
+      html = '✅ <strong>Gói sử dụng còn hạn</strong> đến ' + esc(fmtAbs(a.paid_until)) + ' — cảm ơn bạn đã gia hạn CheckLive.';
+    }
+    el.hidden = !html;
+    if (html) el.innerHTML = html; else el.innerHTML = '';
+  }
+
   /* ------------------------------------------------------------------ render main */
   function render() {
+    renderAccessBanner();
     var all = state.targets.slice().sort(function (a, b) {
       return (a.created_at - b.created_at) || String(a.url).localeCompare(String(b.url));
     });
