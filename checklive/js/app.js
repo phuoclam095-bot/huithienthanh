@@ -264,6 +264,15 @@
     var dc = Number(t.die_count || 0);
     return (st === 'die' && lc > 0) || (st === 'live' && dc > 0);
   }
+  // Thời gian xử lý = từ lúc thêm nick (created_at) đến lúc chuyển đổi trạng thái (last_changed_at),
+  // KHÔNG phải thời gian webhook dò nick chạy (last_latency_ms chỉ là thời gian dò nội bộ).
+  function processingMs(t) {
+    if (!t || !hasStatusTransition(t)) return null;
+    var start = Number(t.created_at || 0);
+    var end = Number(t.last_changed_at || 0);
+    if (!start || !end || end < start) return null;
+    return Math.max(0, (end - start) * 1000);
+  }
   function normalizeRow(row) {
     var r = row || {};
     var out = {};
@@ -429,8 +438,9 @@
     if (t.last_checked_at) {
       meta.push('<span class="meta-chip" title="Lần kiểm tra gần nhất">✅ Kiểm tra: ' + esc(fmtAbs(t.last_checked_at)) + '</span>');
     }
-    if (hasStatusTransition(t) && t.last_checked_at && t.last_latency_ms != null) {
-      meta.push('<span class="meta-chip" title="Thời gian xử lý lần kiểm tra gần nhất">⚡ Thời gian xử lý: <b>' + esc(fmtDur(t.last_latency_ms)) + '</b></span>');
+    var procMs = processingMs(t);
+    if (procMs != null) {
+      meta.push('<span class="meta-chip" title="Từ lúc thêm vào đến khi chuyển đổi trạng thái">⚡ Thời gian xử lý: <b>' + esc(fmtDur(procMs)) + '</b></span>');
     }
     if (!meta.length) meta.push('<span class="meta-chip">🕒 Chưa có lần kiểm tra nào</span>');
 
@@ -553,7 +563,7 @@
     if (visible.length) {
       var sig = visible.map(function (t) {
         return [t.url, t.display_name, t.handle, t.kind, t.fb_uid, t.note, t.status, t.paused ? 1 : 0,
-          t.last_checked_at, t.last_changed_at, t.last_latency_ms, t.live_count, t.die_count,
+          t.last_checked_at, t.last_changed_at, t.created_at, t.live_count, t.die_count,
           state.highlightUrl === t.url ? 1 : 0, state.flashUrl === t.url ? 1 : 0, state.newUrls[t.url] ? 1 : 0].join('~');
       }).join('||');
       if (sig !== lastListSig) {
@@ -603,7 +613,8 @@
     var parts = [];
     if (t.fb_uid) parts.push('UID ' + t.fb_uid);
     if (t.last_changed_at) parts.push('Đổi trạng thái lúc ' + fmtAbs(t.last_changed_at));
-    if (t.last_latency_ms != null) parts.push('Thời gian xử lý ' + fmtDur(t.last_latency_ms));
+    var procMs = processingMs(t);
+    if (procMs != null) parts.push('Thời gian xử lý ' + fmtDur(procMs));
     return parts.join(' · ');
   }
   function toastForChange(prev, t) {
@@ -1139,7 +1150,7 @@
     if (e === 'uid') return ['🆔', 'Cần UID Telegram', 'Nhập UID Telegram của bạn để xem và thao tác trên danh sách của bạn.'];
     if (e === 'not_found') return ['🔎', 'Nick không còn trong danh sách', 'Có thể nick vừa được xóa ở nơi khác.'];
     if (e === 'exists') return ['📋', 'Nick đã có trong danh sách', m || 'Nick này đã được theo dõi rồi.'];
-    if (e === 'share') return ['🔗', 'Link chia sẻ rút gọn', m || 'Hãy gửi link qua bot Telegram bằng /add.'];
+    if (e === 'share') return ['🔗', 'Không mở được link chia sẻ', m || 'Hãy mở link trên Facebook, bấm vào trang cá nhân rồi sao chép link dạng facebook.com/ten.nick hoặc facebook.com/profile.php?id=... rồi dán lại.'];
     if (e === 'url' || e === 'reserved' || e === 'empty') return ['⚠️', 'Link chưa hợp lệ', m || 'Hãy kiểm tra lại link Facebook.'];
     if (e === 'action') return ['⚠️', 'Thao tác chưa được hỗ trợ', 'Hãy tải lại trang rồi thử lại.'];
     return ['⚠️', 'Không thực hiện được', m || 'Kiểm tra kết nối mạng và thử lại.'];

@@ -92,7 +92,8 @@ on conflict (key) do nothing;
 --    Trả về {ok:true, url, handle, kind} hoặc {ok:false, error, message}.
 --    Hỗ trợ: link hồ sơ/Trang đầy đủ (facebook.com/ten.nick, profile.php?id=…,
 --    /people/…/<id>, /pages/…/<id>, /pg/<username>, fb.com/…), username trần
---    hoặc ID số. Link /share/ rút gọn cần mở redirect → gửi qua bot Telegram.
+--    hoặc ID số. Link /share/ rút gọn được workflow web mở redirect (mbasic + UA app
+--    Facebook) thành link hồ sơ/Trang trước khi gọi hàm này; nếu không mở được mới báo lỗi.
 create or replace function public.checklive_normalize_target(p_raw text)
 returns jsonb
 language plpgsql
@@ -249,7 +250,7 @@ begin
   if v_first in ('share', 'share.php') then
     return jsonb_build_object(
       'ok', false, 'error', 'share',
-      'message', 'Link chia sẻ rút gọn (/share/) chưa thêm trực tiếp trên trang được. Hãy gửi link qua bot Telegram bằng /add, hoặc mở link trên Facebook rồi sao chép link hồ sơ.'
+      'message', 'Không mở được link chia sẻ rút gọn (/share/) thành hồ sơ/Trang (mã không hợp lệ/hết hạn, hoặc link là bài viết/reel/video). Hãy mở link trên Facebook, bấm vào trang cá nhân rồi sao chép link dạng facebook.com/ten.nick hoặc facebook.com/profile.php?id=... rồi dán lại.'
     );
   end if;
   if v_first = any(v_reserved) then
