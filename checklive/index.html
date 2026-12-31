@@ -21,13 +21,13 @@
   <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icons/favicon-16.png" sizes="16x16" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/style.css?v=9">
+  <link rel="stylesheet" href="css/style.css?v=11">
 
   <!-- OneSignal Web SDK v16 -->
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <!-- Cấu hình + ứng dụng -->
   <script src="js/config.js?v=8" defer></script>
-  <script src="js/app.js?v=17" defer></script>
+  <script src="js/app.js?v=19" defer></script>
 </head>
 <body>
   <div class="orb orb-a" aria-hidden="true"></div>
@@ -78,12 +78,16 @@
       </div>
     </section>
 
-    <section id="paywall" class="uid-gate" hidden aria-label="Gia hạn sử dụng CheckLive">
-      <div class="gate-card paywall-card">
+    <section id="paywall" class="modal paywall-modal" hidden role="dialog" aria-modal="true" aria-labelledby="pay-title">
+      <div class="modal-card paywall-card">
         <div class="gate-icon" aria-hidden="true">💳</div>
         <h2 id="pay-title">Dùng thử 1 ngày đã kết thúc</h2>
-        <p id="pay-desc">Gia hạn chỉ <strong>30.000đ/tháng</strong> để tiếp tục xem, thêm nick và nhận cảnh báo. Quét mã VietQR bên dưới — hệ thống <strong>tự kích hoạt ngay</strong> khi nhận đúng số tiền.</p>
-        <div class="pay-grid">
+        <p id="pay-desc">Gia hạn chỉ <strong>30.000đ/tháng</strong> để tiếp tục xem, thêm nick và nhận cảnh báo. Bấm nút bên dưới để tạo mã QR VietQR — hệ thống <strong>tự cộng dồn ngày và kích hoạt ngay</strong> khi nhận đúng số tiền.</p>
+        <div id="pay-initial" class="pay-initial">
+          <button id="pay-start" class="btn btn-primary pay-start-btn" type="button">💳 Tạo mã QR thanh toán 30.000đ</button>
+          <p class="form-hint" id="pay-initial-hint">Bấm nút để tạo mã VietQR 30.000đ/tháng. Mỗi lần gia hạn cộng thêm 30 ngày; nếu đang còn hạn hoặc còn dùng thử thì được cộng dồn tiếp.</p>
+        </div>
+        <div class="pay-grid" id="pay-qr-area" hidden>
           <div class="pay-qr-wrap">
             <img id="pay-qr" alt="Mã QR thanh toán VietQR" width="240" height="240">
             <div class="form-hint" id="pay-countdown"></div>
@@ -94,12 +98,13 @@
             <div class="pay-row"><span>Ngân hàng</span><strong id="pay-bank">VietinBank</strong></div>
             <div class="pay-row"><span>Số tài khoản</span><strong id="pay-account">100884944760</strong></div>
             <div class="pay-row"><span>Chủ tài khoản</span><strong id="pay-holder">LAM NAM PHUOC</strong></div>
-            <p class="form-hint" id="pay-status">Đang tạo mã QR thanh toán…</p>
+            <p class="form-hint" id="pay-status">Đang chờ xác nhận chuyển khoản…</p>
           </div>
         </div>
         <div class="gate-actions">
-          <button id="pay-check" class="btn btn-primary" type="button">🔄 Tôi đã chuyển khoản — kiểm tra ngay</button>
-          <button id="pay-new" class="btn" type="button">Tạo mã mới</button>
+          <button id="pay-check" class="btn btn-primary" type="button" hidden>🔄 Tôi đã chuyển khoản — kiểm tra ngay</button>
+          <button id="pay-new" class="btn" type="button" hidden>🔄 Tạo mã mới</button>
+          <button id="pay-close" class="btn" type="button" hidden>← Quay lại</button>
           <button id="pay-logout" class="btn" type="button">🚪 Đăng xuất</button>
         </div>
         <p class="form-hint">Chuyển đúng số tiền và giữ nguyên nội dung chuyển khoản <strong>SEVQR…</strong> để hệ thống tự xác nhận. Gói 30.000đ = 30 ngày, cộng dồn nếu gia hạn sớm.</p>
@@ -157,6 +162,7 @@
 
     <section class="action-bar" aria-label="Thao tác nhanh">
       <button class="btn btn-primary" id="btn-add-target" type="button" title="Thêm link Facebook và ghi chú để theo dõi">➕ Thêm link theo dõi</button>
+      <button class="btn btn-pay" id="btn-payment" type="button" title="Thanh toán / gia hạn 30.000đ/tháng bằng mã QR" hidden>💳 Thanh toán / Gia hạn</button>
       <button class="btn btn-notify" id="btn-notify" type="button" title="Bật hoặc tắt thông báo trên ứng dụng" hidden>🔔 Nhận thông báo trên ứng dụng</button>
       <button class="btn btn-tg" id="btn-telegram" type="button" title="Nhận cảnh báo khi nick đổi trạng thái qua Telegram">🔔 Nhận thông báo Telegram</button>
     </section>
