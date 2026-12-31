@@ -65,6 +65,9 @@
     ownerName: '',
     token: '',
     platformFilter: 'all',
+    paywall: null,
+    payment: null,
+    access: null,
     filter: 'all',
     search: '',
     setup: false,
@@ -81,6 +84,8 @@
   };
 
   var pollingTimer = null;
+  var payPollTimer = null;
+  var payClockTimer = null;
   var renderTimer = null;
   var flashTimer = null;
   var oneSignal = null;
@@ -154,10 +159,13 @@
   function applyUidUi() {
     var logged = isLoggedIn();
     var needsSetup = !!state.setup || !!state.libError;
+    var paywall = logged && !!state.paywall;
     var gate = $('#uid-gate');
     if (gate) gate.hidden = logged || needsSetup;
     var content = $('#app-content');
-    if (content) content.hidden = !logged && !needsSetup;
+    if (content) content.hidden = (!logged && !needsSetup) || (paywall && !needsSetup);
+    var pw = $('#paywall');
+    if (pw) pw.hidden = !(paywall && !needsSetup);
     if (!logged && !needsSetup) startTelegramLogin(false);
   }
   function fmtAbs(ts) {
@@ -588,7 +596,7 @@
     if (pollingTimer) clearInterval(pollingTimer);
     var sec = Math.max(5, Number(cfg.POLL_SECONDS || 20));
     pollingTimer = setInterval(function () {
-      if (!isConfigured() || !isLoggedIn() || document.hidden) return;
+      if (!isConfigured() || !isLoggedIn() || state.paywall || document.hidden) return;
       fetchTargets({ silent: true });
     }, sec * 1000);
   }
@@ -616,12 +624,20 @@
       else localStorage.removeItem(SESSION_KEY);
     } catch (e) { /* ignore */ }
   }
+  function stopPayPolling() {
+    if (payPollTimer) { clearInterval(payPollTimer); payPollTimer = null; }
+    if (payClockTimer) { clearInterval(payClockTimer); payClockTimer = null; }
+  }
   function clearSession() {
+    stopPayPolling();
     saveSession(null);
     state.token = '';
     state.ownerUid = '';
     state.ownerName = '';
     state.targets = [];
+    state.paywall = null;
+    state.payment = null;
+    state.access = null;
     state.loaded = false;
     state.lastSync = null;
     state.highlightUrl = null;
@@ -670,10 +686,11 @@
     state.error = null;
     lastListSig = '';
     lastTabsSig = '';
+    state.access = null;
     applyUidUi();
     syncOneSignalUid();
     setConn('connecting');
-    fetchTargets();
+    loadMemberAndTargets();
     toast('live', '✅', 'Đăng nhập thành công', session.name ? ('Xin chào ' + session.name) : 'Bạn đã đăng nhập bằng Telegram.');
   }
   function pollTelegramLogin(code) {
@@ -750,12 +767,13 @@
   }
   function fetchTargets(opts) {
     opts = opts || {};
-    if (!isConfigured() || !isLoggedIn()) return Promise.resolve();
+    if (!isConfigured() || !isLoggedIn() || state.paywall) return Promise.resolve();
     var wantedUid = state.ownerUid;
     return webCall({ op: 'targets' })
       .then(function (res) {
         if (state.ownerUid !== wantedUid) return; // phiên vừa đổi → bỏ kết quả cũ
         if (res && res.error === 'auth') { authExpired(); return; }
+        if (res && res.error === 'payment_required') { showPaywall(res); return; }
         if (!res || res.ok !== true) throw new Error((res && res.error) || 'network');
         var data = res.targets;
         if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { data = []; } }
@@ -795,6 +813,112 @@
       });
   }
 
+  /* ------------------------------------------------------------------ dùng thử 24h + thanh toán VietQR 30k/tháng */
+  function fmtVnd(n) {
+    var v = Math.max(0, Math.round(Number(n) || 0));
+    try { return v.toLocaleString('vi-VN') + 'đ'; } catch (e) { return String(v) + 'đ'; }
+  }
+  function updatePayClock() {
+    var el = $('#pay-countdown');
+    if (!el) return;
+    var pay = state.payment || {};
+    var exp = Number(pay.expires_at || 0);
+    if (!exp) { el.textContent = ''; return; }
+    var left = Math.max(0, exp - Math.floor(Date.now() / 1000));
+    if (left <= 0) { el.textContent = 'Mã QR đã hết hiệu lực — bấm “Tạo mã mới”.'; return; }
+    var m = Math.floor(left / 60), s = left % 60;
+    el.textContent = 'Mã QR còn hiệu lực: ' + pad(m) + ':' + pad(s);
+  }
+  function renderPaywallPayment(pay) {
+    if (!pay) return;
+    var qr = $('#pay-qr'); if (qr) qr.src = String(pay.qr_url || '');
+    var amt = $('#pay-amount'); if (amt) amt.textContent = fmtVnd(pay.amount);
+    var code = $('#pay-code'); if (code) code.textContent = String(pay.code || '—');
+    var bank = $('#pay-bank'); if (bank) bank.textContent = String(pay.bank_code || 'VietinBank');
+    var acc = $('#pay-account'); if (acc) acc.textContent = String(pay.bank_account_no || '');
+    var holder = $('#pay-holder'); if (holder) holder.textContent = String(pay.bank_account_name || '');
+    var status = $('#pay-status'); if (status) status.textContent = 'Đang chờ xác nhận chuyển khoản… Hệ thống tự kiểm tra mỗi 5 giây.';
+    updatePayClock();
+  }
+  function pollPayStatus(code) {
+    if (!state.paywall || !code) return Promise.resolve();
+    return webCall({ op: 'payment_status', code: code }).then(function (res) {
+      if (!state.paywall || !state.payment || state.payment.code !== code) return;
+      if (res && res.error === 'auth') { authExpired(); return; }
+      if (res && res.ok === true && res.status === 'paid') {
+        stopPayPolling();
+        state.paywall = null;
+        state.payment = null;
+        applyUidUi();
+        toast('live', '✅', 'Thanh toán thành công', 'Đã kích hoạt gói sử dụng — cảm ơn bạn!');
+        loadMemberAndTargets();
+        return;
+      }
+      if (res && res.ok === true && res.status === 'expired') {
+        stopPayPolling();
+        var el = $('#pay-countdown'); if (el) el.textContent = 'Mã QR đã hết hiệu lực — bấm “Tạo mã mới”.';
+        var st = $('#pay-status'); if (st) st.textContent = 'Mã thanh toán đã hết hạn. Bấm “Tạo mã mới” để lấy mã khác.';
+        return;
+      }
+      if (res && res.ok === true && res.status === 'pending') {
+        var st2 = $('#pay-status'); if (st2) st2.textContent = 'Đang chờ xác nhận chuyển khoản… Hệ thống tự kiểm tra mỗi 5 giây.';
+      }
+    });
+  }
+  function startPaywall() {
+    if (!isLoggedIn()) return;
+    stopPayPolling();
+    var st = $('#pay-status'); if (st) st.textContent = 'Đang tạo mã QR thanh toán…';
+    webCall({ op: 'payment_start' }).then(function (res) {
+      if (res && res.error === 'auth') { authExpired(); return; }
+      if (!res || res.ok !== true) {
+        var msg = (res && res.error === 'bank') ? 'Chưa cấu hình tài khoản ngân hàng nhận tiền. Vui lòng liên hệ quản trị viên.'
+          : (res && res.message ? String(res.message) : 'Chưa tạo được mã thanh toán. Vui lòng thử lại.');
+        if (st) st.textContent = msg;
+        return;
+      }
+      state.payment = res;
+      renderPaywallPayment(res);
+      var code = String(res.code || '');
+      payPollTimer = setInterval(function () { if (state.payment && state.payment.code === code) pollPayStatus(code); }, 5000);
+      payClockTimer = setInterval(updatePayClock, 1000);
+    });
+  }
+  function showPaywall(info) {
+    state.paywall = info || { ok: false, error: 'payment_required' };
+    state.targets = [];
+    state.loaded = false;
+    state.lastSync = null;
+    lastListSig = '';
+    lastTabsSig = '';
+    var price = (info && info.price) || 30000;
+    var days = (info && info.days) || 30;
+    var desc = $('#pay-desc');
+    if (desc) desc.innerHTML = 'Gia hạn chỉ <strong>' + esc(fmtVnd(price)) + '/' + esc(String(days)) + ' ngày</strong> để tiếp tục xem, thêm nick và nhận cảnh báo. Quét mã VietQR bên dưới — hệ thống <strong>tự kích hoạt ngay</strong> khi nhận đúng số tiền.';
+    applyUidUi();
+    scheduleRender();
+    if (!state.payment) startPaywall();
+  }
+  function loadMemberAndTargets() {
+    if (!isConfigured() || !isLoggedIn()) return Promise.resolve();
+    return webCall({ op: 'member' }).then(function (res) {
+      if (res && res.error === 'auth') { authExpired(); return; }
+      if (res && res.error === 'payment_required') { showPaywall(res); return; }
+      if (res && res.ok === true) {
+        state.access = res;
+        if (state.paywall) {
+          stopPayPolling();
+          state.paywall = null;
+          state.payment = null;
+        }
+        applyUidUi();
+        fetchTargets();
+        return;
+      }
+      fetchTargets();
+    });
+  }
+
   /* ------------------------------------------------------------------ modals */
   function openModal(id) {
     var m = $(id);
@@ -825,6 +949,7 @@
     }).then(function (res) {
       if (!res) return { ok: false, error: 'network' };
       if (res.error === 'auth') { authExpired(); return { ok: false, error: 'auth' }; }
+      if (res.error === 'payment_required') { showPaywall(res); return { ok: false, error: 'payment_required' }; }
       if (res.error === 'uid' || res.error === 'network') return { ok: false, error: res.error };
       if (res.ok === true || res.error) return res;
       return { ok: false, error: 'network' };
@@ -834,6 +959,7 @@
     var e = res && res.error;
     var m = res && res.message ? String(res.message) : '';
     if (e === 'auth') return ['🔐', 'Phiên đăng nhập hết hạn', 'Vui lòng đăng nhập lại bằng Telegram.'];
+    if (e === 'payment_required') return ['💳', 'Cần gia hạn sử dụng', 'Dùng thử 1 ngày đã kết thúc — quét mã QR để gia hạn 30.000đ/tháng.'];
     if (e === 'uid') return ['🆔', 'Cần UID Telegram', 'Nhập UID Telegram của bạn để xem và thao tác trên danh sách của bạn.'];
     if (e === 'not_found') return ['🔎', 'Nick không còn trong danh sách', 'Có thể nick vừa được xóa ở nơi khác.'];
     if (e === 'exists') return ['📋', 'Nick đã có trong danh sách', m || 'Nick này đã được theo dõi rồi.'];
@@ -1069,6 +1195,7 @@
     return webCall({ op: 'join', name: name || '', test: test !== false ? '1' : '0' }).then(function (res) {
       if (res && typeof res === 'object' && res.ok === true) return res;
       if (res && res.error === 'auth') { authExpired(); return { ok: false, error: 'auth', message: 'Phiên đăng nhập hết hạn.' }; }
+      if (res && res.error === 'payment_required') { showPaywall(res); return { ok: false, error: 'payment_required', message: 'Dùng thử 1 ngày đã kết thúc — hãy gia hạn để tiếp tục.' }; }
       if (res && res.error) return { ok: false, error: res.error, message: res.message };
       return { ok: false, error: 'network' };
     });
@@ -1507,6 +1634,14 @@
     });
     var tgLoginRefresh = $('#tg-login-refresh');
     if (tgLoginRefresh) tgLoginRefresh.addEventListener('click', function () { startTelegramLogin(true); });
+    var payCheck = $('#pay-check');
+    if (payCheck) payCheck.addEventListener('click', function () {
+      if (state.payment && state.payment.code) pollPayStatus(state.payment.code);
+    });
+    var payNew = $('#pay-new');
+    if (payNew) payNew.addEventListener('click', function () { state.payment = null; startPaywall(); });
+    var payLogout = $('#pay-logout');
+    if (payLogout) payLogout.addEventListener('click', logoutSession);
 
     var editForm = $('#edit-form');
     if (editForm) editForm.addEventListener('submit', submitEdit);
@@ -1548,9 +1683,10 @@
     });
     window.addEventListener('hashchange', function () { applyDeepLink(true); scheduleRender(); });
     window.addEventListener('popstate', function () { applyDeepLink(true); scheduleRender(); });
-    window.addEventListener('online', function () { if (isConfigured()) fetchTargets({ silent: true }); });
+    window.addEventListener('online', function () { if (isConfigured() && !state.paywall) fetchTargets({ silent: true }); });
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && isConfigured()) fetchTargets({ silent: true });
+      if (!document.hidden && isConfigured() && !state.paywall) fetchTargets({ silent: true });
+      if (!document.hidden && state.payment && state.payment.code) updatePayClock();
     });
   }
 
@@ -1600,7 +1736,7 @@
     }
     applyUidUi();
     setConn('connecting');
-    if (isLoggedIn()) fetchTargets();
+    if (isLoggedIn()) loadMemberAndTargets();
     else scheduleRender();
     startPolling();
   }

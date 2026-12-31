@@ -69,11 +69,19 @@ update public.checklive_targets
  where owner_uid is null
    and btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), '')) <> '';
 
--- 3) Khoá cấu hình (OneSignal, địa chỉ trang) ---------------------------------
+-- 3) Khoá cấu hình (OneSignal, địa chỉ trang, thanh toán) ---------------------
 insert into public.checklive_settings (key, value) values
   ('onesignal_app_id', ''),
   ('onesignal_api_key', ''),
-  ('site_url', '')
+  ('site_url', ''),
+  -- Dùng thử 1 ngày + thu phí 30.000đ/tháng qua VietQR (SePay xác nhận tự động)
+  ('trial_hours', '24'),
+  ('price_vnd', '30000'),
+  ('paid_days', '30'),
+  ('bank_code', 'VietinBank'),
+  ('bank_account_no', '100884944760'),
+  ('bank_account_name', 'LAM NAM PHUOC'),
+  ('sepay_webhook_secret', '')
 on conflict (key) do nothing;
 
 -- 4) Chuẩn hoá link Facebook người dùng dán trên web --------------------------
@@ -799,6 +807,248 @@ revoke all on function public.checklive_login_start() from public, anon, authent
 grant execute on function public.checklive_login_start() to service_role;
 revoke all on function public.checklive_login_poll(text) from public, anon, authenticated;
 grant execute on function public.checklive_login_poll(text) to service_role;
+
+-- 8) Dùng thử 1 ngày + thu phí 30.000đ/tháng bằng VietQR (SePay tự xác nhận) ----
+create table if not exists public.checklive_members (
+  uid text primary key,
+  name text,
+  trial_started_at timestamptz,
+  trial_ends_at timestamptz,
+  paid_until timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.checklive_payments (
+  code text primary key,
+  uid text not null,
+  amount integer not null,
+  days integer not null default 30,
+  status text not null default 'pending',
+  qr_url text,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  paid_at timestamptz,
+  transaction_id text,
+  reference_code text,
+  raw jsonb
+);
+create index if not exists checklive_payments_uid_idx on public.checklive_payments (uid);
+create index if not exists checklive_payments_status_idx on public.checklive_payments (status);
+create table if not exists public.checklive_sepay_events (
+  transaction_id text primary key,
+  payment_code text,
+  amount integer,
+  content text,
+  raw jsonb,
+  received_at timestamptz not null default now()
+);
+alter table public.checklive_members enable row level security;
+alter table public.checklive_payments enable row level security;
+alter table public.checklive_sepay_events enable row level security;
+revoke all on table public.checklive_members from anon, authenticated;
+revoke all on table public.checklive_payments from anon, authenticated;
+revoke all on table public.checklive_sepay_events from anon, authenticated;
+grant all on table public.checklive_members to service_role;
+grant all on table public.checklive_payments to service_role;
+grant all on table public.checklive_sepay_events to service_role;
+
+-- Kiểm tra quyền dùng: admin miễn phí; UID mới tự bắt đầu dùng thử 24 giờ;
+-- còn hạn dùng thử hoặc paid_until > now() → ok; hết hạn → payment_required.
+create or replace function public.checklive_member_access(p_uid text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_uid text := btrim(coalesce(p_uid, ''));
+  v_admin text;
+  v_trial_hours int := 24;
+  v_price int := 30000;
+  v_days int := 30;
+  v_trial_end timestamptz;
+  v_paid_until timestamptz;
+begin
+  if v_uid !~ '^-?[0-9]{3,30}$' then
+    return jsonb_build_object('ok', false, 'error', 'uid');
+  end if;
+  select btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), '')) into v_admin;
+  if v_admin <> '' and v_uid = v_admin then
+    return jsonb_build_object('ok', true, 'reason', 'admin', 'admin', true);
+  end if;
+  select greatest(1, least(coalesce(nullif(btrim(value), '')::int, 24), 720)) into v_trial_hours
+    from public.checklive_settings where key = 'trial_hours';
+  v_trial_hours := coalesce(v_trial_hours, 24);
+  select greatest(1000, coalesce(nullif(btrim(value), '')::int, 30000)) into v_price
+    from public.checklive_settings where key = 'price_vnd';
+  v_price := coalesce(v_price, 30000);
+  select greatest(1, least(coalesce(nullif(btrim(value), '')::int, 30), 3650)) into v_days
+    from public.checklive_settings where key = 'paid_days';
+  v_days := coalesce(v_days, 30);
+  insert into public.checklive_members (uid, trial_started_at, trial_ends_at)
+  values (v_uid, now(), now() + make_interval(hours => v_trial_hours))
+  on conflict (uid) do nothing;
+  select trial_ends_at, paid_until into v_trial_end, v_paid_until
+    from public.checklive_members where uid = v_uid;
+  if v_paid_until is not null and v_paid_until > now() then
+    return jsonb_build_object('ok', true, 'reason', 'paid', 'trial_ends_at', floor(extract(epoch from v_trial_end)), 'paid_until', floor(extract(epoch from v_paid_until)), 'price', v_price, 'days', v_days);
+  end if;
+  if v_trial_end is not null and v_trial_end > now() then
+    return jsonb_build_object('ok', true, 'reason', 'trial', 'trial_ends_at', floor(extract(epoch from v_trial_end)), 'paid_until', null, 'price', v_price, 'days', v_days);
+  end if;
+  return jsonb_build_object('ok', false, 'error', 'payment_required', 'trial_ends_at', floor(extract(epoch from v_trial_end)), 'paid_until', floor(extract(epoch from v_paid_until)), 'price', v_price, 'days', v_days);
+end;
+$$;
+
+-- Tạo (hoặc dùng lại) mã thanh toán VietQR 30.000đ/tháng cho UID
+create or replace function public.checklive_payment_start(p_uid text, p_months integer default 1)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_uid text := btrim(coalesce(p_uid, ''));
+  v_months int := greatest(1, least(coalesce(p_months, 1), 12));
+  v_price int := 30000;
+  v_days int := 30;
+  v_amount int;
+  v_total_days int;
+  v_bank text;
+  v_acc text;
+  v_holder text;
+  v_code text;
+  v_expires timestamptz;
+  v_qr text;
+  r record;
+begin
+  if v_uid !~ '^-?[0-9]{3,30}$' then
+    return jsonb_build_object('ok', false, 'error', 'uid');
+  end if;
+  if coalesce((public.checklive_member_access(v_uid) ->> 'reason'), '') = 'admin' then
+    return jsonb_build_object('ok', false, 'error', 'admin');
+  end if;
+  select coalesce(nullif(btrim(value), '')::int, 30000) into v_price from public.checklive_settings where key = 'price_vnd';
+  select coalesce(nullif(btrim(value), '')::int, 30) into v_days from public.checklive_settings where key = 'paid_days';
+  v_price := coalesce(greatest(v_price, 1000), 30000);
+  v_days := coalesce(greatest(v_days, 1), 30);
+  select btrim(coalesce((select value from public.checklive_settings where key = 'bank_code'), '')) into v_bank;
+  select btrim(coalesce((select value from public.checklive_settings where key = 'bank_account_no'), '')) into v_acc;
+  select btrim(coalesce((select value from public.checklive_settings where key = 'bank_account_name'), '')) into v_holder;
+  if v_bank = '' or v_acc = '' or v_holder = '' then
+    return jsonb_build_object('ok', false, 'error', 'bank', 'message', 'Chưa cấu hình tài khoản ngân hàng nhận tiền.');
+  end if;
+  -- Dùng lại mã đang chờ còn hạn để không tạo trùng
+  select * into r from public.checklive_payments
+   where uid = v_uid and status = 'pending' and expires_at > now()
+   order by created_at desc limit 1;
+  if found then
+    return jsonb_build_object('ok', true, 'code', r.code, 'amount', r.amount, 'days', r.days,
+      'qr_url', r.qr_url, 'expires_at', floor(extract(epoch from r.expires_at)),
+      'bank_code', v_bank, 'bank_account_no', v_acc, 'bank_account_name', v_holder);
+  end if;
+  v_amount := v_price * v_months;
+  v_total_days := v_days * v_months;
+  v_expires := now() + interval '15 minutes';
+  loop
+    v_code := 'SEVQR' || lpad((floor(random() * 900000) + 100000)::int::text, 6, '0');
+    exit when not exists (select 1 from public.checklive_payments where code = v_code);
+  end loop;
+  v_qr := 'https://qr.sepay.vn/img?acc=' || v_acc || '&bank=' || v_bank || '&amount=' || v_amount || '&des=' || v_code || '&template=compact';
+  insert into public.checklive_payments (code, uid, amount, days, status, qr_url, expires_at)
+  values (v_code, v_uid, v_amount, v_total_days, 'pending', v_qr, v_expires);
+  return jsonb_build_object('ok', true, 'code', v_code, 'amount', v_amount, 'days', v_total_days,
+    'qr_url', v_qr, 'expires_at', floor(extract(epoch from v_expires)),
+    'bank_code', v_bank, 'bank_account_no', v_acc, 'bank_account_name', v_holder);
+end;
+$$;
+
+create or replace function public.checklive_payment_status(p_uid text, p_code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_uid text := btrim(coalesce(p_uid, ''));
+  v_code text := upper(btrim(coalesce(p_code, '')));
+  r record;
+  v_paid_until timestamptz;
+begin
+  if v_uid !~ '^-?[0-9]{3,30}$' then
+    return jsonb_build_object('ok', false, 'error', 'uid');
+  end if;
+  select * into r from public.checklive_payments where code = v_code and uid = v_uid;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'code');
+  end if;
+  if r.status = 'pending' and r.expires_at <= now() then
+    update public.checklive_payments set status = 'expired' where code = v_code and status = 'pending';
+    r.status := 'expired';
+  end if;
+  select paid_until into v_paid_until from public.checklive_members where uid = v_uid;
+  return jsonb_build_object('ok', true, 'status', r.status, 'code', r.code, 'amount', r.amount, 'days', r.days,
+    'paid_at', floor(extract(epoch from r.paid_at)), 'paid_until', floor(extract(epoch from v_paid_until)));
+end;
+$$;
+
+-- SePay gọi webhook → xác nhận giao dịch (chống trùng theo transaction_id)
+create or replace function public.checklive_payment_confirm(
+  p_transaction_id text,
+  p_content text,
+  p_amount integer,
+  p_ref text default null,
+  p_raw jsonb default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_txn text := coalesce(nullif(btrim(coalesce(p_transaction_id, '')), ''), md5(coalesce(p_raw::text, p_content, '')));
+  v_content text := coalesce(p_content, '');
+  v_code text;
+  v_amount int := coalesce(p_amount, 0);
+  r record;
+  v_paid timestamptz;
+begin
+  insert into public.checklive_sepay_events (transaction_id, content, amount, raw)
+  values (v_txn, v_content, v_amount, p_raw)
+  on conflict (transaction_id) do nothing;
+  if not found then
+    return jsonb_build_object('ok', true, 'duplicate', true);
+  end if;
+  v_code := upper(substring(v_content from 'SEVQR[0-9]{6}'));
+  if coalesce(v_code, '') = '' then
+    return jsonb_build_object('ok', true, 'matched', false);
+  end if;
+  update public.checklive_sepay_events set payment_code = v_code where transaction_id = v_txn;
+  select * into r from public.checklive_payments
+   where code = v_code and status = 'pending' and expires_at > now() and amount <= v_amount;
+  if not found then
+    return jsonb_build_object('ok', true, 'matched', false, 'code', v_code);
+  end if;
+  update public.checklive_payments
+     set status = 'paid', paid_at = now(), transaction_id = v_txn,
+         reference_code = coalesce(p_ref, ''), raw = p_raw
+   where code = v_code and status = 'pending';
+  update public.checklive_members
+     set paid_until = greatest(now(), coalesce(paid_until, trial_ends_at, now())) + make_interval(days => r.days),
+         updated_at = now()
+   where uid = r.uid
+  returning paid_until into v_paid;
+  return jsonb_build_object('ok', true, 'matched', true, 'uid', r.uid, 'code', v_code, 'amount', r.amount, 'days', r.days, 'paid_until', floor(extract(epoch from v_paid)));
+end;
+$$;
+
+revoke all on function public.checklive_member_access(text) from public, anon, authenticated;
+grant execute on function public.checklive_member_access(text) to service_role;
+revoke all on function public.checklive_payment_start(text, integer) from public, anon, authenticated;
+grant execute on function public.checklive_payment_start(text, integer) to service_role;
+revoke all on function public.checklive_payment_status(text, text) from public, anon, authenticated;
+grant execute on function public.checklive_payment_status(text, text) to service_role;
+revoke all on function public.checklive_payment_confirm(text, text, integer, text, jsonb) from public, anon, authenticated;
+grant execute on function public.checklive_payment_confirm(text, text, integer, text, jsonb) to service_role;
 
 -- Yêu cầu PostgREST tải lại schema cache (tuỳ chọn, thường tự động)
 notify pgrst, 'reload schema';
