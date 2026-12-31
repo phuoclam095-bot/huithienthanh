@@ -34,6 +34,7 @@ create extension if not exists pg_net with schema extensions;
 -- 1) Khoá đọc trực tiếp + thêm cột chủ sở hữu cho dữ liệu cũ ---------------
 alter table public.checklive_targets enable row level security;
 alter table public.checklive_targets add column if not exists owner_uid text;
+alter table public.checklive_targets add column if not exists avatar_url text;
 create index if not exists checklive_targets_owner_uid_idx on public.checklive_targets (owner_uid);
 
 -- Bỏ quyền đọc công khai của bản cũ (nếu trước đây đã chạy file này)
@@ -283,7 +284,7 @@ as $$
   select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at asc, x.url asc), '[]'::jsonb)
   from (
     select
-      url, original_url, handle, kind, display_name, fb_uid, note, status, paused,
+      url, original_url, handle, kind, display_name, fb_uid, avatar_url, note, status, paused,
       last_checked_at, last_changed_at, last_latency_ms, last_outcome,
       live_count, die_count, check_count, created_at
     from public.checklive_targets

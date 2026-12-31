@@ -152,7 +152,7 @@
   }
   function fmtDur(ms) {
     var v = Math.max(0, Math.round(Number(ms) || 0));
-    if (v < 1000) return v + ' ms';
+    if (v < 1000) return String(Math.round(v / 10) / 100).replace('.', ',') + ' giây';
     var total = Math.max(0, Math.round(v / 1000));
     var units = [
       [Math.floor(total / 86400), 'ngày'],
@@ -169,6 +169,11 @@
   function safeUrl(raw) {
     var v = String(raw || '').trim();
     return /^https?:\/\//i.test(v) ? v : '#';
+  }
+  function safeAvatarUrl(raw) {
+    var v = String(raw || '').trim();
+    if (!/^https?:\/\//i.test(v) || v.length > 1200) return '';
+    return v;
   }
   function prettyUrl(raw) {
     return String(raw || '').replace(/^https?:\/\/(www\.|m\.)?/i, '').replace(/\/+$/, '');
@@ -222,6 +227,7 @@
     out.kind = String(r.kind || '').trim().toLowerCase();
     out.display_name = r.display_name == null ? null : String(r.display_name);
     out.fb_uid = r.fb_uid == null ? null : String(r.fb_uid);
+    out.avatar_url = r.avatar_url == null ? null : String(r.avatar_url);
     out.note = r.note == null ? null : String(r.note);
     out.status = String(r.status || 'pending').toLowerCase();
     out.paused = !!r.paused;
@@ -327,6 +333,7 @@
     var name = displayName(t);
     var uid = uidOf(t);
     var palette = paletteFor(t);
+    var avatarUrl = safeAvatarUrl(t.avatar_url);
     var kindLabel = KIND[t.kind] || (t.kind ? t.kind : 'Nick');
     var handleText = (t.kind === 'username' && t.display_name && t.handle) ? '@' + t.handle : '';
     var classes = ['card', 'tone-' + v.tone];
@@ -362,7 +369,10 @@
 
     return '<article class="' + classes.join(' ') + '" data-url="' + esc(t.url) + '" style="--a1:' + palette[0] + ';--a2:' + palette[1] + '">' +
       '<div class="card-head">' +
-        '<div class="avatar" aria-hidden="true">' + esc(initialOf(t)) + '</div>' +
+        '<div class="avatar' + (avatarUrl ? ' has-img' : '') + '" aria-hidden="true">' +
+          (avatarUrl ? '<img class="avatar-img" src="' + esc(avatarUrl) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.classList.remove(\'has-img\');this.remove();">' : '') +
+          '<span class="avatar-initial">' + esc(initialOf(t)) + '</span>' +
+        '</div>' +
         '<div class="who">' +
           '<h3 class="name"><span class="name-text" title="' + esc(name) + '">' + esc(name) + '</span>' +
             (uid ? '<span class="uid-chip" title="UID Facebook">🆔 ' + esc(uid) + '</span>' : '') +

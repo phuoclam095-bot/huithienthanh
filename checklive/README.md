@@ -9,7 +9,7 @@ Trang tự làm mới mỗi 20 giây qua webhook. Có thể mở nhanh bộ lọ
 - 🔔 **Thông báo đẩy OneSignal** (tuỳ chọn): khách bấm nút 🔔 để bật; thiết bị được gắn với UID Telegram (`OneSignal.login(uid)`), n8n chỉ đẩy thông báo của nick thuộc đúng UID đó kèm **link** mở nhanh nick / trang Facebook khi trạng thái đổi.
 - ➕ **Thêm link + ghi chú ngay trên web** (bảo vệ bằng **mã PIN**): dán link hồ sơ / Trang Facebook (hoặc username, ID số), thêm ghi chú — nick vào danh sách ở trạng thái **Đang chờ**, thuộc UID của bạn và được kiểm tra ở lượt quét tới. Link chia sẻ rút gọn `/share/…` vẫn gửi qua bot Telegram bằng `/add`.
 - 🔔 **Nhận cảnh báo qua Telegram**: bấm **Nhận thông báo Telegram** → mở bot lấy UID (dãy số) → dán UID → **Lưu UID & gửi thử** để nhận tin nhắn thử, bắt đầu nhận cảnh báo LIVE / DIE **và** mở đúng danh sách theo dõi của UID đó.
-- ⏱️ **Thẻ nick giống Telegram**: trạng thái LIVE / DIE / Đang chờ / Tạm dừng, tên FB, UID FB, ghi chú, `🔄 LIVE → DIE / DIE → LIVE: <giờ>` (thời gian đổi trạng thái), `✅ Kiểm tra: <giờ>`, `⚡ Thời gian xử lý: <thời gian>` (ngày/giờ/phút/giây, dưới 1 giây hiện `N ms`).
+- ⏱️ **Thẻ nick giống Telegram**: trạng thái LIVE / DIE / Đang chờ / Tạm dừng, **ảnh đại diện Facebook** (lấy khi n8n tải trang hồ sơ, tự lùi về chữ cái đầu nếu chưa có ảnh), tên FB, UID FB, ghi chú, `🔄 LIVE → DIE / DIE → LIVE: <giờ>` (thời gian đổi trạng thái), `✅ Kiểm tra: <giờ>`, `⚡ Thời gian xử lý: <thời gian>` (ngày/giờ/phút/giây; dưới 1 giây hiện dạng `0,42 giây`, **không dùng `ms`**).
 - ⚙️ **Thao tác trên thẻ** (cần PIN + đúng UID sở hữu): `⏸ Tạm dừng` / `▶️ Theo dõi tiếp`, `✏️ Sửa`, `📤 Gửi link`, `🗑 Xóa`.
 - 🔎 **Lọc / tìm kiếm / làm mới** tức thì, giao diện tiếng Việt không hiện thuật ngữ kỹ thuật.
 
@@ -120,7 +120,7 @@ window.CHECKLIVE_CONFIG = {
 - **Vercel (khuyến nghị):** đưa thư mục `site/` lên repo (ví dụ nhánh `main`, thư mục `checklive/`); địa chỉ chính thức `https://huithienthanh.vercel.app/checklive/`.
 - **GitHub Pages:** bật Pages cho repo, đặt thư mục gốc là nơi chứa `site/`.
 - Trang dùng đường dẫn tương đối nên chạy được cả ở `/checklive/` lẫn tên miền riêng.
-- Sau khi cập nhật file, bump số `?v=` trong `index.html` và `CACHE` trong `sw.js` (đang là `checklive-static-v5`) để người dùng nhận bản mới.
+- Sau khi cập nhật file, bump số `?v=` trong `index.html` và `CACHE` trong `sw.js` (đang là `checklive-static-v6`) để người dùng nhận bản mới.
 
 ### Bước 5 — Workflow quét + bot Telegram (bắt buộc để có dữ liệu)
 
