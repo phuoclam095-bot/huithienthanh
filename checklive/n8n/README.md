@@ -4,12 +4,13 @@ Bạn **không cần VPS** nếu đã có **n8n** (chạy 24/7 ở đâu cũng �
 
 | Thành phần | Vai trò |
 | --- | --- |
-| **n8n** (node Postgres + HTTP Request + Code) | “Máy chủ” chạy theo lịch: **mỗi 1 phút** dò Facebook bằng cookie, so trạng thái, gửi Telegram. Kiêm luôn bot Telegram cho khách (`/start`, `/add` — dò UID + trạng thái ngay khi thêm link). |
+| **n8n** (node Postgres + HTTP Request + Code) | “Máy chủ” chạy theo lịch: **mỗi 1 phút** dò Facebook bằng cookie, so trạng thái, gửi Telegram. Kiêm luôn bot Telegram cho khách (`/start`, `/add` — dò UID + trạng thái ngay khi thêm link) và **webhook cho trang web tĩnh** (`checklive-web-api.json` — trang không giữ khoá Supabase). |
 | **Supabase** (qua Postgres node) | Lưu cấu hình (`checklive_settings`), danh sách nick (`checklive_targets`), người nhận khách (`checklive_subscribers`). |
 | **Cookie Facebook** | Nằm trong bảng `checklive_settings` (khoá `fb_cookie`) — không nằm trong workflow. |
-| **Bot Telegram** | Gửi cảnh báo cho admin + khách đã `/start`; khách dùng bot để tự đăng ký nhận cảnh báo và thêm link kèm ghi chú (thay cho giao diện web). |
+| **Bot Telegram** | Gửi cảnh báo cho **chủ nick + admin**; khách dùng bot để tự đăng ký UID và thêm link kèm ghi chú; `/list` `/tim` chỉ thấy link của đúng UID người hỏi. |
+| **Webhook cho web tĩnh** | `checklive-web-api.json`: trang web gọi 1 địa chỉ webhook n8n (không có khoá Supabase trong trang); node Postgres đã liên kết Supabase chỉ trả dữ liệu theo đúng UID Telegram người xem. |
 
-Giao diện web CheckLive (thư mục `web/`) **không bắt buộc** trong bản này. Nếu cần giao diện quản trị trực quan, vẫn có thể chạy web trên máy bạn + Cloudflare Tunnel (`DEPLOY.md` mục A) và bật Supabase sync trỏ cùng project — hai bên dùng chung `checklive_settings` + `checklive_targets`.
+Trang web tĩnh CheckLive nằm ở [`../site/`](../site/README.md) — **không cần điền Supabase URL/anon key vào trang**. Trang chỉ gọi webhook của workflow `checklive-web-api.json`; nhờ vậy khoá CSDL không bao giờ xuất hiện ở trình duyệt.
 
 ```
                  ┌──────────────── n8n (chạy 24/7) ────────────────┐
@@ -17,10 +18,12 @@ Giao diện web CheckLive (thư mục `web/`) **không bắt buộc** trong bả
                  │ → dò mbasic.facebook.com (UA app FB + cookie)   │
                  │ → fb://profile/?id=… = LIVE, fb://feed/ = DIE   │
                  │ → Postgres: upsert trạng thái vào targets       │
-                 │ → nếu đổi trạng thái: gửi Telegram admin + khách│
+                 │ → nếu đổi trạng thái: gửi Telegram chủ nick + admin│
                  └─────────────────────────────────────────────────┘
+ Trang web tĩnh: POST /webhook/checklive-web (op=targets|action|join)
+                 → Postgres (credential đã liên kết) → chỉ trả dữ liệu của đúng UID
  Khách nhắn bot: /start → Postgres upsert chat_id vào checklive_subscribers
-                 /add <link> <ghi chú> (cách ra, không cần |) → Postgres insert checklive_targets
+                 /add <link> <ghi chú> (cách ra, không cần |) → Postgres insert checklive_targets (owner_uid = người gửi)
                  Bấm nút trên tin cảnh báo (admin): ⏸ Tạm dừng / 🗑 Xóa UID theo dõi → Postgres UPDATE/DELETE
 ```
 
@@ -181,20 +184,50 @@ Cài đặt:
 >
 > Ai nhắn `/start` cho bot sẽ được lưu UID vào `checklive_subscribers`; UID này dùng để xem danh sách theo dõi riêng, nhận cảnh báo cho nick thuộc UID mình và nhận thông báo trên trang web. Người khác **không** nhận cảnh báo của nick không thuộc UID họ. UID Telegram là khoá tách dữ liệu (không phải mật khẩu) — không chia sẻ UID của bạn cho người khác.
 
-## 4. So sánh với bản web CheckLive
+## 4. Workflow webhook cho trang tĩnh — `checklive-web-api.json`
+
+Trang web tĩnh ở [`../site/`](../site/README.md) **không chứa khoá Supabase** (không có URL, anon key, service_role key) và cũng không gọi trực tiếp Supabase. Trang chỉ gọi 1 webhook n8n; n8n dùng node Postgres đã liên kết sẵn để chạy hàm SQL và trả dữ liệu theo đúng UID Telegram.
+
+Workflow gồm 5 node: **Webhook CheckLive** (`POST /checklive-web`, CORS `*`) → **Chuẩn hoá yêu cầu** → **Postgres xử lý** → **Trả lời** → **Trả về web** (JSON + header CORS).
+
+Các `op` trang gửi lên (dạng form `application/x-www-form-urlencoded`):
+
+| `op` | Trường gửi kèm | Hàm SQL trong Postgres | Kết quả |
+| --- | --- | --- | --- |
+| `targets` | `uid` | `checklive_user_targets(uid)` | `{ok:true, targets:[...]}` — chỉ nick có `owner_uid` = UID đó |
+| `action` | `pin`, `action` (`add`/`edit`/`pause`/`resume`/`delete`), `url`, `note`, `name`, `uid` | `checklive_web_action(pin, action, url, note, name, uid)` | `{ok:true}` hoặc `{ok:false, error:'pin'|'exists'|'not_found'|...}` |
+| `join` | `uid`, `name`, `test` | `checklive_telegram_join(uid, name, test)` | `{ok:true, uid, test:'sent'|...}` |
+
+Cài đặt:
+
+1. Chạy `site/supabase-public-read.sql` trong Supabase SQL Editor (thêm `owner_uid`, gán nick cũ cho admin, tạo 3 hàm SQL; thu hồi quyền `anon`).
+2. Trong n8n: **Import from File** → `checklive-web-api.json`.
+3. Mở node **Postgres xử lý** → chọn **credential Postgres/Supabase đã liên kết sẵn** (cùng credential với workflow quét/bot).
+4. **Save → Active** → mở node **Webhook CheckLive**, copy **Production URL** (`https://<n8n>/webhook/checklive-web`).
+5. Điền URL đó vào `WEBHOOK_URL` trong `site/js/config.js` (chỉ là địa chỉ công khai, không phải khoá bí mật) rồi deploy lại thư mục `site/`.
+
+Thử nhanh bằng curl:
+
+```bash
+curl -s -X POST "https://<n8n>/webhook/checklive-web" -d "op=targets" -d "uid=5947873490"
+```
+
+Kết quả đúng: `{"ok":true,"targets":[...]}` — chỉ các nick có `owner_uid = 5947873490`. Nếu ra `{"ok":false,"error":"server"}`: kiểm tra tab **Executions**, credential Postgres của node **Postgres xử lý**, và đã chạy `site/supabase-public-read.sql` chưa.
+
+## 5. So sánh với bản web CheckLive
 
 | Tính năng | Bản web (chạy máy bạn / VPS) | Bản n8n + Supabase (Postgres node) |
 | --- | --- | --- |
-| Dò LIVE/DIE bằng cookie, báo Telegram admin | ✅ | ✅ (cùng thuật toán, cùng endpoint) |
+| Dò LIVE/DIE bằng cookie, báo Telegram chủ nick + admin | ✅ | ✅ (cùng thuật toán, cùng endpoint) |
 | Khách tự đăng ký UID + thêm link/ghi chú | ✅ giao diện web | ✅ qua bot Telegram |
-| Giao diện web để xem bảng, lịch sử, lọc… | ✅ | ❌ (xem trực tiếp bảng Supabase, hoặc chạy thêm bản web trên máy + Tunnel trỏ cùng Supabase) |
+| Giao diện web để xem bảng, lọc, thao tác… | ✅ | ✅ trang tĩnh [`../site/`](../site/README.md) gọi webhook `checklive-web-api.json` (không giữ khoá Supabase) |
 | Lấy tên hiển thị | ✅ (tải trang desktop) | ✅ (bot lấy khi `/add`; workflow quét lấy bù trong vòng lặp khi nick LIVE mà còn thiếu, trước khi gửi cảnh báo) |
 | Lịch sử từng lần kiểm tra | ✅ | ❌ (chỉ trạng thái mới nhất + đếm `check_count/live_count/die_count`) |
 | Cần bật máy/VPS | Có (hoặc Tunnel) | Không — chỉ cần n8n + Supabase chạy |
 
 Muốn có **cả hai**: chạy web CheckLive trên máy (hoặc Tunnel) → Cài đặt → mục 4 nhập cùng `supabase_url` + `service_role key` → bật đồng bộ; bảng `checklive_targets`/`checklive_settings` dùng chung với n8n.
 
-## 5. Khắc phục sự cố
+## 6. Khắc phục sự cố
 
 - **n8n báo `relation "public.checklive_settings" does not exist`**: credential Postgres đang trỏ tới database/project khác chưa chạy file SQL — chạy `supabase-n8n-schema.sql` trên đúng project đó, hoặc chọn lại credential.
 - **Gửi `/start`, `/add` mà n8n không có execution nào; `getWebhookInfo` báo `last_error_message: "Wrong response from the webhook: 403 Forbidden"` + `pending_update_count` tăng**: webhook trên Telegram còn giữ `secret_token` của workflow cũ (secret = `workflowId_nodeId`), trong khi URL webhook trùng nên n8n bỏ qua bước `setWebhook` khi workflow mới Active. Cách sửa: trong n8n **tắt Active rồi bật lại** workflow bot (n8n gọi `deleteWebhook` + `setWebhook` với secret mới), hoặc mở `https://api.telegram.org/bot<TOKEN>/deleteWebhook` trên trình duyệt rồi bật lại Active; chỉ để **một** workflow bot Active. Bản `checklive-telegram-bot.json` hiện tại đã bỏ `webhookId` cố định nên lần import sau sẽ tự tạo webhook URL mới, không gặp lại lỗi này.
@@ -219,8 +252,9 @@ Muốn có **cả hai**: chạy web CheckLive trên máy (hoặc Tunnel) → Cà
 - **Telegram báo `chat not found`**: chat id sai hoặc người nhận chưa nhắn `/start` cho bot.
 - **n8n Cloud IP bị Facebook chặn/checkpoint nhiều hơn IP nhà**: thử lại sau, dùng tài khoản phụ, hoặc chuyển bước quét về máy nhà (bản web + Cloudflare Tunnel).
 
-## 6. Bảo mật
+## 7. Bảo mật
 
-- Workflow **không chứa** URL/key Supabase — chỉ dùng credential Postgres đã lưu trong n8n (n8n mã hoá credential bằng `N8N_ENCRYPTION_KEY`). Bảo vệ tài khoản n8n (bật 2FA, không chia sẻ workflow/credential).
+- Workflow **không chứa** URL/key Supabase — chỉ dùng credential Postgres đã lưu trong n8n (n8n mã hoá credential bằng `N8N_ENCRYPTION_KEY`). Bảo vệ tài khoản n8n (bật 2FA, không chia sẻ workflow/credential). Trang web tĩnh cũng **không chứa** khoá Supabase: chỉ gọi webhook `checklive-web-api.json`, node Postgres phía n8n mới đọc/ghi Supabase.
+- Webhook `POST /webhook/checklive-web` là endpoint công khai (giống mọi webhook n8n): dữ liệu đọc được giới hạn theo UID truyền vào, thao tác ghi yêu cầu đúng mã PIN + đúng UID sở hữu; trang không trả về UID của người khác khi thêm trùng link.
 - `checklive_settings` chứa `fb_cookie` + bot token dạng văn bản; các bảng đã bật RLS, chỉ `service_role`/user `postgres` đọc ghi. Không đưa service_role key vào trình duyệt hay repo.
 - Cookie Facebook là phiên đăng nhập — dùng tài khoản phụ, không chia sẻ file SQL đã điền giá trị thật.
