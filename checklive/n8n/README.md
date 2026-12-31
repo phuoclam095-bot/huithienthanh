@@ -1,0 +1,226 @@
+# CheckLive bản n8n + Supabase (dùng Postgres node — không cần VPS)
+
+Bạn **không cần VPS** nếu đã có **n8n** (chạy 24/7 ở đâu cũng được — n8n Cloud hoặc n8n tự dựng) và **Supabase**. Bản này dùng đúng **credential Postgres/Supabase bạn đã lưu trong n8n** — không cần nhập Supabase URL hay service_role key ở đâu cả; mọi thứ đi qua node **Postgres → Execute Query**.
+
+| Thành phần | Vai trò |
+| --- | --- |
+| **n8n** (node Postgres + HTTP Request + Code) | “Máy chủ” chạy theo lịch: **mỗi 1 phút** dò Facebook bằng cookie, so trạng thái, gửi Telegram. Kiêm luôn bot Telegram cho khách (`/start`, `/add` — dò UID + trạng thái ngay khi thêm link). |
+| **Supabase** (qua Postgres node) | Lưu cấu hình (`checklive_settings`), danh sách nick (`checklive_targets`), người nhận khách (`checklive_subscribers`). |
+| **Cookie Facebook** | Nằm trong bảng `checklive_settings` (khoá `fb_cookie`) — không nằm trong workflow. |
+| **Bot Telegram** | Gửi cảnh báo cho admin + khách đã `/start`; khách dùng bot để tự đăng ký nhận cảnh báo và thêm link kèm ghi chú (thay cho giao diện web). |
+
+Giao diện web CheckLive (thư mục `web/`) **không bắt buộc** trong bản này. Nếu cần giao diện quản trị trực quan, vẫn có thể chạy web trên máy bạn + Cloudflare Tunnel (`DEPLOY.md` mục A) và bật Supabase sync trỏ cùng project — hai bên dùng chung `checklive_settings` + `checklive_targets`.
+
+```
+                 ┌──────────────── n8n (chạy 24/7) ────────────────┐
+ Mỗi 1 phút  ──► │ Postgres: đọc settings + subscribers + targets  │
+                 │ → dò mbasic.facebook.com (UA app FB + cookie)   │
+                 │ → fb://profile/?id=… = LIVE, fb://feed/ = DIE   │
+                 │ → Postgres: upsert trạng thái vào targets       │
+                 │ → nếu đổi trạng thái: gửi Telegram admin + khách│
+                 └─────────────────────────────────────────────────┘
+ Khách nhắn bot: /start → Postgres upsert chat_id vào checklive_subscribers
+                 /add <link> <ghi chú> (cách ra, không cần |) → Postgres insert checklive_targets
+                 Bấm nút trên tin cảnh báo (admin): ⏸ Tạm dừng / 🗑 Xóa UID theo dõi → Postgres UPDATE/DELETE
+```
+
+## 1. Chuẩn bị (một lần)
+
+1. **Supabase**: chạy [`supabase-n8n-schema.sql`](supabase-n8n-schema.sql) trong **SQL Editor** của **đúng project** mà credential Postgres trong n8n đang trỏ tới. File tạo 3 bảng `checklive_settings`, `checklive_targets`, `checklive_subscribers` (bật RLS, chỉ `service_role` / user `postgres` đọc ghi), trigger `updated_at` và các khoá cấu hình mặc định.
+2. **Điền cấu hình** vào bảng `checklive_settings` (Table Editor hoặc SQL Editor):
+   ```sql
+   update public.checklive_settings set value = 'c_user=1000...; xs=5%3A...; datr=...; ...' where key = 'fb_cookie';
+   update public.checklive_settings set value = '8230853142:AA...' where key = 'telegram_bot_token';
+   update public.checklive_settings set value = '5947873490' where key = 'telegram_chat_id';
+   ```
+   - `fb_cookie`: dán nguyên header Cookie của một phiên Facebook đã đăng nhập (phải có `c_user` và `xs`). Nên dùng **tài khoản phụ**.
+   - `telegram_bot_token`: token bot lấy từ **@BotFather** (cùng bot với bản web nếu đã dùng).
+   - `telegram_chat_id`: chat ID Telegram của **admin** (nhắn `/start` cho bot rồi xem `https://api.telegram.org/bot<TOKEN>/getUpdates` → `message.chat.id`).
+   - Các khoá `notify_enabled`, `notify_die`, `notify_recover`, `notify_telegram` (giá trị `'1'`/`'0'`): bật/tắt cảnh báo.
+   - (Tuỳ chọn) `onesignal_app_id`, `onesignal_api_key`, `site_url`: bật thông báo đẩy OneSignal cho trang web tĩnh — xem [`../site/README.md`](../site/README.md). Chạy `supabase-n8n-schema.sql` bản mới hoặc tự `insert` 3 khoá này vào `checklive_settings`.
+   - **Quan trọng — tách dữ liệu theo UID Telegram:** chạy `site/supabase-public-read.sql` (hoặc ít nhất phần thêm cột `owner_uid` + backfill trong `n8n/supabase-n8n-schema.sql`) để bảng `checklive_targets` có cột `owner_uid`; nick cũ chưa có chủ được gán cho UID admin trong `telegram_chat_id`. Từ bản này mỗi nick thuộc đúng 1 UID Telegram; người dùng chỉ thấy/thao tác được nick của UID mình.
+3. **Kiểm tra credential Postgres trong n8n**: credential đó phải kết nối tới **Postgres của Supabase** (host `db.<project-ref>.supabase.co:5432` hoặc pooler `aws-0-...pooler.supabase.com:6543`, user `postgres.<project-ref>` / `postgres`, database `postgres`). Cách kiểm tra nhanh: trong n8n tạo thử node Postgres → Execute Query → `select count(*) from public.checklive_settings;` → chạy được là đúng project.
+
+## 2. Workflow quét & cảnh báo — `checklive-check-alerts.json`
+
+Workflow gồm 18 node: 2 trigger (chạy tay + lịch mỗi 1 phút), **3 node Postgres** (`Lấy cấu hình và người nhận`, `Lấy danh sách nick`, `Lưu trạng thái`), 4 node HTTP (`Dò Facebook`, `Lấy tên FB`, `Gửi Telegram`, `Gửi OneSignal`), 1 node vòng lặp (`Lặp từng nick` — Split in Batches), còn lại là Code. Trong vòng lặp, mỗi nick đi qua `Bắt đầu dò → Dò Facebook → Ghi thời gian → Lấy tên FB → Nhận tên` rồi mới về `Lặp từng nick`; hết vòng lặp mới sang `Phân loại`. Sau `Chuẩn bị gửi` có 2 nhánh: `Tạo tin nhắn → Gửi Telegram` và `Chuẩn bị OneSignal → Gửi OneSignal` (đẩy thông báo về trang web tĩnh, tuỳ chọn).
+
+1. Trong n8n: **Workflows → Create Workflow → ⋯ → Import from File** → chọn `checklive-check-alerts.json`.
+2. Mở lần lượt **3 node Postgres** và chọn credential Postgres/Supabase đã lưu của bạn:
+   - **Lấy cấu hình và người nhận** — một câu SQL trả về `cfg` (toàn bộ `checklive_settings`) và `subscribers` (UID Telegram của khách đã `/start`).
+   - **Lấy danh sách nick** — đọc `checklive_targets` (kèm `md5(url) AS url_key` cho nút inline).
+   - **Lưu trạng thái** — upsert từng nick vào `checklive_targets` (Query Parameters `={{ JSON.stringify([$json.updated]) }}`, Query Batching = *Independent* để mỗi nick một lệnh) — lưu cả `display_name`, `fb_uid`, `name_checked_at` vừa lấy trong vòng lặp.
+3. Bấm **Execute workflow** để chạy thử ngay (không cần chờ lịch). Xem từng node xanh; bảng `checklive_targets` được cập nhật `status`, `last_outcome`, `last_checked_at`, `fb_uid`, `last_detail`… và Telegram admin nhận cảnh báo nếu trạng thái đổi.
+4. Bật công tắc **Active** (góc trên phải). Workflow tự chạy **mỗi 1 phút** (đổi ở node **Mỗi 1 phút** — nếu theo dõi rất nhiều nick hoặc bị Facebook chặn tần suất, tăng lên 2–5 phút; n8n Cloud thường chạy lệch vài giây khi nhiều job).
+
+Chưa có nick nào? Thêm thử bằng SQL hoặc dùng bot ở mục 3:
+
+```sql
+insert into public.checklive_targets (url, owner_uid, original_url, handle, kind, created_at)
+values ('https://www.facebook.com/phan.thao.huyen.973679', '5947873490', 'https://www.facebook.com/phan.thao.huyen.973679/', 'phan.thao.huyen.973679', 'username', extract(epoch from now()))
+on conflict (url) do nothing;
+-- owner_uid = UID Telegram của người sở hữu nick (thay 5947873490 bằng UID thật).
+```
+
+### Cách workflow quyết định LIVE / DIE / cảnh báo
+
+- Workflow dùng node **Lặp từng nick** (mỗi lần 1 nick) để đo **thời gian xử lý riêng của từng nick**; tổng thời gian cả lượt tính từ lúc `Chuẩn bị kiểm tra` tới lúc `Phân loại`.
+- Với mỗi nick: gọi `https://mbasic.facebook.com/<username|profile.php?id=…>` bằng **User-Agent ứng dụng Facebook (iOS)**, **không theo redirect**. Nick dạng `profile.php?id=…` dò **không kèm cookie** (vì mbasic + cookie trả trang “Bạn tạm thời bị chặn” HTTP 200); nick username dò kèm cookie:
+  - redirect `fb://profile/?id=<UID>` (hoặc `fb://page/…`) → **LIVE**, lưu thêm `fb_uid`.
+  - redirect `https://…/profile.php?id=<UID>`, `https://…/people/<tên>/<UID>`, `https://…/<username>` → **LIVE** (Facebook có lúc trả Location https thay vì `fb://`), lưu `fb_uid` nếu có.
+  - redirect `fb://feed/…` → **DIE** (không tìm thấy hồ sơ).
+  - redirect login → lỗi *cookie hết hạn*; `/checkpoint` → lỗi checkpoint; HTTP 404/410 → DIE; lỗi mạng / HTTP 429 / 5xx → **error** (giữ nguyên trạng thái cũ).
+  - trường hợp khác (kể cả HTTP 200) → **unknown** (giữ nguyên trạng thái cũ).
+- Chỉ `LIVE`/`DIE` mới đổi trạng thái và mới cảnh báo. `unknown`/`error` không bao giờ làm nick “die” oan.
+- **DIE**: cảnh báo khi `last_notified_status` chưa phải `die`. **LIVE trở lại**: cảnh báo khi `last_notified_status` là `die`. Mỗi lần đổi trạng thái chỉ báo **đúng 1 lần**, không lặp ở các lượt quét sau.
+- Người nhận khi cảnh báo: **chủ nick** (`owner_uid` của nick) **+ admin** `telegram_chat_id` (nếu `notify_telegram='1'`) — **không** phát cho toàn bộ `checklive_subscribers` nữa, nên người khác không nhận được thông tin nick không thuộc UID mình. Nếu không có người nhận hợp lệ (thiếu token/UID) thì không đánh dấu đã báo DIE (để khi nick sống lại không sinh cảnh báo “LIVE trở lại” rác).
+- Tin cảnh báo Telegram **gọn** (đã bỏ `Trước → Nay`, `Chi tiết`, `Link`, `Tổng thời gian xử lý`…); khi đổi trạng thái sẽ có thêm **thời gian LIVE→DIE / DIE→LIVE** (mốc chuyển + thời gian đã ở trạng thái trước) và **Thời gian xử lý**:
+  ```
+  🔴 CheckLive FB — NICK ĐÃ DIE
+  👤 Tên FB: Ngô Tuyết Kha
+  🆔 UID FB: 100010131311711
+  📌 Trạng thái: DIE
+  🕒 Ngày giờ gửi: 01:45:30 31/12/2026 (giờ VN)
+  🔄 LIVE → DIE: 01:45:30 31/12/2026 (giờ VN)
+  ⏱️ Thời gian LIVE → DIE: 2 ngày 5 giờ 10 phút (LIVE từ 20:35:12 29/12/2026)
+  ⚡ Thời gian xử lý: 420 ms
+  📝 Ghi chú: khách VIP
+  ```
+  Khi nick sống lại: `🔄 DIE → LIVE: <giờ>` + `⏱️ Thời gian DIE → LIVE: 2 giờ 5 phút (DIE từ <giờ>)`.
+  (dòng `Thời gian LIVE→DIE/DIE→LIVE` chỉ có khi biết mốc trạng thái trước — nick vừa thêm lần đầu chưa có; dòng `Ghi chú` chỉ có khi nick có ghi chú.)
+- **Nick DIE thì không có tên/UID — đúng như Facebook**: nick đã die/bị khoá/xoá thì `mbasic` trả `fb://feed/` (không có UID) và trang cá nhân không còn tên. Bot vẫn thêm vào bảng theo dõi, trả lời `Trạng thái: DIE`, `Tên FB: @username (nick đang DIE — chưa lấy được tên)`, `UID FB: Chưa xác định (nick đang DIE)`; **không tải trang lấy tên khi nick DIE**. Với link share mà Location vẫn kịp cho `profile.php?id=<UID>` thì UID đó vẫn được lưu (dòng UID hiện số thật). Cảnh báo DIE dùng `@handle (chưa lấy được tên)` thay tên và `UID FB: Chưa xác định` nếu chưa biết.
+- **Khi nick DIE → LIVE trở lại**: workflow quét (mỗi 1 phút) dò `fb://profile/?id=<UID>` → có UID thật; **ngay trong vòng lặp đó** nó tải trang lấy tên (vì nick đã LIVE) **trước khi soạn cảnh báo** → tin `NICK ĐÃ LIVE TRỞ LẠI` có sẵn **Tên FB thật + UID FB thật** (không còn `@handle`/`Chưa xác định`), kèm `DIE → LIVE` + thời gian đã DIE + thời gian xử lý; `display_name`, `fb_uid`, `name_checked_at` được lưu vào `checklive_targets`.
+- **Thông báo đẩy OneSignal cho trang web tĩnh (tuỳ chọn)**: nếu trong `checklive_settings` có `onesignal_app_id` + `onesignal_api_key` (App API Key của OneSignal) thì mỗi cảnh báo còn được gửi 1 push **chỉ tới đúng chủ nick** qua `include_aliases: { external_id: [owner_uid] }` tại `https://api.onesignal.com/notifications` (header `Authorization: Key <App API Key>`); trang web gọi `OneSignal.login(uid)` để gắn thiết bị với UID Telegram. Không còn phát cho tất cả người đăng ký. Tiêu đề `🔴 CheckLive — NICK ĐÃ DIE` / `🟢 CheckLive — NICK ĐÃ LIVE TRỞ LẠI`, nội dung `Tên FB (UID …) · DIE/LIVE · giờ VN · ghi chú`, và **link mở nhanh** `url`: nếu có `site_url` (vd `https://user.github.io/checklive`) thì là `site_url/?nick=<link Facebook>` (mở trang tĩnh, tự tô sáng nick), nếu không có `site_url` thì dùng thẳng link Facebook. Chưa điền 2 khoá OneSignal → node `Chuẩn bị OneSignal` trả rỗng, bỏ qua; lỗi OneSignal không làm ảnh hưởng Telegram (`neverError` + `Continue`). Trang web tĩnh + hướng dẫn OneSignal nằm ở thư mục [`../site/`](../site/README.md).
+- **Lấy tên FB (trong vòng lặp)**: node `Ghi thời gian` chỉ đặt `name_url` khi kết quả dò là LIVE **và** nick chưa có `display_name` **và** đã quá 6 giờ kể từ lần thử trước (`name_checked_at`); node `Lấy tên FB` tải `https://www.facebook.com/<username|profile.php?id=…>` kèm `fb_cookie` + header trình duyệt (không cần tên thì gọi `robots.txt` cho nhẹ), node `Nhận tên` trích tên theo cùng quy tắc bản web: `<span class="x1lliihq">Tên<!-- -->`, dự phòng `aria-label`, rồi `og:title` / `twitter:title` / `<title>` (cho trang công khai chưa đăng nhập, vd `facebook.com/lamnamphuoc95` → **Lâm Nam Phước**), lọc nhãn giao diện + tiêu đề chặn/đăng nhập. Lỗi tải trang không làm hỏng lượt quét (`neverError` + `Continue`).
+- **Nút inline trên tin cảnh báo (chỉ bản gửi cho admin — `telegram_chat_id`; chủ nick thường chỉ nhận tin chữ)** — 2 hàng: `[⏸ Tạm dừng / ▶️ Tiếp tục] [🗑 Xóa UID theo dõi]` và `[➕ Thêm theo dõi tiếp]`:
+  - `⏸ Tạm dừng` → đặt `paused = true` (workflow quét bỏ qua nick này, nút đổi thành `▶️ Tiếp tục`).
+  - `▶️ Tiếp tục` → `paused = false`.
+  - `🗑 Xóa UID theo dõi` → xoá nick khỏi `checklive_targets` (bỏ nút trên tin nhắn).
+  - `➕ Thêm theo dõi tiếp` → **thêm lại nick vào bảng theo dõi / bật lại theo dõi**: nếu nick còn trong bảng (đang tạm dừng) thì `paused = false`; nếu đã bị xoá thì bot dựng lại thông tin từ chính tin cảnh báo (`Tên FB` + `UID FB` + `Ghi chú`) rồi `INSERT` lại (trạng thái `pending`, lượt quét kế tiếp ≤1 phút sẽ kiểm tra và cảnh báo lại nếu cần), đồng thời đưa nút về `[⏸ Tạm dừng] [🗑 Xóa UID theo dõi]` + `[➕ Thêm theo dõi tiếp]`. Nếu không đủ thông tin trong tin nhắn, bot trả lời “Không đủ thông tin để thêm lại — hãy gửi /add <link>”.
+  - Khách trong `checklive_subscribers` chỉ nhận tin chữ, **không có nút**. Nút dùng `md5(url)` (do `Lấy danh sách nick` tính bằng `md5(url) AS url_key`) nên không cần đổi cấu trúc bảng; bot xử lý `callback_query` (Telegram Trigger đã bật nhận `callback_query`) và cập nhật lại nút trên tin nhắn vừa bấm. Tin `/add` chỉ có 2 nút `⏸ Tạm dừng` / `🗑 Xóa UID theo dõi` (nick mới thêm đã đang được theo dõi).
+
+## 3. Workflow bot Telegram cho khách — `checklive-telegram-bot.json`
+
+Workflow 21 node. Nhánh chính: **Telegram Trigger** (nhận `message` + `callback_query`) → Code `Phân tích lệnh` → HTTP `Dò link share` → Code `Áp dụng kết quả share` → Code `Chuẩn bị dò UID` → HTTP `Dò UID & trạng thái` → Code `Điền UID & trạng thái` → Postgres `Lấy bot token` (lấy `telegram_bot_token`, `fb_cookie`, `telegram_chat_id` + `checklive_targets` tối đa 2000 dòng vào `targets`, **có `owner_uid`**; lệnh `/list`/`/tim` lọc đúng `owner_uid = chat_id` người gửi) → Code `Chuẩn bị lấy tên` → HTTP `Lấy tên FB` → Code `Ghép tên và trả lời` → Code `Chuẩn bị gửi trả lời` → HTTP `Gửi trả lời` → Code `Chuẩn bị ghi Supabase` → Postgres `Lưu người nhận` → Code `Chỉ lệnh thêm link` → Postgres `Lưu link mới`. Nhánh phụ từ `Ghép tên và trả lời` (chỉ chạy khi bấm nút inline): Code `Chuẩn bị thao tác nút` → Postgres `Thực hiện thao tác nút` → HTTP `Báo nhận nút` (`answerCallbackQuery`) → HTTP `Cập nhật nút` (`editMessageReplyMarkup`).
+
+| Lệnh trong Telegram | Tác dụng |
+| --- | --- |
+| `/start` | Đăng ký chat này vào `checklive_subscribers` (verified = true) → UID (chat id) của bạn dùng để xem danh sách theo dõi riêng, nhận cảnh báo cho nick thuộc UID mình và nhận thông báo trên trang web; bot trả lời kèm UID |
+| `/add <link> <ghi chú>` | Ghi chú **viết cách ra sau link** (dấu cách, không cần `|`); vẫn chấp nhận dạng cũ `/add <link> \| <ghi chú>` nếu lỡ gõ `|` ở đầu ghi chú. Thêm link vào `checklive_targets` (trạng thái `pending`, ghi chú tuỳ chọn tối đa 300 ký tự); hỗ trợ `facebook.com/username`, `profile.php?id=…`, `/people/…/<id>`, `/pages/…/<id>`, `fb.com/…`, username trần hoặc ID số; **hỗ trợ cả link chia sẻ rút gọn `facebook.com/share/<mã>`** (kể cả `?mibextid=…`): bot gọi `mbasic.facebook.com/share/<mã>` bằng User-Agent app Facebook, không theo redirect — nhận `fb://profile/?id=<UID>` **hoặc** Location `https://…/profile.php?id=<UID>` / `https://…/<username>` thì thêm hồ sơ/username tương ứng kèm ghi chú, nếu là bài viết/reel/video hoặc mã hỏng thì báo không mở được kèm hướng dẫn; link đã có thì giữ nguyên (không ghi đè trạng thái). **Dò UID + trạng thái ngay:** bot gọi `mbasic.facebook.com/<username|profile.php?id=…>` (User-Agent app Facebook, **không cookie**, không theo redirect): `fb://profile/?id=<UID>` → điền `fb_uid` + trả lời **LIVE**; `fb://feed/` → **DIE**; Location `https://…/profile.php?id=<UID>` hoặc `https://…/<username>` → **LIVE** (+ UID nếu có). Bot cũng tải trang cá nhân (cookie + header trình duyệt) để lấy **tên FB**, rồi trả lời dạng: `✅ Đã thêm vào danh sách theo dõi` / `Tên FB: …` / `UID FB: …` / `Trạng thái: LIVE` (hoặc `DIE`, `Đang chờ kiểm tra` nếu không dò được) / `Ghi chú: …` (nếu có) / `Ngày giờ gửi: HH:MM:SS dd/mm/yyyy (giờ VN)` |
+| `/list` (hoặc `/ds`, `/links`, `/all`, `/danhsach`) | Trả lời ngay trong chat Telegram của **người gửi**: chỉ các link **thuộc đúng UID người gửi** (`owner_uid`) kèm trạng thái `LIVE` / `DIE` / `ĐANG CHỜ` / `TẠM DỪNG (LIVE)`…, tên FB, UID, link, ghi chú, giờ đổi trạng thái; cuối tin có tổng số theo từng trạng thái. Danh sách dài tự chia thành nhiều tin ≤ 3500 ký tự. |
+| `/list <từ khoá>` hoặc `/tim <từ khoá>` | Tìm trong các link **của chính UID người gửi** theo tên FB, username, UID, link, ghi chú, trạng thái (không phân biệt hoa thường) và trả lời trong chat người gửi. Ví dụ: `/list khách VIP`, `/tim 100003243936400`, `/tim die`. |
+| `/help` hoặc tin khác | Gửi hướng dẫn sử dụng |
+
+Ví dụ `/list` (gửi trong chat Telegram, bot trả lời riêng cho người gửi):
+
+```
+📋 Danh sách theo dõi — 4 link
+━━━━━━━━━━━━━━━
+1️⃣ 🟢 LIVE — Lâm Nam Phước (@lamnamphuoc95)
+🆔 UID: 100003243936400
+🔗 https://www.facebook.com/lamnamphuoc95
+📝 Ghi chú: khách VIP
+🕒 Đổi trạng thái: 00:00 31/12/2026
+
+2️⃣ 🔴 DIE — Huy Phương
+🆔 UID: 61591197876338
+🔗 https://www.facebook.com/profile.php?id=61591197876338
+🕒 Đổi trạng thái: 21:13 30/12/2026
+
+3️⃣ ⏸ TẠM DỪNG (🟢 LIVE) — Ngô Tuyết Kha (@tuyet.kha.54738)
+🆔 UID: 100010131311711
+🔗 https://www.facebook.com/tuyet.kha.54738
+📝 Ghi chú: tạm dừng tháng 1
+
+4️⃣ ⏳ ĐANG CHỜ — @abc.user
+🔗 https://www.facebook.com/abc.user
+━━━━━━━━━━━━━━━
+📊 Tổng: 4 link · 🟢 1 LIVE · 🔴 1 DIE · ⏳ 1 đang chờ · ⏸ 1 tạm dừng
+```
+
+Mỗi mục một hàng riêng, có icon (🟢 LIVE, 🔴 DIE, ⏳ ĐANG CHỜ, ⏸ TẠM DỪNG, 👤/🆔/🔗/📝/🕒), mục nào không có ghi chú/giờ đổi trạng thái/UID thì bỏ dòng đó cho gọn. **Bot chỉ trả lời đúng Telegram của người gửi lệnh** (lấy `from.id` — kể cả khi bot được nhắn trong nhóm thì vẫn trả lời riêng cho người đó), không gửi cho subscriber khác.
+
+Ví dụ: `/add https://www.facebook.com/share/1AYyUJ7SUP/?mibextid=wwXIfr` (link share → `lamnamphuoc95`, UID `100003243936400`) — bot trả lời ngay:
+
+```
+✅ Đã thêm vào danh sách theo dõi
+👤 Tên FB: Lâm Nam Phước
+🆔 UID FB: 100003243936400
+📌 Trạng thái: LIVE
+🕒 Ngày giờ gửi: 14:50:12 31/12/2026 (giờ VN)
+```
+
+- **Ghi chú**: `/add https://www.facebook.com/ten.nick khách VIP tháng 1` → mọi chữ sau link (cách ra) là ghi chú (tối đa 300 ký tự), hiện thành dòng `Ghi chú: khách VIP tháng 1`. Không cần dấu `|`.
+- **Nút inline trên tin `/add` (chỉ admin)**: `⏸ Tạm dừng` và `🗑 Xóa UID theo dõi` — bấm là bot tạm dừng / xoá nick khỏi `checklive_targets` ngay, rồi gửi tin xác nhận + đổi nút. Khách `/add` không thấy nút. Tin **cảnh báo đổi trạng thái** có thêm nút thứ 3 `➕ Thêm theo dõi tiếp` (thêm lại nick nếu đã xoá / bật lại theo dõi nếu đang tạm dừng).
+- **Xem danh sách / tìm link**: gõ `/list` để xem **các link thuộc đúng UID Telegram của bạn** + trạng thái, hoặc `/list <từ khoá>` / `/tim <từ khoá>` để tìm theo tên, UID, link, ghi chú, trạng thái. Bot trả lời trong chat của người gửi; dữ liệu lấy từ `checklive_targets` qua node `Lấy bot token` (đã kèm `owner_uid`) và lọc `owner_uid = chat_id` — người khác không thấy link của bạn. `/add` cũng gán `owner_uid` = UID người gửi.
+Ví dụ nick đang **DIE** (`/add https://facebook.com/khong.ton.tai.999`):
+
+```
+✅ Đã thêm vào danh sách theo dõi
+👤 Tên FB: @khong.ton.tai.999 (nick đang DIE — chưa lấy được tên)
+🆔 UID FB: Chưa xác định (nick đang DIE)
+📌 Trạng thái: DIE
+🕒 Ngày giờ gửi: 14:50:12 31/12/2026 (giờ VN)
+```
+
+- **Nick DIE**: Facebook không trả tên/UID cho nick đã die/bị khoá → bot ghi rõ “nick đang DIE — chưa lấy được tên” + “Chưa xác định (nick đang DIE)”, **không tải trang lấy tên** (vô ích). Link share mà vẫn kịp có `profile.php?id=<UID>` thì UID vẫn được giữ và hiện số thật. Khi nick **LIVE trở lại**, workflow quét (mỗi 1 phút) tự lấy UID + tên và gửi cảnh báo `🟢 NICK ĐÃ LIVE TRỞ LẠI` kèm Tên FB + UID thật + `DIE → LIVE` + thời gian đã DIE.
+- **UID**: nick dạng username được dò UID ngay khi `/add` (kể cả sau khi link share phân giải ra username) → dòng `UID FB` có số thật, không còn “Chưa xác định” với nick còn sống. Chỉ khi Facebook không trả `fb://profile/?id=…` (nick không tồn tại/đã khoá, hoặc bị chặn tạm) mới ghi `Chưa xác định`.
+- **Trạng thái ngay**: bot dò LIVE/DIE ngay lúc `/add`; DB vẫn ghi `pending` để workflow quét (mỗi 1 phút) chốt trạng thái chính thức và gửi cảnh báo DIE (nếu có) — cảnh báo tới sau tối đa ~1 phút.
+- **Tên FB**: như mục 2 (đọc `<span class="x1lliihq">`, dự phòng `og:title` / `twitter:title` / `<title>`), nên nick công khai vẫn có tên ngay cả khi cookie trống/hết hạn; nếu nick đang LIVE mà chưa lấy được tên, workflow quét sẽ tự lấy bù trong vòng lặp (thử lại tối đa 6 giờ/lần) trước khi gửi cảnh báo.
+
+Cài đặt:
+
+1. Trong n8n: **Credentials → Add credential → Telegram → Telegram API** → dán **Bot Token** → Save (ví dụ đặt tên `Telegram Bot CheckLive`).
+2. **Import from File** → `checklive-telegram-bot.json`.
+3. Mở node **Telegram Trigger** → chọn credential Telegram vừa tạo.
+4. Mở lần lượt **4 node Postgres** và chọn credential Postgres/Supabase của bạn: **Lấy bot token** (đọc `telegram_bot_token` + `fb_cookie` + `telegram_chat_id` + `checklive_targets` kèm `owner_uid` cho `/list`, `/tim`), **Lưu người nhận**, **Lưu link mới** (lưu kèm `owner_uid` = UID người gửi + `display_name`, `fb_uid`, `name_checked_at`), **Thực hiện thao tác nút** (chỉ chủ nick hoặc admin được tạm dừng / tiếp tục / xoá nick; readd gán `owner_uid` người bấm). Các node HTTP (`Dò link share`, `Dò UID & trạng thái`, `Lấy tên FB`, `Gửi trả lời`, `Báo nhận nút`, `Cập nhật nút`) không cần credential.
+5. **Save** → bật **Active**. n8n tự đăng ký webhook cho bot (nhớ chọn **Updates = message + callback_query** nếu n8n không tự giữ sau khi import).
+6. Thử: nhắn `/start` cho bot → nhận tin trả lời + thấy dòng mới ở `checklive_subscribers`; nhắn `/add https://www.facebook.com/… ghi chú cách ra` → thấy dòng mới ở `checklive_targets` và nút `⏸ Tạm dừng` / `🗑 Xóa UID theo dõi` (với tài khoản admin).
+
+> **Lưu ý webhook:** khi workflow bot đang **Active**, bot dùng webhook của n8n nên **không** dùng được nút “Lấy UID qua Telegram” của bản web trên cùng bot (bản web đọc tin bằng `getUpdates`). Khách chỉ cần nhắn `/start` cho bot là xong — không cần mã liên kết. Nếu muốn dùng lại bản web với bot đó, hãy tắt workflow bot (hoặc xoá webhook).
+>
+> Ai nhắn `/start` cho bot sẽ được lưu UID vào `checklive_subscribers`; UID này dùng để xem danh sách theo dõi riêng, nhận cảnh báo cho nick thuộc UID mình và nhận thông báo trên trang web. Người khác **không** nhận cảnh báo của nick không thuộc UID họ. UID Telegram là khoá tách dữ liệu (không phải mật khẩu) — không chia sẻ UID của bạn cho người khác.
+
+## 4. So sánh với bản web CheckLive
+
+| Tính năng | Bản web (chạy máy bạn / VPS) | Bản n8n + Supabase (Postgres node) |
+| --- | --- | --- |
+| Dò LIVE/DIE bằng cookie, báo Telegram admin | ✅ | ✅ (cùng thuật toán, cùng endpoint) |
+| Khách tự đăng ký UID + thêm link/ghi chú | ✅ giao diện web | ✅ qua bot Telegram |
+| Giao diện web để xem bảng, lịch sử, lọc… | ✅ | ❌ (xem trực tiếp bảng Supabase, hoặc chạy thêm bản web trên máy + Tunnel trỏ cùng Supabase) |
+| Lấy tên hiển thị | ✅ (tải trang desktop) | ✅ (bot lấy khi `/add`; workflow quét lấy bù trong vòng lặp khi nick LIVE mà còn thiếu, trước khi gửi cảnh báo) |
+| Lịch sử từng lần kiểm tra | ✅ | ❌ (chỉ trạng thái mới nhất + đếm `check_count/live_count/die_count`) |
+| Cần bật máy/VPS | Có (hoặc Tunnel) | Không — chỉ cần n8n + Supabase chạy |
+
+Muốn có **cả hai**: chạy web CheckLive trên máy (hoặc Tunnel) → Cài đặt → mục 4 nhập cùng `supabase_url` + `service_role key` → bật đồng bộ; bảng `checklive_targets`/`checklive_settings` dùng chung với n8n.
+
+## 5. Khắc phục sự cố
+
+- **n8n báo `relation "public.checklive_settings" does not exist`**: credential Postgres đang trỏ tới database/project khác chưa chạy file SQL — chạy `supabase-n8n-schema.sql` trên đúng project đó, hoặc chọn lại credential.
+- **Gửi `/start`, `/add` mà n8n không có execution nào; `getWebhookInfo` báo `last_error_message: "Wrong response from the webhook: 403 Forbidden"` + `pending_update_count` tăng**: webhook trên Telegram còn giữ `secret_token` của workflow cũ (secret = `workflowId_nodeId`), trong khi URL webhook trùng nên n8n bỏ qua bước `setWebhook` khi workflow mới Active. Cách sửa: trong n8n **tắt Active rồi bật lại** workflow bot (n8n gọi `deleteWebhook` + `setWebhook` với secret mới), hoặc mở `https://api.telegram.org/bot<TOKEN>/deleteWebhook` trên trình duyệt rồi bật lại Active; chỉ để **một** workflow bot Active. Bản `checklive-telegram-bot.json` hiện tại đã bỏ `webhookId` cố định nên lần import sau sẽ tự tạo webhook URL mới, không gặp lại lỗi này.
+- **Bot trả lời “Không nhận diện được link Facebook” với mọi link `/add` (kể cả link thường)**: bạn đang chạy bản `Phân tích lệnh` cũ dùng `new URL(...)` — Code node của n8n **không có** `URL`/`URLSearchParams` nên lệnh luôn thất bại. Import lại `checklive-telegram-bot.json` bản mới (dùng `parseUrlParts` tách URL bằng regex), chọn lại credential rồi Save + Active.
+- **Node `Gửi trả lời` / `Gửi Telegram` báo `ok: false, error_code: 404, description: "Not Found"`**: `telegram_bot_token` trong `checklive_settings` đang trống hoặc sai. Kiểm tra `select key, length(value) from public.checklive_settings where key in ('telegram_bot_token','telegram_chat_id','notify_enabled');` (token thật dài ~46 ký tự, dạng `1234567890:AAE...`), cập nhật lại `telegram_bot_token`, rồi thử mở `https://api.telegram.org/bot<TOKEN>/getMe` trên trình duyệt — phải thấy `"ok":true` và đúng `username` của bot.
+- **Node Postgres báo lỗi phiên bản / không có `Execute Query`**: workflow dùng Postgres node v2.5 (Execute Query). Nếu n8n của bạn quá cũ, cập nhật n8n hoặc mở node chọn lại Operation = **Execute Query** rồi dán lại câu SQL (SQL nằm sẵn trong ô Query của node, bấm mở rộng để xem/sao chép).
+- **Lỗi `could not determine data type of parameter $1` / JSON**: kiểm tra ô **Options → Query Parameters** của node còn đúng biểu thức `={{ JSON.stringify([$json.updated]) }}` (node Lưu trạng thái), `={{ $json.subscriber_json }}` (Lưu người nhận), `={{ $json.add_json }}` (Lưu link mới), `={{ $json.btn_json }}` (Thực hiện thao tác nút) và **Query Batching = Independent**.
+- **Kiểm tra ngay không cần chờ lịch**: mở workflow quét → bấm **Execute workflow** (chạy tay toàn bộ danh sách) — hoặc chờ tối đa 1 phút. Nếu chỉ muốn xem 1 nick, có thể tạm xoá/ẩn các nick khác hoặc lọc ở bảng `checklive_targets`.
+- **Nick nào cũng ra lỗi “Cookie Facebook không hợp lệ hoặc đã hết hạn”**: cookie hết hạn → đăng nhập lại Facebook, chép cookie mới, `update checklive_settings set value='…' where key='fb_cookie'`.
+- **“Tài khoản dùng cookie đang bị Facebook checkpoint”**: tài khoản của cookie bị Facebook bắt xác minh — mở Facebook bằng trình duyệt, xử lý checkpoint (hoặc dùng tài khoản phụ khác).
+- **Không có cảnh báo dù trạng thái đổi**: kiểm tra `notify_enabled='1'`, `notify_die`/`notify_recover`, `telegram_bot_token` + `telegram_chat_id` (hoặc có khách trong `checklive_subscribers`); xem tab **Executions** của n8n để đọc phản hồi Telegram (`ok:false` + `description`).
+- **Bot không trả lời**: workflow bot chưa **Active**, node Telegram Trigger chưa chọn credential, hoặc thiếu dòng `telegram_bot_token` trong `checklive_settings`.
+- **Bot báo `UID FB: Chưa xác định (sẽ cập nhật sau lần kiểm tra đầu)` dù nick còn sống**: bạn đang dùng bản bot cũ (chưa có `Chuẩn bị dò UID` / `Dò UID & trạng thái` / `Điền UID & trạng thái`). Import lại `checklive-telegram-bot.json` bản **21 node**, chọn lại credential (Telegram Trigger + **4 node Postgres**) → Save + Active. Với nick còn sống, bản mới dò `mbasic.facebook.com/<username>` không cookie → `fb://profile/?id=<UID>` ngay lúc `/add` (vd `facebook.com/share/1AYyUJ7SUP` → `lamnamphuoc95` → UID `100003243936400`, trạng thái LIVE). Nếu nick đã DIE/không tồn tại thì Facebook trả `fb://feed/` → không có UID, bot ghi `DIE` + `UID FB: Chưa xác định` là đúng.
+- **Không thấy nút `⏸ Tạm dừng` / `🗑 Xóa UID theo dõi` trên tin cảnh báo hoặc `/add`**: bạn đang chạy bản cũ (chưa có nút). Import lại **cả 2 file** (`checklive-check-alerts.json` 18 node và `checklive-telegram-bot.json` 21 node), chọn lại credential Postgres (quét: 3 node; bot: **4 node** gồm `Thực hiện thao tác nút`), Save + Active; chỉ bot mới tự gửi nút. Kiểm tra thêm: Telegram Trigger của bot phải nhận **`callback_query`** (mặc định file đã bật `['message', 'callback_query']`), `telegram_chat_id` trong `checklive_settings` đúng chat admin (nút chỉ gửi cho admin), và tin nhắn có nút là tin **mới** sau khi import — tin cũ không tự có nút. Nếu bấm nút mà báo `Bad Request: message to edit not found` / nút không đổi: đó thường là tin quá cũ (>48 giờ, Telegram không cho sửa nút) — thao tác tạm dừng/xoá vẫn đã được thực hiện.
+- **Không thấy nút `➕ Thêm theo dõi tiếp` hoặc `/list` không trả lời**: bạn đang chạy bản cũ. Import lại `checklive-check-alerts.json` (18 node, nút readd nằm ở `Tạo tin nhắn`) và `checklive-telegram-bot.json` (21 node, có `readd` + lệnh `/list` trong `Phân tích lệnh`, `Lấy bot token` lấy thêm `targets`, `Chuẩn bị lấy tên` dựng danh sách), chọn lại credential Postgres (quét: 3 node; bot: 4 node) → Save + Active. Nút `➕ Thêm theo dõi tiếp` chỉ có trên tin cảnh báo **mới** gửi sau khi import; nếu bấm nút trên tin cũ (không có nút) thì không có gì xảy ra. `/list` chỉ trả lời khi bot nhận được tin nhắn (Telegram Trigger nhận `message`).
+- **Bấm `➕ Thêm theo dõi tiếp` báo “Không đủ thông tin để thêm lại”**: tin cảnh báo đó không có dòng `Tên FB`/`UID FB` hợp lệ (bị xoá/sửa nội dung) — gửi lại `/add <link> <ghi chú>` để thêm.
+- **Bấm nút mà không thấy đổi gì / bot không phản hồi**: xem tab **Executions** của workflow bot — node `Thực hiện thao tác nút` phải chọn credential Postgres; nếu Telegram Trigger chưa nhận `callback_query` thì n8n không có execution nào khi bấm nút (mở node ra kiểm tra Trigger On / Updates, lưu lại và bật lại Active).
+- **Muốn kiểm tra ngay sau khi thêm link / cảnh báo chậm**: workflow quét bản mới chạy **mỗi 1 phút** (node `Mỗi 1 phút`). Bot đã dò LIVE/DIE + UID ngay lúc `/add` để trả lời; cảnh báo DIE chính thức do workflow quét gửi ở lượt kế tiếp (≤ ~1 phút). Nếu theo dõi nhiều nick mà Facebook bắt đầu trả HTTP 429/chặn, tăng `minutesInterval` ở node `Mỗi 1 phút` lên 2–5.
+- **Bot trả lời “Không mở được link /share/…” dù link đúng**: bản cũ chỉ nhận `Location: fb://profile/?id=…`; Facebook hiện có lúc trả `Location: https://mbasic.facebook.com/profile.php?id=<UID>…` hoặc `https://mbasic.facebook.com/<username>…`. Import lại `checklive-telegram-bot.json` bản mới (node `Áp dụng kết quả share` có `targetFromLocation` xử lý cả hai dạng), chọn lại credential rồi Save + Active.
+- **Cảnh báo hiện `Tên FB: @handle (chưa lấy được tên)` với link công khai (vd `https://facebook.com/lamnamphuoc95`)**: bản cũ chỉ đọc `<span class="x1lliihq">…` — thẻ này chỉ có khi trang tải ở trạng thái đã đăng nhập (cookie hợp lệ). Trang công khai khi thiếu/hết cookie trả tên ở `<title>Lâm Nam Phước</title>` + `og:title`. Bản mới đọc thêm `og:title` / `twitter:title` / `<title>` (bỏ qua tiêu đề chặn/đăng nhập/nhãn giao diện) nên link công khai lấy được tên ngay cả khi chưa có cookie; bước `Lấy tên FB` trong vòng lặp của workflow quét cũng chạy không cần cookie. **Import lại cả `checklive-telegram-bot.json` và `checklive-check-alerts.json`**, chọn lại credential (workflow quét: 3 node Postgres) → Save + Active. Đồng thời kiểm tra `fb_cookie` trong `checklive_settings` còn sống để lấy được tên cả nick không công khai (khi cookie hợp lệ, tên lấy từ `<span class="x1lliihq">`). Nick đã có trong bảng mà chưa có tên sẽ được lấy bù ngay trong vòng lặp ở lượt quét kế tiếp khi nick LIVE (hoặc bấm **Execute workflow**). Lưu ý: nếu thông báo là `@handle (chưa lấy được tên)` trên cảnh báo **DIE** thì đó là bình thường — nick đang DIE thì Facebook không có tên/UID để lấy; tên + UID sẽ có khi nick LIVE trở lại.
+- **Nick dạng `profile.php?id=…` luôn ra `unknown` / không cảnh báo**: bản cũ gửi kèm cookie khi dò `mbasic.facebook.com/profile.php?id=…` → Facebook trả HTTP 200 “Bạn tạm thời bị chặn”. Bản mới dò nick profile **không kèm cookie** (và nhận cả Location https); import lại `checklive-check-alerts.json`, chọn credential Postgres ở cả **4 node** rồi Save + Active.
+- **Telegram báo `chat not found`**: chat id sai hoặc người nhận chưa nhắn `/start` cho bot.
+- **n8n Cloud IP bị Facebook chặn/checkpoint nhiều hơn IP nhà**: thử lại sau, dùng tài khoản phụ, hoặc chuyển bước quét về máy nhà (bản web + Cloudflare Tunnel).
+
+## 6. Bảo mật
+
+- Workflow **không chứa** URL/key Supabase — chỉ dùng credential Postgres đã lưu trong n8n (n8n mã hoá credential bằng `N8N_ENCRYPTION_KEY`). Bảo vệ tài khoản n8n (bật 2FA, không chia sẻ workflow/credential).
+- `checklive_settings` chứa `fb_cookie` + bot token dạng văn bản; các bảng đã bật RLS, chỉ `service_role`/user `postgres` đọc ghi. Không đưa service_role key vào trình duyệt hay repo.
+- Cookie Facebook là phiên đăng nhập — dùng tài khoản phụ, không chia sẻ file SQL đã điền giá trị thật.
