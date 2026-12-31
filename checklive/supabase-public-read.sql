@@ -22,13 +22,17 @@
 --   * KHÔNG cấp quyền cho checklive_settings (fb_cookie, bot token, API key…)
 --     và checklive_subscribers (chat id khách) — chỉ service_role / hàm
 --     security definer đọc ghi.
---   * Không dùng mã PIN: mọi thao tác web được phép khi đúng UID sở hữu nick;
---     UID Telegram là khoá tách dữ liệu và bảo vệ ghi (không chia sẻ UID của
---     mình cho người khác — ai biết UID có thể xem/thao tác nick của UID đó).
+--   * Web đăng nhập bằng Telegram Login Widget (BotFather /setdomain) → kiểm
+--     tra chữ ký bằng bot token → cấp token phiên ngẫu nhiên (lưu hash, hạn 30
+--     ngày). Web chỉ gửi token phiên; server tự suy ra UID, KHÔNG nhận UID do
+--     trình duyệt gửi. Biết UID người khác cũng không xem/sửa được nếu không
+--     có token phiên của chính UID đó.
+--   * Không dùng mã PIN cho thao tác web (đăng nhập Telegram là lớp bảo vệ).
 -- ===========================================================================
 
--- 0) pg_net: gửi tin thử Telegram từ hàm SQL (Supabase có sẵn extension này)
+-- 0) pg_net (gửi tin thử Telegram) + pgcrypto (kiểm tra chữ ký Telegram Login + token phiên)
 create extension if not exists pg_net with schema extensions;
+create extension if not exists pgcrypto with schema extensions;
 
 -- 1) Khoá đọc trực tiếp + thêm cột chủ sở hữu cho dữ liệu cũ ---------------
 alter table public.checklive_targets enable row level security;
@@ -484,6 +488,139 @@ $$;
 
 revoke all on function public.checklive_telegram_join(text, text, boolean) from public, anon, authenticated;
 grant execute on function public.checklive_telegram_join(text, text, boolean) to service_role;
+
+-- 7) Đăng nhập web bằng Telegram Login Widget + phiên (session token) -------
+--    Web KHÔNG tự nhập UID nữa: bấm "Đăng nhập bằng Telegram", Telegram trả về
+--    {id, first_name, username, auth_date, hash...}. Hàm kiểm tra chữ ký bằng
+--    bot token (telegram_bot_token) rồi cấp token phiên ngẫu nhiên; token được
+--    lưu dạng hash trong checklive_web_sessions. Mọi thao tác đọc/ghi của web
+--    đều gửi token này, server tự suy ra UID — biết UID người khác cũng không
+--    xem/sửa được nếu không có token phiên hợp lệ.
+create table if not exists public.checklive_web_sessions (
+  token_hash text primary key,
+  uid text not null,
+  name text,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  last_seen_at timestamptz
+);
+create index if not exists checklive_web_sessions_uid_idx on public.checklive_web_sessions (uid);
+create index if not exists checklive_web_sessions_expires_idx on public.checklive_web_sessions (expires_at);
+alter table public.checklive_web_sessions enable row level security;
+revoke all on table public.checklive_web_sessions from anon, authenticated;
+grant all on table public.checklive_web_sessions to service_role;
+
+create or replace function public.checklive_telegram_login(p_user jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_hash text := lower(btrim(coalesce(p_user ->> 'hash', '')));
+  v_secret text;
+  v_data text;
+  v_calc text;
+  v_auth bigint := 0;
+  v_uid text;
+  v_name text;
+  v_session text;
+  v_expires timestamptz;
+begin
+  if v_hash = '' or v_hash !~ '^[0-9a-f]{64}$' then
+    return jsonb_build_object('ok', false, 'error', 'hash');
+  end if;
+  select btrim(coalesce(value, '')) into v_secret
+    from public.checklive_settings where key = 'telegram_bot_token';
+  if coalesce(v_secret, '') = '' then
+    return jsonb_build_object('ok', false, 'error', 'no_bot');
+  end if;
+  begin
+    v_auth := coalesce((p_user ->> 'auth_date')::bigint, 0);
+  exception when others then
+    v_auth := 0;
+  end;
+  if v_auth = 0 or v_auth < floor(extract(epoch from now())) - 86400 then
+    return jsonb_build_object('ok', false, 'error', 'expired');
+  end if;
+  v_uid := btrim(coalesce(p_user ->> 'id', ''));
+  if v_uid !~ '^-?[0-9]{3,30}$' then
+    return jsonb_build_object('ok', false, 'error', 'uid');
+  end if;
+  -- Chuỗi kiểm tra: mọi trường trừ hash, sắp xếp theo tên khoá, mỗi dòng key=value
+  select string_agg(key || '=' || value, E'\n' ORDER BY key) into v_data
+    from jsonb_each_text(p_user - 'hash')
+   where key <> 'hash';
+  v_data := coalesce(v_data, '');
+  v_calc := encode(hmac(convert_to(v_data, 'UTF8'), digest(v_secret, 'sha256'), 'sha256'), 'hex');
+  if v_calc <> v_hash then
+    return jsonb_build_object('ok', false, 'error', 'hash');
+  end if;
+  v_name := left(btrim(concat_ws(' ', p_user ->> 'first_name', p_user ->> 'last_name')), 100);
+  v_session := encode(gen_random_bytes(32), 'hex');
+  v_expires := now() + interval '30 days';
+  insert into public.checklive_web_sessions (token_hash, uid, name, expires_at, last_seen_at)
+  values (encode(digest(v_session, 'sha256'), 'hex'), v_uid, nullif(v_name, ''), v_expires, now());
+  delete from public.checklive_web_sessions where expires_at < now();
+  return jsonb_build_object(
+    'ok', true,
+    'token', v_session,
+    'uid', v_uid,
+    'name', coalesce(v_name, ''),
+    'expires_at', floor(extract(epoch from v_expires))
+  );
+end;
+$$;
+
+-- Trả về UID nếu token phiên còn hạn; token sai/hết hạn → null
+create or replace function public.checklive_session_uid(p_token text)
+returns text
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_uid text;
+  v_hash text;
+begin
+  if coalesce(btrim(p_token), '') = '' then
+    return null;
+  end if;
+  v_hash := encode(digest(btrim(p_token), 'sha256'), 'hex');
+  select uid into v_uid
+    from public.checklive_web_sessions
+   where token_hash = v_hash and expires_at > now();
+  if v_uid is null then
+    return null;
+  end if;
+  update public.checklive_web_sessions
+     set last_seen_at = now()
+   where token_hash = v_hash;
+  return v_uid;
+end;
+$$;
+
+create or replace function public.checklive_logout(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+begin
+  if coalesce(btrim(p_token), '') <> '' then
+    delete from public.checklive_web_sessions
+     where token_hash = encode(digest(btrim(p_token), 'sha256'), 'hex');
+  end if;
+  return jsonb_build_object('ok', true);
+end;
+$$;
+
+revoke all on function public.checklive_telegram_login(jsonb) from public, anon, authenticated;
+grant execute on function public.checklive_telegram_login(jsonb) to service_role;
+revoke all on function public.checklive_session_uid(text) from public, anon, authenticated;
+grant execute on function public.checklive_session_uid(text) to service_role;
+revoke all on function public.checklive_logout(text) from public, anon, authenticated;
+grant execute on function public.checklive_logout(text) to service_role;
 
 -- Yêu cầu PostgREST tải lại schema cache (tuỳ chọn, thường tự động)
 notify pgrst, 'reload schema';

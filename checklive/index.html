@@ -27,7 +27,7 @@
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <!-- Cấu hình + ứng dụng -->
   <script src="js/config.js?v=7" defer></script>
-  <script src="js/app.js?v=8" defer></script>
+  <script src="js/app.js?v=9" defer></script>
 </head>
 <body>
   <div class="orb orb-a" aria-hidden="true"></div>
@@ -62,20 +62,13 @@
   </header>
 
   <main class="wrap">
-    <section id="uid-gate" class="uid-gate" hidden aria-label="Kết nối theo UID Telegram">
+    <section id="uid-gate" class="uid-gate" hidden aria-label="Đăng nhập bằng Telegram">
       <div class="gate-card">
-        <div class="gate-icon" aria-hidden="true">🆔</div>
-        <h2>Xem danh sách theo UID Telegram của bạn</h2>
-        <p>Danh sách theo dõi được lấy riêng theo <strong>UID Telegram</strong> của từng người. Nhập UID của bạn để xem đúng các nick bạn đang theo dõi — người khác không xem được danh sách của bạn và bạn cũng không thấy danh sách của họ.</p>
-        <div class="gate-steps">
-          <div class="gate-step"><span class="step-num">1</span><span>Bấm mở bot Telegram bên dưới rồi bấm <strong>Start</strong> để nhận UID (dãy số).</span></div>
-          <div class="gate-step"><span class="step-num">2</span><span>Dán UID vào ô và bấm <strong>Lưu UID &amp; gửi thử</strong> — danh sách của bạn sẽ hiện ra ngay.</span></div>
-        </div>
-        <div class="gate-actions">
-          <a class="btn btn-primary" id="gate-open-bot" href="https://t.me/Dvfb_live_bot?start=checklive" target="_blank" rel="noopener noreferrer">📲 Mở bot Telegram lấy UID</a>
-          <button class="btn" type="button" data-action="open-telegram">🔑 Nhập UID để xem danh sách</button>
-        </div>
-        <p class="form-hint">UID Telegram chỉ dùng để tách riêng dữ liệu của bạn trên trang này.</p>
+        <div class="gate-icon" aria-hidden="true">🔐</div>
+        <h2>Đăng nhập bằng Telegram để xem danh sách của bạn</h2>
+        <p>Mỗi người chỉ xem và thao tác được trên <strong>danh sách theo dõi của chính tài khoản Telegram mình</strong>. Bấm nút bên dưới và xác nhận trong Telegram — không cần nhập UID, người khác không xem được dữ liệu của bạn.</p>
+        <div class="gate-login" id="tg-login-widget"></div>
+        <p class="form-hint" id="tg-login-hint">Nếu không thấy nút đăng nhập, hãy tải lại trang hoặc mở trang bằng trình duyệt đã đăng nhập Telegram.</p>
       </div>
     </section>
 
@@ -216,7 +209,7 @@
     <div class="modal-card">
       <button class="modal-close" type="button" data-close aria-label="Đóng">✕</button>
       <h3 id="tg-title">🔔 Nhận cảnh báo qua Telegram</h3>
-      <p class="modal-body">Nhận tin nhắn mỗi khi nick bạn theo dõi đổi <strong>LIVE</strong> / <strong>DIE</strong>. UID của bạn cũng dùng để hiển thị đúng danh sách theo dõi riêng của bạn trên trang này — người khác không xem được.</p>
+      <p class="modal-body">Bạn đang đăng nhập bằng tài khoản Telegram bên dưới. Cảnh báo <strong>LIVE</strong> / <strong>DIE</strong> chỉ gửi cho đúng chủ nick và quản trị viên; bấm gửi thử để kiểm tra bot có nhắn được cho bạn không.</p>
       <div class="step-box" id="tg-step-bot">
         <div class="step-title"><span class="step-num">1</span> Lấy UID Telegram của bạn</div>
         <p class="step-text">Bấm nút dưới đây để mở bot Telegram, bấm <strong>Start</strong> (hoặc gửi <strong>/start</strong>) — bot sẽ trả lời <strong>UID</strong> (dãy số) của bạn.</p>
@@ -242,10 +235,10 @@
         </form>
       </div>
       <div id="tg-saved" class="saved-box" hidden>
-        <div class="saved-title">✅ Đã đăng ký nhận cảnh báo qua Telegram</div>
+        <div class="saved-title">✅ Đã đăng nhập bằng Telegram</div>
         <div class="saved-uid">🆔 UID: <strong id="tg-saved-uid"></strong><span id="tg-saved-name"></span></div>
         <div class="form-actions">
-          <button class="btn" id="tg-change" type="button">✏️ Đổi UID</button>
+          <button class="btn" id="tg-change" type="button">🚪 Đăng xuất</button>
           <button class="btn btn-primary" id="tg-retest" type="button">📨 Gửi thử lại</button>
         </div>
       </div>

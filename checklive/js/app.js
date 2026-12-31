@@ -1,8 +1,9 @@
 /* ============================================================================
  * CheckLive — bảng theo dõi theo UID Telegram
- * Dữ liệu: trang KHÔNG chứa khoá cơ sở dữ liệu. Mọi yêu cầu đi qua một địa chỉ
- *   webhook của n8n (cfg.WEBHOOK_URL); n8n dùng node Postgres đã liên kết sẵn để
- *   đọc/ghi và chỉ trả về danh sách của đúng UID Telegram người xem.
+ * Dữ liệu: trang KHÔNG chứa khoá cơ sở dữ liệu. Người dùng đăng nhập bằng
+ *   Telegram Login Widget; n8n xác minh chữ ký bằng bot token rồi cấp token
+ *   phiên. Mọi yêu cầu gửi token phiên qua webhook n8n (cfg.WEBHOOK_URL);
+ *   server tự suy ra UID Telegram và chỉ trả dữ liệu của đúng UID đó.
  * Thao tác thêm / sửa / tạm dừng / xóa: webhook chỉ cho đúng UID sở hữu.
  * Thông báo đẩy: OneSignal Web SDK v16 (tuỳ chọn) — gắn thiết bị với UID (OneSignal.login)
  *   để chỉ nhận thông báo của nick thuộc UID đó; bấm thông báo mở link (?nick=… / link FB).
@@ -23,8 +24,7 @@
     SHOW_PAUSED: true,
   };
   var cfg = Object.assign({}, DEFAULTS, window.CHECKLIVE_CONFIG || {});
-  var TG_UID_KEY = 'checklive-tg-uid';
-  var TG_NAME_KEY = 'checklive-tg-name';
+  var SESSION_KEY = 'checklive-web-session';
 
   var STATUS = {
     live: { tone: 'live', label: 'LIVE' },
@@ -51,6 +51,8 @@
   var state = {
     targets: [],
     ownerUid: '',
+    ownerName: '',
+    token: '',
     filter: 'all',
     search: '',
     setup: false,
@@ -77,7 +79,7 @@
   var deletingUrl = null;
   var addingBusy = false;
   var tgBusy = false;
-  var tgEditing = false;
+  var loggingIn = false;
   var notifyBusy = false;
 
   /* ------------------------------------------------------------------ helpers */
@@ -102,9 +104,12 @@
   function webCall(payload) {
     var url = webhookUrl();
     if (!url) return Promise.resolve({ ok: false, error: 'disabled' });
+    var data = Object.assign({}, payload || {});
+    // Token phiên đăng nhập được gửi tự động; server tự suy ra UID, không nhận UID từ trình duyệt.
+    if (state.token && data.token === undefined) data.token = state.token;
     var body = new URLSearchParams();
-    Object.keys(payload || {}).forEach(function (k) {
-      var v = payload[k];
+    Object.keys(data).forEach(function (k) {
+      var v = data[k];
       if (v !== undefined && v !== null) body.set(k, String(v));
     });
     return fetch(url, {
@@ -130,13 +135,17 @@
   function validTelegramUid(uid) {
     return /^-?[0-9]{3,30}$/.test(String(uid || '').trim());
   }
+  function isLoggedIn() {
+    return !!state.token && validTelegramUid(state.ownerUid);
+  }
   function applyUidUi() {
-    var hasUid = validTelegramUid(state.ownerUid);
+    var logged = isLoggedIn();
     var needsSetup = !!state.setup || !!state.libError;
     var gate = $('#uid-gate');
-    if (gate) gate.hidden = hasUid || needsSetup;
+    if (gate) gate.hidden = logged || needsSetup;
     var content = $('#app-content');
-    if (content) content.hidden = !hasUid && !needsSetup;
+    if (content) content.hidden = !logged && !needsSetup;
+    if (!logged && !needsSetup) mountTelegramLogin();
   }
   function fmtAbs(ts) {
     var n = Number(ts);
@@ -533,14 +542,39 @@
     if (pollingTimer) clearInterval(pollingTimer);
     var sec = Math.max(5, Number(cfg.POLL_SECONDS || 20));
     pollingTimer = setInterval(function () {
-      if (!isConfigured() || !state.ownerUid || document.hidden) return;
+      if (!isConfigured() || !isLoggedIn() || document.hidden) return;
       fetchTargets({ silent: true });
     }, sec * 1000);
   }
-  function setOwnerUid(uid) {
-    var next = validTelegramUid(uid) ? String(uid).trim() : '';
-    if (state.ownerUid === next) { applyUidUi(); return; }
-    state.ownerUid = next;
+
+  /* ------------------------------------------------------------------ đăng nhập Telegram + phiên */
+  function getSession() {
+    var token = '', uid = '', name = '';
+    try {
+      var raw = localStorage.getItem(SESSION_KEY);
+      if (raw) {
+        var obj = JSON.parse(raw);
+        if (obj && typeof obj === 'object') {
+          token = String(obj.token || '').trim();
+          uid = String(obj.uid || '').trim();
+          name = String(obj.name || '').trim();
+        }
+      }
+    } catch (e) { token = ''; uid = ''; name = ''; }
+    if (!token || !validTelegramUid(uid)) return { token: '', uid: '', name: '' };
+    return { token: token, uid: uid, name: name };
+  }
+  function saveSession(session) {
+    try {
+      if (session && session.token) localStorage.setItem(SESSION_KEY, JSON.stringify({ token: session.token, uid: session.uid, name: session.name || '' }));
+      else localStorage.removeItem(SESSION_KEY);
+    } catch (e) { /* ignore */ }
+  }
+  function clearSession() {
+    saveSession(null);
+    state.token = '';
+    state.ownerUid = '';
+    state.ownerName = '';
     state.targets = [];
     state.loaded = false;
     state.lastSync = null;
@@ -548,22 +582,86 @@
     state.error = null;
     lastListSig = '';
     lastTabsSig = '';
+  }
+  function authExpired() {
+    clearSession();
     applyUidUi();
+    scheduleRender();
     syncOneSignalUid();
-    if (next && isConfigured()) {
-      setConn('connecting');
-      fetchTargets();
-    } else {
-      scheduleRender();
-    }
+    toast('warn', '🔐', 'Phiên đăng nhập hết hạn', 'Vui lòng đăng nhập lại bằng Telegram.');
+  }
+  function mountTelegramLogin() {
+    var host = $('#tg-login-widget');
+    if (!host) return;
+    if (host.getAttribute('data-mounted') === '1') return;
+    host.setAttribute('data-mounted', '1');
+    host.innerHTML = '';
+    var s = document.createElement('script');
+    s.async = true;
+    s.src = 'https://telegram.org/js/telegram-widget.js?22';
+    s.setAttribute('data-telegram-login', tgBotUsername());
+    s.setAttribute('data-size', 'large');
+    s.setAttribute('data-radius', '12');
+    s.setAttribute('data-request-access', 'write');
+    s.setAttribute('data-userpic', 'true');
+    s.setAttribute('data-onauth', 'onTelegramAuth(user)');
+    host.appendChild(s);
+  }
+  function loginWithTelegram(user) {
+    if (loggingIn) return;
+    if (!user || typeof user !== 'object') return;
+    loggingIn = true;
+    var hint = $('#tg-login-hint');
+    if (hint) hint.textContent = 'Đang xác nhận đăng nhập…';
+    webCall({ op: 'login', user: JSON.stringify(user) })
+      .then(function (res) {
+        loggingIn = false;
+        if (!res || res.ok !== true || !res.token || !validTelegramUid(res.uid)) {
+          var e = res && res.error;
+          var msg = e === 'hash' ? 'Chữ ký Telegram không hợp lệ. Hãy thử đăng nhập lại.'
+            : (e === 'expired' ? 'Dữ liệu đăng nhập đã hết hạn. Hãy bấm đăng nhập lại.'
+            : (e === 'no_bot' ? 'Chưa cấu hình bot Telegram. Liên hệ quản trị viên.'
+            : 'Chưa đăng nhập được. Kiểm tra kết nối mạng và thử lại.'));
+          if (hint) hint.textContent = msg;
+          toast('warn', '🔐', 'Chưa đăng nhập được', msg);
+          return;
+        }
+        var session = { token: String(res.token), uid: String(res.uid), name: String(res.name || '') };
+        saveSession(session);
+        state.token = session.token;
+        state.ownerUid = session.uid;
+        state.ownerName = session.name;
+        state.targets = [];
+        state.loaded = false;
+        state.lastSync = null;
+        lastListSig = '';
+        lastTabsSig = '';
+        applyUidUi();
+        syncOneSignalUid();
+        setConn('connecting');
+        fetchTargets();
+        toast('live', '✅', 'Đăng nhập thành công', session.name ? ('Xin chào ' + session.name) : 'Bạn đã đăng nhập bằng Telegram.');
+      });
+  }
+  window.onTelegramAuth = function (user) { loginWithTelegram(user); };
+  function logoutSession() {
+    var token = state.token;
+    if (token) webCall({ op: 'logout', token: token });
+    clearSession();
+    closeAllModals();
+    applyUidUi();
+    scheduleRender();
+    syncOneSignalUid();
+    toast('live', '🚪', 'Đã đăng xuất', 'Bạn có thể đăng nhập lại bằng Telegram bất cứ lúc nào.');
   }
   function fetchTargets(opts) {
     opts = opts || {};
-    if (!isConfigured() || !validTelegramUid(state.ownerUid)) return Promise.resolve();
+    if (!isConfigured() || !isLoggedIn()) return Promise.resolve();
     var wantedUid = state.ownerUid;
-    return webCall({ op: 'targets', uid: wantedUid })
+    return webCall({ op: 'targets' })
       .then(function (res) {
-        if (state.ownerUid !== wantedUid) return; // UID vừa đổi → bỏ kết quả cũ
+        if (state.ownerUid !== wantedUid) return; // phiên vừa đổi → bỏ kết quả cũ
+        if (res && res.error === 'auth') { authExpired(); return; }
         if (!res || res.ok !== true) throw new Error((res && res.error) || 'network');
         var data = res.targets;
         if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { data = []; } }
@@ -622,7 +720,7 @@
   /* ------------------------------------------------------------------ actions (UID sở hữu, không cần PIN) */
   function callAction(action, url, extra) {
     if (!isConfigured()) return Promise.resolve({ ok: false, error: 'network' });
-    if (!validTelegramUid(state.ownerUid)) return Promise.resolve({ ok: false, error: 'uid' });
+    if (!isLoggedIn()) return Promise.resolve({ ok: false, error: 'auth' });
     extra = extra || {};
     return webCall({
       op: 'action',
@@ -630,9 +728,9 @@
       url: url,
       note: extra.note == null ? '' : String(extra.note),
       name: extra.name == null ? '' : String(extra.name),
-      uid: state.ownerUid,
     }).then(function (res) {
       if (!res) return { ok: false, error: 'network' };
+      if (res.error === 'auth') { authExpired(); return { ok: false, error: 'auth' }; }
       if (res.error === 'uid' || res.error === 'network') return { ok: false, error: res.error };
       if (res.ok === true || res.error) return res;
       return { ok: false, error: 'network' };
@@ -641,6 +739,7 @@
   function actionErrorText(res) {
     var e = res && res.error;
     var m = res && res.message ? String(res.message) : '';
+    if (e === 'auth') return ['🔐', 'Phiên đăng nhập hết hạn', 'Vui lòng đăng nhập lại bằng Telegram.'];
     if (e === 'uid') return ['🆔', 'Cần UID Telegram', 'Nhập UID Telegram của bạn để xem và thao tác trên danh sách của bạn.'];
     if (e === 'not_found') return ['🔎', 'Nick không còn trong danh sách', 'Có thể nick vừa được xóa ở nơi khác.'];
     if (e === 'exists') return ['📋', 'Nick đã có trong danh sách', m || 'Nick này đã được theo dõi rồi.'];
@@ -778,7 +877,7 @@
     btn.textContent = busy ? '⏳ Đang thêm…' : '➕ Thêm vào theo dõi';
   }
   function openAddModal() {
-    if (!validTelegramUid(state.ownerUid)) { openTelegramModal(); return; }
+    if (!isLoggedIn()) { authExpired(); return; }
     setAddError('');
     setAddBusy(false);
     var url = $('#add-url'); if (url) url.value = '';
@@ -830,21 +929,6 @@
     var hint = $('#tg-bot-hint');
     if (hint) hint.textContent = 'Bot: @' + user;
   }
-  function getTgSaved() {
-    var uid = '', name = '';
-    try {
-      uid = String(localStorage.getItem(TG_UID_KEY) || '').trim();
-      name = String(localStorage.getItem(TG_NAME_KEY) || '').trim();
-    } catch (e) { /* ignore */ }
-    if (!/^-?[0-9]{3,30}$/.test(uid)) uid = '';
-    return { uid: uid, name: name };
-  }
-  function setTgSaved(uid, name) {
-    try {
-      if (uid) localStorage.setItem(TG_UID_KEY, uid); else localStorage.removeItem(TG_UID_KEY);
-      if (name) localStorage.setItem(TG_NAME_KEY, name); else localStorage.removeItem(TG_NAME_KEY);
-    } catch (e) { /* ignore */ }
-  }
   function setTgError(message) {
     var el = $('#tg-error');
     if (!el) return;
@@ -856,10 +940,7 @@
     var submit = $('#tg-submit');
     var retest = $('#tg-retest');
     var change = $('#tg-change');
-    if (submit) {
-      submit.disabled = !!busy;
-      submit.textContent = (busy && mode === 'submit') ? '⏳ Đang lưu & gửi thử…' : '💾 Lưu UID & gửi thử';
-    }
+    if (submit) submit.disabled = !!busy;
     if (retest) {
       retest.disabled = !!busy;
       retest.textContent = (busy && mode === 'retest') ? '⏳ Đang gửi thử…' : '📨 Gửi thử lại';
@@ -868,34 +949,32 @@
   }
   function syncTelegramModal() {
     applyTelegramConfig();
-    var saved = getTgSaved();
+    var session = getSession();
     var stepBot = $('#tg-step-bot');
     var stepForm = $('#tg-step-form');
     var savedBox = $('#tg-saved');
-    var showSaved = !!saved.uid && !tgEditing;
+    var showSaved = !!session.uid;
     if (savedBox) savedBox.hidden = !showSaved;
-    if (stepBot) stepBot.hidden = showSaved;
-    if (stepForm) stepForm.hidden = showSaved;
-    if (saved.uid) {
-      var su = $('#tg-saved-uid'); if (su) su.textContent = saved.uid;
-      var sn = $('#tg-saved-name'); if (sn) sn.textContent = saved.name ? ' · ' + saved.name : '';
-    }
-    if (!showSaved) {
-      var uidEl = $('#tg-uid'); if (uidEl) uidEl.value = saved.uid || '';
-      var nameEl = $('#tg-name'); if (nameEl) nameEl.value = saved.name || '';
+    // UID lấy từ phiên đăng nhập Telegram — không còn nhập tay
+    if (stepBot) stepBot.hidden = true;
+    if (stepForm) stepForm.hidden = true;
+    if (session.uid) {
+      var su = $('#tg-saved-uid'); if (su) su.textContent = session.uid;
+      var sn = $('#tg-saved-name'); if (sn) sn.textContent = session.name ? ' · ' + session.name : '';
     }
     setTgError('');
   }
   function openTelegramModal() {
+    if (!isLoggedIn()) { applyUidUi(); scheduleRender(); return; }
     setTgBusy(false);
-    tgEditing = !getTgSaved().uid;
     syncTelegramModal();
     openModal('#telegram-modal');
   }
-  function callTelegramJoin(uid, name, test) {
-    if (!isConfigured()) return Promise.resolve({ ok: false, error: 'network' });
-    return webCall({ op: 'join', uid: uid, name: name || '', test: test !== false ? '1' : '0' }).then(function (res) {
+  function callTelegramJoin(name, test) {
+    if (!isConfigured() || !isLoggedIn()) return Promise.resolve({ ok: false, error: 'auth' });
+    return webCall({ op: 'join', name: name || '', test: test !== false ? '1' : '0' }).then(function (res) {
       if (res && typeof res === 'object' && res.ok === true) return res;
+      if (res && res.error === 'auth') { authExpired(); return { ok: false, error: 'auth', message: 'Phiên đăng nhập hết hạn.' }; }
       if (res && res.error) return { ok: false, error: res.error, message: res.message };
       return { ok: false, error: 'network' };
     });
@@ -908,50 +987,45 @@
     else if (test === 'failed') toast('warn', '⚠️', 'Đã lưu UID nhưng chưa gửi được tin thử', 'Hãy bấm Start trong bot Telegram rồi bấm Gửi thử lại.');
     else toast('live', '💾', 'Đã lưu UID Telegram', 'Bạn sẽ nhận cảnh báo khi nick đổi trạng thái.');
   }
-  function registerTelegram(uid, name, mode) {
+  function registerTelegram(name, mode) {
     if (tgBusy) return;
-    var cleanUid = String(uid || '').trim();
-    var cleanName = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-    if (!/^-?[0-9]{3,30}$/.test(cleanUid)) {
-      setTgError('UID Telegram phải là dãy số, ví dụ 5947873490.');
-      var el = $('#tg-uid'); if (el) el.focus();
+    var session = getSession();
+    if (!session.uid || !session.token) {
+      setTgError('Vui lòng đăng nhập bằng Telegram trước.');
+      applyUidUi();
       return;
     }
+    var cleanName = String(name || session.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
     setTgError('');
     setTgBusy(true, mode);
-    callTelegramJoin(cleanUid, cleanName, true).then(function (res) {
+    callTelegramJoin(cleanName, true).then(function (res) {
       setTgBusy(false);
       if (!res || res.ok !== true) {
-        setTgError((res && res.message) ? String(res.message) : 'Không lưu được UID. Kiểm tra kết nối mạng và thử lại.');
+        setTgError((res && res.message) ? String(res.message) : 'Không gửi được tin thử. Kiểm tra kết nối mạng và thử lại.');
         return;
       }
-      var savedUid = String(res.uid || cleanUid);
-      setTgSaved(savedUid, cleanName);
-      tgEditing = false;
+      var savedUid = String(res.uid || session.uid);
+      var savedName = cleanName || session.name;
+      saveSession({ token: session.token, uid: savedUid, name: savedName });
+      state.ownerUid = savedUid;
+      state.ownerName = savedName;
+      state.token = session.token;
       syncTelegramModal();
-      setOwnerUid(savedUid);
       tgResultToast(res);
     });
   }
   function submitTelegram(e) {
     if (e) e.preventDefault();
-    if (tgBusy) return;
-    var uidEl = $('#tg-uid');
-    var nameEl = $('#tg-name');
-    registerTelegram(uidEl ? uidEl.value : '', nameEl ? nameEl.value : '', 'submit');
+    retestTelegram();
   }
   function changeTelegramUid() {
-    if (tgBusy) return;
-    tgEditing = true;
-    syncTelegramModal();
-    var uidEl = $('#tg-uid');
-    if (uidEl) setTimeout(function () { try { uidEl.focus(); uidEl.select(); } catch (e) { /* ignore */ } }, 60);
+    logoutSession();
   }
   function retestTelegram() {
     if (tgBusy) return;
-    var saved = getTgSaved();
-    if (!saved.uid) { changeTelegramUid(); return; }
-    registerTelegram(saved.uid, saved.name, 'retest');
+    var session = getSession();
+    if (!session.uid) { applyUidUi(); scheduleRender(); return; }
+    registerTelegram(session.name, 'retest');
   }
 
   /* ------------------------------------------------------------------ PWA install */
@@ -998,11 +1072,15 @@
     return oneSignalConfigured() && ('Notification' in window) && !!window.isSecureContext;
   }
   function syncOneSignalUid() {
-    if (!oneSignal || typeof oneSignal.login !== 'function') return;
-    if (!validTelegramUid(state.ownerUid)) return;
+    if (!oneSignal) return;
     try {
-      var p = oneSignal.login(String(state.ownerUid));
-      if (p && typeof p.catch === 'function') p.catch(function (err) { console.warn('push login error', err); });
+      if (isLoggedIn() && typeof oneSignal.login === 'function') {
+        var p = oneSignal.login(String(state.ownerUid));
+        if (p && typeof p.catch === 'function') p.catch(function (err) { console.warn('push login error', err); });
+      } else if (typeof oneSignal.logout === 'function') {
+        var q = oneSignal.logout();
+        if (q && typeof q.catch === 'function') q.catch(function (err) { console.warn('push logout error', err); });
+      }
     } catch (e) { console.warn('push login exception', e); }
   }
   function notifyIosNeedsInstall() {
@@ -1367,7 +1445,10 @@
   function boot() {
     initTheme();
     applyConfigToDom();
-    state.ownerUid = getTgSaved().uid;
+    var session = getSession();
+    state.token = session.token;
+    state.ownerUid = session.uid;
+    state.ownerName = session.name;
     bindEvents();
     registerSW();
     initOneSignal();
@@ -1387,7 +1468,7 @@
     }
     applyUidUi();
     setConn('connecting');
-    if (validTelegramUid(state.ownerUid)) fetchTargets();
+    if (isLoggedIn()) fetchTargets();
     else scheduleRender();
     startPolling();
   }
