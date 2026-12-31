@@ -22,11 +22,13 @@
 --   * KHÔNG cấp quyền cho checklive_settings (fb_cookie, bot token, API key…)
 --     và checklive_subscribers (chat id khách) — chỉ service_role / hàm
 --     security definer đọc ghi.
---   * Web đăng nhập bằng Telegram Login Widget (BotFather /setdomain) → kiểm
---     tra chữ ký bằng bot token → cấp token phiên ngẫu nhiên (lưu hash, hạn 30
---     ngày). Web chỉ gửi token phiên; server tự suy ra UID, KHÔNG nhận UID do
---     trình duyệt gửi. Biết UID người khác cũng không xem/sửa được nếu không
---     có token phiên của chính UID đó.
+--   * Web đăng nhập bằng link bot Telegram (?start=cl_<mã>) — không cần xác
+--     minh điện thoại trên trình duyệt. Bot nhận /start cl_<mã> với UID thật
+--     (from.id) do Telegram cung cấp, xác nhận mã; web đổi mã lấy token phiên
+--     ngẫu nhiên (lưu hash, hạn 30 ngày). Web chỉ gửi token phiên; server tự
+--     suy ra UID, KHÔNG nhận UID do trình duyệt gửi. Biết UID người khác cũng
+--     không xem/sửa được nếu không có token phiên của chính UID đó.
+--     (Giữ thêm hàm checklive_telegram_login cho Telegram Login Widget nếu cần.)
 --   * Không dùng mã PIN cho thao tác web (đăng nhập Telegram là lớp bảo vệ).
 -- ===========================================================================
 
@@ -621,6 +623,97 @@ revoke all on function public.checklive_session_uid(text) from public, anon, aut
 grant execute on function public.checklive_session_uid(text) to service_role;
 revoke all on function public.checklive_logout(text) from public, anon, authenticated;
 grant execute on function public.checklive_logout(text) to service_role;
+
+-- 7b) Đăng nhập bằng link bot Telegram (không cần xác minh điện thoại trên trình duyệt) ---
+--    Web gọi checklive_login_start() → nhận mã code (hạn 10 phút) và mở
+--    https://t.me/Dvfb_live_bot?start=cl_<code>. Người dùng bấm Start trong Telegram;
+--    bot nhận /start cl_<code> (from.id là UID thật do Telegram cung cấp) và ghi
+--    uid vào checklive_login_requests (qua node Lưu người nhận của workflow bot).
+--    Web hỏi checklive_login_poll(code) vài giây/lần; khi confirmed → nhận token phiên.
+create table if not exists public.checklive_login_requests (
+  code text primary key,
+  uid text,
+  name text,
+  status text not null default 'pending',
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  confirmed_at timestamptz
+);
+create index if not exists checklive_login_requests_expires_idx on public.checklive_login_requests (expires_at);
+alter table public.checklive_login_requests enable row level security;
+revoke all on table public.checklive_login_requests from anon, authenticated;
+grant all on table public.checklive_login_requests to service_role;
+
+create or replace function public.checklive_login_start()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_code text;
+  v_expires timestamptz := now() + interval '10 minutes';
+begin
+  delete from public.checklive_login_requests where expires_at < now() - interval '1 day';
+  v_code := encode(gen_random_bytes(16), 'hex');
+  insert into public.checklive_login_requests (code, status, expires_at)
+  values (v_code, 'pending', v_expires);
+  return jsonb_build_object('ok', true, 'code', v_code, 'expires_at', floor(extract(epoch from v_expires)));
+end;
+$$;
+
+create or replace function public.checklive_login_poll(p_code text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_code text := lower(btrim(coalesce(p_code, '')));
+  v_uid text;
+  v_name text;
+  v_status text;
+  v_session text;
+  v_expires timestamptz;
+begin
+  if v_code !~ '^[0-9a-f]{32}$' then
+    return jsonb_build_object('ok', false, 'error', 'code');
+  end if;
+  -- Chuyển confirmed → used nguyên tử để chỉ cấp đúng 1 token phiên
+  update public.checklive_login_requests
+     set status = 'used'
+   where code = v_code and status = 'confirmed' and expires_at > now()
+  returning uid, name into v_uid, v_name;
+  if v_uid is not null and v_uid ~ '^-?[0-9]{3,30}$' then
+    v_session := encode(gen_random_bytes(32), 'hex');
+    v_expires := now() + interval '30 days';
+    insert into public.checklive_web_sessions (token_hash, uid, name, expires_at, last_seen_at)
+    values (encode(digest(v_session, 'sha256'), 'hex'), v_uid, nullif(btrim(coalesce(v_name, '')), ''), v_expires, now());
+    delete from public.checklive_web_sessions where expires_at < now();
+    return jsonb_build_object(
+      'ok', true, 'status', 'confirmed', 'token', v_session, 'uid', v_uid,
+      'name', coalesce(v_name, ''), 'expires_at', floor(extract(epoch from v_expires))
+    );
+  end if;
+  select status, expires_at into v_status, v_expires
+    from public.checklive_login_requests where code = v_code;
+  if not found then
+    return jsonb_build_object('ok', false, 'error', 'code');
+  end if;
+  if v_status = 'pending' then
+    if v_expires <= now() then
+      return jsonb_build_object('ok', false, 'error', 'expired');
+    end if;
+    return jsonb_build_object('ok', true, 'status', 'pending');
+  end if;
+  return jsonb_build_object('ok', false, 'error', 'used');
+end;
+$$;
+
+revoke all on function public.checklive_login_start() from public, anon, authenticated;
+grant execute on function public.checklive_login_start() to service_role;
+revoke all on function public.checklive_login_poll(text) from public, anon, authenticated;
+grant execute on function public.checklive_login_poll(text) to service_role;
 
 -- Yêu cầu PostgREST tải lại schema cache (tuỳ chọn, thường tự động)
 notify pgrst, 'reload schema';

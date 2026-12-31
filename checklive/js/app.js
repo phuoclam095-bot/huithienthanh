@@ -145,7 +145,7 @@
     if (gate) gate.hidden = logged || needsSetup;
     var content = $('#app-content');
     if (content) content.hidden = !logged && !needsSetup;
-    if (!logged && !needsSetup) mountTelegramLogin();
+    if (!logged && !needsSetup) startTelegramLogin(false);
   }
   function fmtAbs(ts) {
     var n = Number(ts);
@@ -590,63 +590,111 @@
     syncOneSignalUid();
     toast('warn', '🔐', 'Phiên đăng nhập hết hạn', 'Vui lòng đăng nhập lại bằng Telegram.');
   }
-  function mountTelegramLogin() {
-    var host = $('#tg-login-widget');
-    if (!host) return;
-    if (host.getAttribute('data-mounted') === '1') return;
-    host.setAttribute('data-mounted', '1');
-    host.innerHTML = '';
-    var s = document.createElement('script');
-    s.async = true;
-    s.src = 'https://telegram.org/js/telegram-widget.js?22';
-    s.setAttribute('data-telegram-login', tgBotUsername());
-    s.setAttribute('data-size', 'large');
-    s.setAttribute('data-radius', '12');
-    s.setAttribute('data-request-access', 'write');
-    s.setAttribute('data-userpic', 'true');
-    s.setAttribute('data-onauth', 'onTelegramAuth(user)');
-    host.appendChild(s);
+  var loginPollTimer = null;
+  var loginCode = '';
+  var loginExpiresAt = 0;
+  var loginStarting = false;
+  function stopLoginPolling() {
+    if (loginPollTimer) { clearInterval(loginPollTimer); loginPollTimer = null; }
   }
-  function loginWithTelegram(user) {
-    if (loggingIn) return;
-    if (!user || typeof user !== 'object') return;
-    loggingIn = true;
+  function setLoginStatus(text, showRefresh) {
     var hint = $('#tg-login-hint');
-    if (hint) hint.textContent = 'Đang xác nhận đăng nhập…';
-    webCall({ op: 'login', user: JSON.stringify(user) })
-      .then(function (res) {
-        loggingIn = false;
-        if (!res || res.ok !== true || !res.token || !validTelegramUid(res.uid)) {
-          var e = res && res.error;
-          var msg = e === 'hash' ? 'Chữ ký Telegram không hợp lệ. Hãy thử đăng nhập lại.'
-            : (e === 'expired' ? 'Dữ liệu đăng nhập đã hết hạn. Hãy bấm đăng nhập lại.'
-            : (e === 'no_bot' ? 'Chưa cấu hình bot Telegram. Liên hệ quản trị viên.'
-            : 'Chưa đăng nhập được. Kiểm tra kết nối mạng và thử lại.'));
-          if (hint) hint.textContent = msg;
-          toast('warn', '🔐', 'Chưa đăng nhập được', msg);
-          return;
-        }
-        var session = { token: String(res.token), uid: String(res.uid), name: String(res.name || '') };
-        saveSession(session);
-        state.token = session.token;
-        state.ownerUid = session.uid;
-        state.ownerName = session.name;
-        state.targets = [];
-        state.loaded = false;
-        state.lastSync = null;
-        lastListSig = '';
-        lastTabsSig = '';
-        applyUidUi();
-        syncOneSignalUid();
-        setConn('connecting');
-        fetchTargets();
-        toast('live', '✅', 'Đăng nhập thành công', session.name ? ('Xin chào ' + session.name) : 'Bạn đã đăng nhập bằng Telegram.');
-      });
+    if (hint) hint.textContent = text || '';
+    var refresh = $('#tg-login-refresh');
+    if (refresh) refresh.hidden = !showRefresh;
   }
-  window.onTelegramAuth = function (user) { loginWithTelegram(user); };
+  function updateLoginLink() {
+    var link = $('#tg-login-link');
+    if (!link) return;
+    var base = 'https://t.me/' + encodeURIComponent(tgBotUsername());
+    link.href = loginCode ? (base + '?start=cl_' + encodeURIComponent(loginCode)) : (base + '?start=cl');
+  }
+  function completeTelegramLogin(res) {
+    stopLoginPolling();
+    loginCode = '';
+    loginExpiresAt = 0;
+    var session = { token: String(res.token), uid: String(res.uid), name: String(res.name || '') };
+    saveSession(session);
+    state.token = session.token;
+    state.ownerUid = session.uid;
+    state.ownerName = session.name;
+    state.targets = [];
+    state.loaded = false;
+    state.lastSync = null;
+    state.error = null;
+    lastListSig = '';
+    lastTabsSig = '';
+    applyUidUi();
+    syncOneSignalUid();
+    setConn('connecting');
+    fetchTargets();
+    toast('live', '✅', 'Đăng nhập thành công', session.name ? ('Xin chào ' + session.name) : 'Bạn đã đăng nhập bằng Telegram.');
+  }
+  function pollTelegramLogin(code) {
+    return webCall({ op: 'login_check', code: code, token: '' }).then(function (res) {
+      if (loginCode !== code) return;
+      if (res && res.ok === true && res.status === 'confirmed' && res.token && validTelegramUid(res.uid)) {
+        completeTelegramLogin(res);
+        return;
+      }
+      if (res && res.error === 'expired') {
+        stopLoginPolling();
+        loginCode = '';
+        setLoginStatus('Mã đăng nhập đã hết hạn. Bấm “Tạo mã mới” rồi mở Telegram lại.', true);
+      } else if (res && (res.error === 'used' || res.error === 'code')) {
+        stopLoginPolling();
+        loginCode = '';
+        setLoginStatus('Mã đăng nhập không còn hiệu lực. Bấm “Tạo mã mới” để thử lại.', true);
+      } else if (res && res.error === 'network') {
+        setLoginStatus('Mất kết nối tạm thời — đang thử lại…');
+      }
+    });
+  }
+  function startLoginPolling() {
+    stopLoginPolling();
+    var code = loginCode;
+    loginPollTimer = setInterval(function () {
+      if (!loginCode || loginCode !== code) return;
+      if (Date.now() > loginExpiresAt + 15000) {
+        stopLoginPolling();
+        loginCode = '';
+        setLoginStatus('Mã đăng nhập đã hết hạn. Bấm “Tạo mã mới” rồi mở Telegram lại.', true);
+        return;
+      }
+      pollTelegramLogin(code);
+    }, 2000);
+  }
+  function startTelegramLogin(force) {
+    if (!isConfigured() || isLoggedIn()) return;
+    if (loginStarting) return;
+    if (!force && loginCode && loginPollTimer && Date.now() < loginExpiresAt - 5000) return;
+    stopLoginPolling();
+    loginStarting = true;
+    setLoginStatus('Đang tạo mã đăng nhập…', false);
+    webCall({ op: 'login_start', token: '' }).then(function (res) {
+      loginStarting = false;
+      if (!res || res.ok !== true || !res.code) {
+        setLoginStatus('Chưa tạo được mã đăng nhập. Kiểm tra kết nối mạng rồi bấm “Tạo mã mới”.', true);
+        return;
+      }
+      loginCode = String(res.code);
+      loginExpiresAt = (Number(res.expires_at) || 0) * 1000 || (Date.now() + 10 * 60 * 1000);
+      updateLoginLink();
+      setLoginStatus('1. Bấm “Mở Telegram để đăng nhập”.\n2. Trong Telegram bấm Start (hoặc gửi /start).\nTrang sẽ tự đăng nhập ngay khi nhận xác nhận — không cần nhập UID hay xác minh điện thoại trên trình duyệt.', false);
+      startLoginPolling();
+      // Nếu người dùng vừa bấm nút trước khi mã tạo xong, mở lại Telegram với mã mới
+      if (force === 'open') {
+        var link = $('#tg-login-link');
+        if (link) { try { window.open(link.href, '_blank', 'noopener'); } catch (e) { /* ignore */ } }
+      }
+    });
+  }
   function logoutSession() {
     var token = state.token;
     if (token) webCall({ op: 'logout', token: token });
+    stopLoginPolling();
+    loginCode = '';
+    loginExpiresAt = 0;
     clearSession();
     closeAllModals();
     applyUidUi();
@@ -1378,6 +1426,15 @@
     if (btnAdd) btnAdd.addEventListener('click', openAddModal);
     var btnTg = $('#btn-telegram');
     if (btnTg) btnTg.addEventListener('click', openTelegramModal);
+    var tgLoginLink = $('#tg-login-link');
+    if (tgLoginLink) tgLoginLink.addEventListener('click', function (e) {
+      if (!loginCode || Date.now() >= loginExpiresAt - 5000) {
+        e.preventDefault();
+        startTelegramLogin('open');
+      }
+    });
+    var tgLoginRefresh = $('#tg-login-refresh');
+    if (tgLoginRefresh) tgLoginRefresh.addEventListener('click', function () { startTelegramLogin(true); });
 
     var editForm = $('#edit-form');
     if (editForm) editForm.addEventListener('submit', submitEdit);
