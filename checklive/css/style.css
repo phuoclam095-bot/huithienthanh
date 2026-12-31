@@ -445,6 +445,18 @@ h1 {
   background: var(--live-bg);
 }
 .btn-tg:hover { border-color: var(--live); }
+.btn-notify {
+  color: var(--accent-2);
+  border-color: rgba(6, 182, 212, .35);
+  background: var(--cyan-soft);
+}
+.btn-notify:hover { border-color: var(--accent-2); }
+.btn-notify.is-on {
+  color: var(--wait);
+  border-color: var(--wait-border);
+  background: var(--wait-bg);
+}
+.btn:disabled { opacity: .55; cursor: not-allowed; transform: none; box-shadow: none; }
 .btn-block { width: 100%; justify-content: center; }
 .action-bar {
   display: flex;
@@ -853,6 +865,30 @@ h1 {
 .saved-uid { font-size: 13px; color: var(--text); margin-bottom: 10px; word-break: break-word; }
 .saved-uid span { color: var(--muted); font-size: 12px; margin-left: 6px; }
 .saved-box .form-actions { margin-top: 0; }
+.notify-box .step-text { margin-bottom: 2px; }
+.notify-box .form-actions { margin-top: 12px; }
+.notify-box .form-actions .btn { flex: 1 1 auto; justify-content: center; }
+.notify-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.notify-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex: none;
+  background: var(--faint);
+  box-shadow: 0 0 0 3px rgba(148, 163, 184, .18);
+}
+.notify-dot.is-on { background: var(--live); box-shadow: 0 0 0 3px var(--live-bg); }
+.notify-dot.is-warn { background: var(--wait); box-shadow: 0 0 0 3px var(--wait-bg); }
+.notify-dot.is-off { background: var(--die); box-shadow: 0 0 0 3px var(--die-bg); }
+#notify-modal .form-hint { margin-top: 8px; }
+#notify-modal .form-hint[hidden] { display: none; }
 .modal-close {
   position: absolute;
   top: 12px;

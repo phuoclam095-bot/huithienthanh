@@ -21,15 +21,15 @@
   <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icons/favicon-16.png" sizes="16x16" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/style.css?v=2">
+  <link rel="stylesheet" href="css/style.css?v=3">
 
   <!-- Thư viện Supabase JS (UMD → window.supabase) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" defer></script>
   <!-- OneSignal Web SDK v16 -->
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <!-- Cấu hình + ứng dụng -->
-  <script src="js/config.js?v=2" defer></script>
-  <script src="js/app.js?v=2" defer></script>
+  <script src="js/config.js?v=3" defer></script>
+  <script src="js/app.js?v=3" defer></script>
 </head>
 <body>
   <div class="orb orb-a" aria-hidden="true"></div>
@@ -112,6 +112,7 @@
 
     <section class="action-bar" aria-label="Thao tác nhanh">
       <button class="btn btn-primary" id="btn-add-target" type="button" title="Thêm link Facebook và ghi chú để theo dõi">➕ Thêm link theo dõi</button>
+      <button class="btn btn-notify" id="btn-notify" type="button" title="Bật hoặc tắt thông báo trên ứng dụng" hidden>🔔 Nhận thông báo trên ứng dụng</button>
       <button class="btn btn-tg" id="btn-telegram" type="button" title="Nhận cảnh báo khi nick đổi trạng thái qua Telegram">🔔 Nhận thông báo Telegram</button>
     </section>
 
@@ -232,6 +233,27 @@
         </div>
       </div>
       <p class="form-hint">Tin thử sẽ được gửi tới Telegram của bạn. Nếu chưa nhận được, hãy bấm Start trong bot rồi thử lại.</p>
+    </div>
+  </div>
+
+  <div id="notify-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="notify-title">
+    <div class="modal-card">
+      <button class="modal-close" type="button" data-close aria-label="Đóng">✕</button>
+      <h3 id="notify-title">🔔 Cài đặt thông báo trên ứng dụng</h3>
+      <p class="modal-body">Bật thông báo để nhận tin ngay trên thiết bị này mỗi khi nick bạn theo dõi đổi <strong>LIVE</strong> / <strong>DIE</strong> — kể cả khi không mở ứng dụng. Bấm vào thông báo sẽ mở đúng nick vừa đổi trạng thái.</p>
+      <div class="step-box notify-box" id="notify-box">
+        <div class="notify-state">
+          <span class="notify-dot" id="notify-dot" aria-hidden="true"></span>
+          <strong id="notify-status">Đang kiểm tra…</strong>
+        </div>
+        <p class="step-text" id="notify-hint">Vui lòng đợi trong giây lát.</p>
+        <div class="form-actions">
+          <button class="btn" type="button" data-close>Đóng</button>
+          <button class="btn btn-primary" type="button" id="notify-toggle" disabled>⏳ Đang chuẩn bị…</button>
+        </div>
+      </div>
+      <p class="form-hint" id="notify-iphone" hidden>Trên iPhone / iPad: hãy cài ứng dụng vào Màn hình chính, mở ứng dụng từ biểu tượng CheckLive rồi bật thông báo tại đây.</p>
+      <p class="form-hint">Bạn có thể tắt thông báo bất cứ lúc nào tại đây. Nếu lỡ chọn “Chặn”, hãy mở phần cài đặt của trình duyệt cho trang này và cho phép Thông báo.</p>
     </div>
   </div>
 

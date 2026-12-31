@@ -115,12 +115,15 @@ Rồi bật Pages như bước 3.
    - Trong **Settings → Push & In-app setup → Web → Advanced Push Settings**: **không** bật “Customize service worker paths” (để code tự điều khiển).
 4. Lấy **App ID** ở **Settings → Keys & IDs** → dán vào `ONESIGNAL_APP_ID` trong `js/config.js` (commit lại lên GitHub).
 5. Tải lên **Default Icon URL** (Settings → Web): dùng file `icons/notification-icon-256.png` (256×256) trong repo.
-6. Mở trang trên điện thoại/desktop (HTTPS, **không** dùng cửa sổ ẩn danh) → bấm nút **🔔** trên đầu trang → **Cho phép**. Kiểm tra **Audience → Subscriptions** trong OneSignal thấy thiết bị *Subscribed*.
+6. Mở trang trên điện thoại/desktop (HTTPS, **không** dùng cửa sổ ẩn danh) → bấm nút **🔔** trên đầu trang (hoặc nút **🔔 Nhận thông báo trên ứng dụng** trong thanh thao tác) → trong hộp thoại **Cài đặt thông báo trên ứng dụng** bấm **🔔 Bật thông báo** → **Cho phép**. Kiểm tra **Audience → Subscriptions** trong OneSignal thấy thiết bị *Subscribed*.
 
-**Nút 🔔 trên trang:**
-- Chưa bật → bấm để xin quyền + subscribe; đã bật → icon sáng, bấm để xem trạng thái.
+**Cài đặt thông báo trên ứng dụng (nút 🔔 trên đầu trang / nút “🔔 Nhận thông báo trên ứng dụng”):**
+- Bấm nút 🔔 hoặc nút **🔔 Nhận thông báo trên ứng dụng** trong thanh thao tác → mở hộp thoại **Cài đặt thông báo trên ứng dụng**.
+- Hộp thoại hiển thị rõ trạng thái: **Đã bật thông báo trên thiết bị này** / **Chưa bật thông báo** / **Thông báo đang tắt trên thiết bị này** / **Thông báo đang bị chặn** / **Cần cài ứng dụng vào Màn hình chính** (iPhone/iPad).
+- Bấm **🔔 Bật thông báo** → trình duyệt hỏi quyền → chọn **Cho phép** → nút đổi thành **🔕 Tắt thông báo** (icon 🔔 trên đầu trang sáng màu; nút ngoài thanh thao tác ghi “🔔 Thông báo ứng dụng: Đang bật”). Bấm **🔕 Tắt thông báo** để ngừng nhận tin trên thiết bị đó — vẫn bật lại được bất cứ lúc nào.
+- Nếu lỡ chọn “Chặn”: mở phần cài đặt của trình duyệt cho trang này, cho phép Thông báo rồi quay lại bật.
 - Không hiện nút nếu `ONESIGNAL_APP_ID` trống, trang chạy HTTP thường (không phải HTTPS/localhost) hoặc trình duyệt không hỗ trợ.
-- iPhone/iPad: cần **iOS 16.4+**, thêm trang vào Màn hình chính trước, **mở app từ icon ngoài màn hình chính** rồi mới bấm 🔔.
+- iPhone/iPad: cần **iOS 16.4+**, thêm trang vào Màn hình chính trước, **mở app từ icon ngoài màn hình chính** rồi mở **Cài đặt thông báo** và bấm **Bật thông báo**.
 
 ### 4.1. Gửi thông báo kèm link
 
@@ -227,7 +230,7 @@ Logo/icon đã có sẵn trong `icons/`: `icon-192.png`, `icon-512.png` (any), `
 - **Thêm link báo “Link chưa hợp lệ” / “Nick đã có trong danh sách”:** kiểm tra link là hồ sơ/Trang cụ thể (không phải bài viết, ảnh, video, nhóm); nick trùng link chuẩn hoá thì xóa bớt hoặc sửa nick cũ. Link `/share/…` gửi qua bot bằng `/add`.
 - **Nhập UID Telegram báo “UID Telegram phải là dãy số”:** chỉ dán phần số bot trả lời (không dán `@username` hay chữ). Nếu UID đúng mà không nhận được tin thử: kiểm tra `telegram_bot_token` trong `checklive_settings`, đã bật extension `pg_net` và đã chạy lại `supabase-public-read.sql`; sau đó bấm Start trong bot và **Gửi thử lại**.
 - **OneSignal không hiện nút 🔔 / không nhận push:** phải chạy HTTPS (hoặc localhost), `ONESIGNAL_APP_ID` đúng, Site URL trong OneSignal đúng origin, `push/onesignal/OneSignalSDKWorker.js` truy cập được, không ở chế độ ẩn danh, đã bấm Allow; trên iOS phải cài vào Màn hình chính và mở từ icon.
-- **Cập nhật giao diện:** service worker dùng network-first nên online là tự lấy bản mới; nếu trình duyệt còn cache, tăng số `?v=2` ở `index.html` (CSS/JS) hoặc `CACHE = 'checklive-static-v2'` trong `sw.js`.
+- **Cập nhật giao diện:** service worker dùng network-first nên online là tự lấy bản mới; nếu trình duyệt còn cache, tăng số `?v=3` ở `index.html` (CSS/JS) hoặc `CACHE = 'checklive-static-v3'` trong `sw.js`.
 - **Mất mạng:** vẫn mở được vỏ trang (cache) và hiển thị dữ liệu lần cuối nếu file đã được cache; dữ liệu mới cần mạng.
 
 ## 9. Giới hạn bảo mật (đọc kỹ)

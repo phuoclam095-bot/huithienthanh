@@ -83,6 +83,7 @@
   var addingBusy = false;
   var tgBusy = false;
   var tgEditing = false;
+  var notifyBusy = false;
 
   /* ------------------------------------------------------------------ helpers */
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -1000,28 +1001,128 @@
       return;
     }
     if (isIOS()) {
-      openTip('📲 Cài CheckLive trên iPhone / iPad', '<ol><li>Mở trang này bằng <strong>Safari</strong>.</li><li>Bấm nút <strong>Chia sẻ</strong> (khung vuông có mũi tên lên).</li><li>Chọn <strong>Thêm vào Màn hình chính</strong> → <strong>Thêm</strong>.</li><li>Mở ứng dụng <strong>CheckLive</strong> từ màn hình chính. Để nhận thông báo, mở ứng dụng từ icon ngoài màn hình chính rồi bấm nút 🔔.</li></ol>');
+      openTip('📲 Cài CheckLive trên iPhone / iPad', '<ol><li>Mở trang này bằng <strong>Safari</strong>.</li><li>Bấm nút <strong>Chia sẻ</strong> (khung vuông có mũi tên lên).</li><li>Chọn <strong>Thêm vào Màn hình chính</strong> → <strong>Thêm</strong>.</li><li>Mở ứng dụng <strong>CheckLive</strong> từ màn hình chính, vào <strong>Cài đặt thông báo</strong> (nút 🔔) rồi bấm <strong>Bật thông báo</strong>.</li></ol>');
       return;
     }
     openTip('📲 Cài ứng dụng', '<p>Mở menu trình duyệt (⋮ hoặc ⋯) → chọn <strong>Cài ứng dụng</strong> / <strong>Thêm vào màn hình chính</strong>.</p><p>Nếu chưa thấy mục này, hãy dùng Chrome/Edge trên Android hoặc Safari trên iPhone (iOS 16.4+).</p>');
   }
 
   /* ------------------------------------------------------------------ OneSignal push */
-  function refreshBell() {
-    var bell = $('#btn-bell');
-    if (!bell) return;
+  function notifySupported() {
+    return oneSignalConfigured() && ('Notification' in window) && !!window.isSecureContext;
+  }
+  function notifyIosNeedsInstall() {
+    return isIOS() && !isStandalone();
+  }
+  function notifyState() {
+    var perm = 'default';
+    try { if (window.Notification && Notification.permission) perm = Notification.permission; } catch (e) { /* ignore */ }
     var granted = false;
+    var optedIn = null;
     try { granted = !!(oneSignal && oneSignal.Notifications && oneSignal.Notifications.permission); } catch (e) { granted = false; }
-    bell.classList.toggle('is-on', granted);
-    bell.title = granted ? 'Thông báo đang bật — bấm để kiểm tra' : 'Bật thông báo khi nick đổi trạng thái';
-    bell.setAttribute('aria-pressed', granted ? 'true' : 'false');
+    try {
+      var ps = oneSignal && oneSignal.User && oneSignal.User.PushSubscription;
+      if (ps && typeof ps.optedIn === 'boolean') optedIn = ps.optedIn;
+    } catch (e) { /* ignore */ }
+    if (granted) perm = 'granted';
+    return { perm: perm, granted: granted, optedIn: optedIn, enabled: !!(granted && optedIn !== false) };
+  }
+  function notifyInitFailed() {
+    oneSignal = null;
+    var bell = $('#btn-bell'); if (bell) bell.hidden = true;
+    var nb = $('#btn-notify'); if (nb) nb.hidden = true;
+    var statusEl = $('#notify-status'); if (statusEl) statusEl.textContent = 'Chưa bật được thông báo';
+    var hintEl = $('#notify-hint'); if (hintEl) hintEl.textContent = 'Vui lòng kiểm tra kết nối mạng, tải lại trang rồi thử lại.';
+    var toggle = $('#notify-toggle'); if (toggle) { toggle.disabled = true; toggle.textContent = '🔔 Bật thông báo'; }
+  }
+  function syncNotifyUi() {
+    var bell = $('#btn-bell');
+    var btn = $('#btn-notify');
+    if (!notifySupported()) {
+      if (bell) bell.hidden = true;
+      if (btn) btn.hidden = true;
+      return;
+    }
+    if (bell) bell.hidden = false;
+    if (btn) btn.hidden = false;
+    var st = notifyState();
+    var iosBlocked = notifyIosNeedsInstall();
+    if (bell) {
+      bell.classList.toggle('is-on', st.enabled);
+      bell.title = st.enabled ? 'Thông báo đang bật — bấm để cài đặt' : 'Cài đặt thông báo trên ứng dụng';
+      bell.setAttribute('aria-pressed', st.enabled ? 'true' : 'false');
+    }
+    if (btn) {
+      btn.classList.toggle('is-on', st.enabled);
+      btn.textContent = st.enabled ? '🔔 Thông báo ứng dụng: Đang bật' : '🔔 Nhận thông báo trên ứng dụng';
+    }
+    var iphoneEl = $('#notify-iphone');
+    if (iphoneEl) iphoneEl.hidden = !iosBlocked;
+    var dotEl = $('#notify-dot');
+    var statusEl = $('#notify-status');
+    var hintEl = $('#notify-hint');
+    var toggle = $('#notify-toggle');
+    var mode = 'idle';
+    var title = 'Chưa bật thông báo';
+    var hint = 'Bấm “Bật thông báo” để nhận tin ngay trên thiết bị này khi nick đổi trạng thái. Khi được hỏi, hãy chọn “Cho phép”.';
+    var btnText = '🔔 Bật thông báo';
+    var disabled = false;
+    if (!oneSignal) {
+      mode = 'idle';
+      title = 'Đang chuẩn bị thông báo…';
+      hint = 'Vui lòng đợi trong giây lát rồi thử lại.';
+      btnText = '⏳ Đang chuẩn bị…';
+      disabled = true;
+    } else if (iosBlocked) {
+      mode = 'warn';
+      title = 'Cần cài ứng dụng vào Màn hình chính';
+      hint = 'Trên iPhone / iPad, hãy cài ứng dụng vào Màn hình chính rồi mở từ biểu tượng CheckLive để bật thông báo.';
+      btnText = '📲 Cài ứng dụng trước';
+      disabled = true;
+    } else if (st.perm === 'denied') {
+      mode = 'blocked';
+      title = 'Thông báo đang bị chặn';
+      hint = 'Mở phần cài đặt của trình duyệt cho trang này, chọn cho phép Thông báo rồi quay lại đây.';
+      btnText = '🔕 Đang bị chặn';
+      disabled = true;
+    } else if (st.enabled) {
+      mode = 'on';
+      title = 'Đã bật thông báo trên thiết bị này';
+      hint = 'Bạn sẽ nhận thông báo mỗi khi nick theo dõi đổi LIVE / DIE — kể cả khi không mở ứng dụng.';
+      btnText = '🔕 Tắt thông báo';
+    } else if (st.granted) {
+      mode = 'off';
+      title = 'Thông báo đang tắt trên thiết bị này';
+      hint = 'Thiết bị đã cho phép thông báo nhưng bạn đang tắt nhận tin. Bấm “Bật thông báo” để nhận lại.';
+    }
+    if (notifyBusy) {
+      btnText = '⏳ Đang xử lý…';
+      disabled = true;
+    }
+    if (statusEl) statusEl.textContent = title;
+    if (hintEl) hintEl.textContent = hint;
+    if (dotEl) dotEl.className = 'notify-dot' + (mode === 'on' ? ' is-on' : mode === 'warn' ? ' is-warn' : mode === 'blocked' ? ' is-off' : '');
+    if (toggle) {
+      toggle.textContent = btnText;
+      toggle.disabled = disabled;
+      toggle.className = 'btn ' + (mode === 'on' ? 'btn-danger' : 'btn-primary');
+    }
+  }
+  function setNotifyBusy(busy) {
+    notifyBusy = !!busy;
+    syncNotifyUi();
+  }
+  function openNotifyModal() {
+    syncNotifyUi();
+    openModal('#notify-modal');
   }
   function initOneSignal() {
     var bell = $('#btn-bell');
     if (!bell) return;
-    if (!oneSignalConfigured()) { bell.hidden = true; return; }
-    if (!('Notification' in window) || !window.isSecureContext) { bell.hidden = true; return; }
-    bell.hidden = false;
+    if (!notifySupported()) {
+      syncNotifyUi();
+      return;
+    }
     window.OneSignalDeferred = window.OneSignalDeferred || [];
     window.OneSignalDeferred.push(function (OneSignal) {
       try {
@@ -1035,54 +1136,81 @@
         });
         Promise.resolve(initPromise).then(function () {
           oneSignal = OneSignal;
-          refreshBell();
           try {
-            if (OneSignal.Notifications && OneSignal.Notifications.addEventListener) OneSignal.Notifications.addEventListener('permissionChange', refreshBell);
-            if (OneSignal.User && OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.addEventListener) OneSignal.User.PushSubscription.addEventListener('change', refreshBell);
+            if (OneSignal.Notifications && OneSignal.Notifications.addEventListener) OneSignal.Notifications.addEventListener('permissionChange', syncNotifyUi);
+            if (OneSignal.User && OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.addEventListener) OneSignal.User.PushSubscription.addEventListener('change', syncNotifyUi);
           } catch (e) { /* ignore */ }
+          syncNotifyUi();
         }).catch(function (err) {
           console.warn('push init error', err);
-          bell.hidden = true;
+          notifyInitFailed();
         });
       } catch (err) {
         console.warn('push init exception', err);
-        bell.hidden = true;
+        notifyInitFailed();
       }
     });
+    syncNotifyUi();
   }
-  function onBellClick() {
+  function toggleNotify() {
+    if (notifyBusy) return;
     if (!oneSignal) {
       toast('warn', '🔔', 'Đang chuẩn bị thông báo…', 'Thử bấm lại sau 1–2 giây.');
+      syncNotifyUi();
       return;
     }
-    var granted = false;
-    try { granted = !!(oneSignal.Notifications && oneSignal.Notifications.permission); } catch (e) { granted = false; }
-    if (granted) {
-      try {
-        if (oneSignal.User && oneSignal.User.PushSubscription && oneSignal.User.PushSubscription.optIn) oneSignal.User.PushSubscription.optIn();
-      } catch (e) { /* ignore */ }
-      toast('live', '🔔', 'Thông báo đang bật', 'Bạn sẽ nhận thông báo khi nick đổi trạng thái, kèm link mở nhanh.');
-      refreshBell();
+    var st = notifyState();
+    if (notifyIosNeedsInstall()) {
+      toast('warn', '📲', 'Hãy cài ứng dụng trước', 'Trên iPhone / iPad, cài ứng dụng vào Màn hình chính rồi mở từ biểu tượng CheckLive để bật thông báo.');
+      syncNotifyUi();
       return;
     }
-    Promise.resolve(oneSignal.Notifications.requestPermission()).then(function () {
-      var ok = false;
-      try { ok = !!(oneSignal.Notifications && oneSignal.Notifications.permission); } catch (e) { ok = false; }
-      if (ok) {
-        try {
-          if (oneSignal.User && oneSignal.User.PushSubscription && oneSignal.User.PushSubscription.optIn) oneSignal.User.PushSubscription.optIn();
-        } catch (e) { /* ignore */ }
-        toast('live', '🔔', 'Đã bật thông báo', 'Bạn sẽ nhận thông báo khi nick đổi trạng thái, kèm link mở nhanh.');
+    var ps = null;
+    try { ps = oneSignal.User && oneSignal.User.PushSubscription ? oneSignal.User.PushSubscription : null; } catch (e) { ps = null; }
+    if (st.enabled) {
+      setNotifyBusy(true);
+      Promise.resolve().then(function () {
+        if (ps && typeof ps.optOut === 'function') return ps.optOut();
+        return null;
+      }).then(function () {
+        notifyBusy = false;
+        toast('warn', '🔕', 'Đã tắt thông báo trên thiết bị này', 'Bạn có thể bật lại bất cứ lúc nào trong Cài đặt thông báo.');
+        syncNotifyUi();
+      }).catch(function () {
+        notifyBusy = false;
+        toast('warn', '🔔', 'Chưa tắt được thông báo', 'Vui lòng thử lại.');
+        syncNotifyUi();
+      });
+      return;
+    }
+    if (st.perm === 'denied') {
+      syncNotifyUi();
+      toast('warn', '🔕', 'Thông báo đang bị chặn', 'Mở phần cài đặt của trình duyệt cho trang này, cho phép Thông báo rồi thử lại.');
+      return;
+    }
+    setNotifyBusy(true);
+    var ask = st.granted ? Promise.resolve(true) : Promise.resolve(oneSignal.Notifications.requestPermission());
+    ask.then(function (ok) {
+      var st2 = notifyState();
+      if (!(ok || st2.granted)) return { granted: false };
+      if (ps && typeof ps.optIn === 'function') return Promise.resolve(ps.optIn()).then(function () { return { granted: true }; });
+      return { granted: true };
+    }).then(function (res) {
+      notifyBusy = false;
+      if (res && res.granted) {
+        toast('live', '🔔', 'Đã bật thông báo trên ứng dụng', 'Bạn sẽ nhận thông báo khi nick đổi trạng thái, kèm link mở nhanh.');
       } else {
-        var denied = window.Notification && Notification.permission === 'denied';
+        var st3 = notifyState();
+        var denied = st3.perm === 'denied';
         toast('warn', '🔕', denied ? 'Thông báo đang bị chặn' : 'Chưa bật thông báo', denied
-          ? 'Mở cài đặt trình duyệt cho trang này và cho phép Thông báo, rồi bấm 🔔 lại.'
-          : 'Bạn có thể bật lại bất cứ lúc nào bằng nút 🔔 trên đầu trang.');
+          ? 'Mở phần cài đặt của trình duyệt cho trang này, cho phép Thông báo rồi bật lại.'
+          : 'Bạn có thể bật lại bất cứ lúc nào trong Cài đặt thông báo.');
       }
-      refreshBell();
+      syncNotifyUi();
     }).catch(function () {
+      notifyBusy = false;
       toast('warn', '🔔', 'Không bật được thông báo', 'Vui lòng thử lại.');
-      refreshBell();
+      syncNotifyUi();
     });
   }
 
@@ -1166,7 +1294,11 @@
     var install = $('#btn-install');
     if (install) install.addEventListener('click', onInstallClick);
     var bell = $('#btn-bell');
-    if (bell) bell.addEventListener('click', onBellClick);
+    if (bell) bell.addEventListener('click', openNotifyModal);
+    var btnNotify = $('#btn-notify');
+    if (btnNotify) btnNotify.addEventListener('click', openNotifyModal);
+    var notifyToggle = $('#notify-toggle');
+    if (notifyToggle) notifyToggle.addEventListener('click', toggleNotify);
 
     var btnAdd = $('#btn-add-target');
     if (btnAdd) btnAdd.addEventListener('click', openAddModal);
