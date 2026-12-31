@@ -744,51 +744,6 @@ $$;
 revoke all on function public.checklive_telegram_pref(text, boolean) from public, anon, authenticated;
 grant execute on function public.checklive_telegram_pref(text, boolean) to service_role;
 
--- 6c) Giờ yên tĩnh theo UID: tắt cảnh báo Telegram cho chủ nick trong khoảng giờ đã chọn (giờ VN).
---     Thông báo ứng dụng (OneSignal) vẫn gửi bình thường.
-create or replace function public.checklive_quiet_pref(p_uid text, p_enabled boolean default null, p_start integer default null, p_end integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-  v_uid text := btrim(coalesce(p_uid, ''));
-  v_enabled boolean;
-  v_start int;
-  v_end int;
-begin
-  if v_uid !~ '^-?[0-9]{3,30}$' then
-    return jsonb_build_object('ok', false, 'error', 'uid');
-  end if;
-  insert into public.checklive_members (uid) values (v_uid) on conflict (uid) do nothing;
-  if p_enabled is null and p_start is null and p_end is null then
-    select quiet_enabled, quiet_start, quiet_end into v_enabled, v_start, v_end
-      from public.checklive_members where uid = v_uid;
-    return jsonb_build_object('ok', true, 'enabled', coalesce(v_enabled, false), 'start', coalesce(v_start, 22), 'end', coalesce(v_end, 6));
-  end if;
-  select quiet_enabled, quiet_start, quiet_end into v_enabled, v_start, v_end
-    from public.checklive_members where uid = v_uid;
-  v_enabled := coalesce(p_enabled, coalesce(v_enabled, false));
-  if p_start is not null then
-    v_start := greatest(0, least(coalesce(p_start, 22), 23));
-  else
-    v_start := coalesce(v_start, 22);
-  end if;
-  if p_end is not null then
-    v_end := greatest(0, least(coalesce(p_end, 6), 23));
-  else
-    v_end := coalesce(v_end, 6);
-  end if;
-  update public.checklive_members
-     set quiet_enabled = v_enabled, quiet_start = v_start, quiet_end = v_end, updated_at = now()
-   where uid = v_uid;
-  return jsonb_build_object('ok', true, 'enabled', v_enabled, 'start', v_start, 'end', v_end);
-end;
-$$;
-revoke all on function public.checklive_quiet_pref(text, boolean, integer, integer) from public, anon, authenticated;
-grant execute on function public.checklive_quiet_pref(text, boolean, integer, integer) to service_role;
-
 -- 7) Đăng nhập web bằng Telegram Login Widget + phiên (session token) -------
 --    Web KHÔNG tự nhập UID nữa: bấm "Đăng nhập bằng Telegram", Telegram trả về
 --    {id, first_name, username, auth_date, hash...}. Hàm kiểm tra chữ ký bằng
@@ -1082,6 +1037,52 @@ alter table public.checklive_members add column if not exists wallet_balance big
 alter table public.checklive_members add column if not exists quiet_enabled boolean not null default false;
 alter table public.checklive_members add column if not exists quiet_start smallint not null default 22;
 alter table public.checklive_members add column if not exists quiet_end smallint not null default 6;
+
+-- 6c) Giờ yên tĩnh theo UID: tắt cảnh báo Telegram cho chủ nick trong khoảng giờ đã chọn (giờ VN).
+--     Thông báo ứng dụng (OneSignal) vẫn gửi bình thường.
+create or replace function public.checklive_quiet_pref(p_uid text, p_enabled boolean default null, p_start integer default null, p_end integer default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid text := btrim(coalesce(p_uid, ''));
+  v_enabled boolean;
+  v_start int;
+  v_end int;
+begin
+  if v_uid !~ '^-?[0-9]{3,30}$' then
+    return jsonb_build_object('ok', false, 'error', 'uid');
+  end if;
+  insert into public.checklive_members (uid) values (v_uid) on conflict (uid) do nothing;
+  if p_enabled is null and p_start is null and p_end is null then
+    select quiet_enabled, quiet_start, quiet_end into v_enabled, v_start, v_end
+      from public.checklive_members where uid = v_uid;
+    return jsonb_build_object('ok', true, 'enabled', coalesce(v_enabled, false), 'start', coalesce(v_start, 22), 'end', coalesce(v_end, 6));
+  end if;
+  select quiet_enabled, quiet_start, quiet_end into v_enabled, v_start, v_end
+    from public.checklive_members where uid = v_uid;
+  v_enabled := coalesce(p_enabled, coalesce(v_enabled, false));
+  if p_start is not null then
+    v_start := greatest(0, least(coalesce(p_start, 22), 23));
+  else
+    v_start := coalesce(v_start, 22);
+  end if;
+  if p_end is not null then
+    v_end := greatest(0, least(coalesce(p_end, 6), 23));
+  else
+    v_end := coalesce(v_end, 6);
+  end if;
+  update public.checklive_members
+     set quiet_enabled = v_enabled, quiet_start = v_start, quiet_end = v_end, updated_at = now()
+   where uid = v_uid;
+  return jsonb_build_object('ok', true, 'enabled', v_enabled, 'start', v_start, 'end', v_end);
+end;
+$$;
+revoke all on function public.checklive_quiet_pref(text, boolean, integer, integer) from public, anon, authenticated;
+grant execute on function public.checklive_quiet_pref(text, boolean, integer, integer) to service_role;
+
 create unique index if not exists checklive_members_referral_code_idx
   on public.checklive_members (upper(referral_code)) where referral_code is not null;
 create table if not exists public.checklive_wallet_tx (
