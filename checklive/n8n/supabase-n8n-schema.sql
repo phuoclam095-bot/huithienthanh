@@ -13,7 +13,7 @@
 --    notify_die / notify_recover / notify_telegram — '1'/'0' (mặc định '1')
 --    onesignal_app_id / onesignal_api_key — (tuỳ chọn) OneSignal App ID + App API Key để đẩy thông báo về trang tĩnh
 --    site_url — (tuỳ chọn) địa chỉ trang tĩnh (vd https://user.github.io/checklive) để thông báo OneSignal mở ?nick=<link>
---    web_action_pin — (tuỳ chọn) mã PIN để bật các nút Sửa / Tạm dừng / Xóa trên trang tĩnh (để trống = tắt)
+--    (Trang tĩnh không dùng mã PIN: thao tác web chỉ cần đúng UID sở hữu nick)
 create table if not exists public.checklive_settings (
   key text primary key,
   value text not null default '',
@@ -120,8 +120,7 @@ insert into public.checklive_settings (key, value) values
   ('telegram_chat_id', ''),
   ('onesignal_app_id', ''),
   ('onesignal_api_key', ''),
-  ('site_url', ''),
-  ('web_action_pin', '')
+  ('site_url', '')
 on conflict (key) do nothing;
 
 -- 7) Gán nick cũ (chưa có chủ) cho UID admin trong telegram_chat_id để không bị mất dữ liệu.

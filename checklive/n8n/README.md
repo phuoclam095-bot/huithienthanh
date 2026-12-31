@@ -195,7 +195,7 @@ Các `op` trang gửi lên (dạng form `application/x-www-form-urlencoded`):
 | `op` | Trường gửi kèm | Hàm SQL trong Postgres | Kết quả |
 | --- | --- | --- | --- |
 | `targets` | `uid` | `checklive_user_targets(uid)` | `{ok:true, targets:[...]}` — chỉ nick có `owner_uid` = UID đó |
-| `action` | `pin`, `action` (`add`/`edit`/`pause`/`resume`/`delete`), `url`, `note`, `name`, `uid` | `checklive_web_action(pin, action, url, note, name, uid)` | `{ok:true}` hoặc `{ok:false, error:'pin'|'exists'|'not_found'|...}` |
+| `action` | `action` (`add`/`edit`/`pause`/`resume`/`delete`), `url`, `note`, `name`, `uid` | `checklive_web_action(action, url, note, name, uid)` | `{ok:true}` hoặc `{ok:false, error:'exists'|'not_found'|...}` (không cần PIN, chỉ đúng UID sở hữu) |
 | `join` | `uid`, `name`, `test` | `checklive_telegram_join(uid, name, test)` | `{ok:true, uid, test:'sent'|...}` |
 
 Cài đặt:
@@ -255,6 +255,6 @@ Muốn có **cả hai**: chạy web CheckLive trên máy (hoặc Tunnel) → Cà
 ## 7. Bảo mật
 
 - Workflow **không chứa** URL/key Supabase — chỉ dùng credential Postgres đã lưu trong n8n (n8n mã hoá credential bằng `N8N_ENCRYPTION_KEY`). Bảo vệ tài khoản n8n (bật 2FA, không chia sẻ workflow/credential). Trang web tĩnh cũng **không chứa** khoá Supabase: chỉ gọi webhook `checklive-web-api.json`, node Postgres phía n8n mới đọc/ghi Supabase.
-- Webhook `POST /webhook/checklive-web` là endpoint công khai (giống mọi webhook n8n): dữ liệu đọc được giới hạn theo UID truyền vào, thao tác ghi yêu cầu đúng mã PIN + đúng UID sở hữu; trang không trả về UID của người khác khi thêm trùng link.
+- Webhook `POST /webhook/checklive-web` là endpoint công khai (giống mọi webhook n8n): dữ liệu đọc được giới hạn theo UID truyền vào, thao tác ghi (thêm/sửa/tạm dừng/xóa) **không cần mã PIN** nhưng chỉ thực hiện được trên nick có `owner_uid` = đúng UID gửi lên; trang không trả về UID của người khác khi thêm trùng link.
 - `checklive_settings` chứa `fb_cookie` + bot token dạng văn bản; các bảng đã bật RLS, chỉ `service_role`/user `postgres` đọc ghi. Không đưa service_role key vào trình duyệt hay repo.
 - Cookie Facebook là phiên đăng nhập — dùng tài khoản phụ, không chia sẻ file SQL đã điền giá trị thật.
