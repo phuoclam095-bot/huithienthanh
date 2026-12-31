@@ -1260,7 +1260,11 @@
           serviceWorkerPath: swDir + 'OneSignalSDKWorker.js',
           serviceWorkerParam: { scope: swDir },
           allowLocalhostAsSecureOrigin: true,
-          welcomeNotification: { disable: true },
+          welcomeNotification: {
+            disable: false,
+            title: 'CheckLive — đã bật thông báo',
+            message: 'Bạn sẽ nhận thông báo khi nick theo dõi đổi LIVE / DIE.',
+          },
         });
         Promise.resolve(initPromise).then(function () {
           clearTimeout(watchdog);
