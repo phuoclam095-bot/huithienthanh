@@ -1,0 +1,1284 @@
+/* ============================================================================
+ * CheckLive — static realtime dashboard
+ * Dữ liệu: nguồn realtime (bảng checklive_targets) — chỉ đọc + thao tác qua hàm RPC có mã PIN
+ * Thông báo đẩy: OneSignal Web SDK v16 (tuỳ chọn) — bấm thông báo mở link (?nick=… / link FB)
+ * PWA: manifest + service worker + cài ứng dụng
+ * Ghi chú: mọi chữ hiển thị cho người dùng đều bằng tiếng Việt đơn giản, không dùng thuật ngữ kỹ thuật.
+ * ========================================================================== */
+(function () {
+  'use strict';
+
+  var DEFAULTS = {
+    SUPABASE_URL: '',
+    SUPABASE_ANON_KEY: '',
+    TABLE: 'checklive_targets',
+    ONESIGNAL_APP_ID: '',
+    TELEGRAM_BOT_USERNAME: 'Dvfb_live_bot',
+    SITE_NAME: 'CheckLive',
+    SITE_TAGLINE: 'Cập nhật trạng thái tự động',
+    POLL_SECONDS: 20,
+    SHOW_NOTES: true,
+    SHOW_PAUSED: true,
+  };
+  var cfg = Object.assign({}, DEFAULTS, window.CHECKLIVE_CONFIG || {});
+  var COLUMNS = 'url,original_url,handle,kind,display_name,fb_uid,note,status,paused,last_checked_at,last_changed_at,last_latency_ms,last_outcome,live_count,die_count,check_count,created_at';
+  var RPC_ACTION = 'checklive_web_action';
+  var RPC_TG_JOIN = 'checklive_telegram_join';
+  var PIN_KEY = 'checklive-pin';
+  var TG_UID_KEY = 'checklive-tg-uid';
+  var TG_NAME_KEY = 'checklive-tg-name';
+
+  var STATUS = {
+    live: { tone: 'live', label: 'LIVE' },
+    die: { tone: 'die', label: 'DIE' },
+    pending: { tone: 'wait', label: 'ĐANG CHỜ' },
+    unknown: { tone: 'wait', label: 'CHƯA RÕ' },
+  };
+  var KIND = { username: 'Username', profile: 'Hồ sơ', page: 'Trang' };
+  var TABS = [
+    { id: 'all', label: 'Tất cả', icon: '📋' },
+    { id: 'live', label: 'LIVE', icon: '🟢' },
+    { id: 'die', label: 'DIE', icon: '🔴' },
+    { id: 'wait', label: 'Đang chờ', icon: '⏳' },
+    { id: 'paused', label: 'Tạm dừng', icon: '⏸' },
+  ];
+  var PALETTES = [
+    ['#6366f1', '#06b6d4'], ['#8b5cf6', '#ec4899'], ['#0ea5e9', '#22d3ee'],
+    ['#f59e0b', '#ef4444'], ['#10b981', '#0ea5e9'], ['#f43f5e', '#8b5cf6'],
+    ['#14b8a6', '#6366f1'], ['#eab308', '#f97316'],
+  ];
+  var ARROW_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v9"/></svg>';
+  var THEME_KEY = 'checklive-theme';
+
+  var state = {
+    targets: [],
+    filter: 'all',
+    search: '',
+    setup: false,
+    libError: false,
+    error: null,
+    loaded: false,
+    lastSync: null,
+    conn: 'connecting',
+    realtimeLive: false,
+    highlightUrl: null,
+    flashUrl: null,
+    newUrls: {},
+    pendingScroll: null,
+    deepLinkWanted: null,
+  };
+
+  var client = null;
+  var channel = null;
+  var pollingTimer = null;
+  var renderTimer = null;
+  var flashTimer = null;
+  var oneSignal = null;
+  var deferredPrompt = null;
+  var lastListSig = '';
+  var lastTabsSig = '';
+  var pendingAction = null;
+  var editingUrl = null;
+  var deletingUrl = null;
+  var addingBusy = false;
+  var tgBusy = false;
+  var tgEditing = false;
+
+  /* ------------------------------------------------------------------ helpers */
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function esc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function isConfigured() {
+    var url = String(cfg.SUPABASE_URL || '').trim();
+    var key = String(cfg.SUPABASE_ANON_KEY || '').trim();
+    return /^https?:\/\/[^\s]+$/i.test(url) && url.indexOf('YOUR-PROJECT') === -1 &&
+      key.length > 20 && key.indexOf('YOUR_') === -1;
+  }
+  function oneSignalConfigured() {
+    var id = String(cfg.ONESIGNAL_APP_ID || '').trim();
+    return id.length > 8 && id.indexOf('YOUR_') === -1;
+  }
+  function fmtAbs(ts) {
+    var n = Number(ts);
+    if (!n) return '—';
+    var d = new Date((n + 7 * 3600) * 1000);
+    return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds()) + ' ' + pad(d.getUTCDate()) + '/' + pad(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear();
+  }
+  function fmtClock(ts) {
+    var d = ts ? new Date(ts) : new Date();
+    return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+  function fmtDur(ms) {
+    var v = Math.max(0, Math.round(Number(ms) || 0));
+    if (v < 1000) return v + ' ms';
+    var total = Math.max(0, Math.round(v / 1000));
+    var units = [
+      [Math.floor(total / 86400), 'ngày'],
+      [Math.floor((total % 86400) / 3600), 'giờ'],
+      [Math.floor((total % 3600) / 60), 'phút'],
+      [total % 60, 'giây'],
+    ];
+    var start = 0;
+    while (start < units.length - 1 && !units[start][0]) start += 1;
+    var parts = [];
+    for (var i = start; i < units.length; i++) parts.push(units[i][0] + ' ' + units[i][1]);
+    return parts.join(' ');
+  }
+  function safeUrl(raw) {
+    var v = String(raw || '').trim();
+    return /^https?:\/\//i.test(v) ? v : '#';
+  }
+  function prettyUrl(raw) {
+    return String(raw || '').replace(/^https?:\/\/(www\.|m\.)?/i, '').replace(/\/+$/, '');
+  }
+  function hashCode(str) {
+    var h = 0;
+    for (var i = 0; i < str.length; i++) h = ((h << 5) - h + str.charCodeAt(i)) | 0;
+    return Math.abs(h);
+  }
+  function paletteFor(t) {
+    return PALETTES[hashCode(String(t.handle || t.url || t.display_name || 'x')) % PALETTES.length];
+  }
+  function displayName(t) {
+    var nm = String(t.display_name || '').trim();
+    if (nm) return nm;
+    if (t.kind === 'username' && t.handle) return '@' + t.handle;
+    if (t.handle) return 'ID ' + t.handle;
+    return t.url || 'Nick';
+  }
+  function initialOf(t) {
+    var nm = String(t.display_name || t.handle || '?').trim();
+    var m = nm.match(/[A-Za-zÀ-ỹ0-9]/);
+    return (m ? m[0] : '?').toUpperCase();
+  }
+  function uidOf(t) {
+    var uid = String(t.fb_uid || '').trim();
+    if (uid) return uid;
+    if (t.kind === 'profile' || t.kind === 'page') return String(t.handle || '').trim();
+    return '';
+  }
+  function viewOf(t) {
+    var st = String(t.status || 'pending').toLowerCase();
+    var base = STATUS[st] || STATUS.unknown;
+    if (t.paused) return { tone: 'paused', label: 'TẠM DỪNG', base: base };
+    return base;
+  }
+  function changeLabel(t) {
+    var st = String(t.status || 'pending').toLowerCase();
+    var lc = Number(t.live_count || 0);
+    var dc = Number(t.die_count || 0);
+    if (st === 'die') return lc > 0 ? 'LIVE → DIE' : 'DIE';
+    if (st === 'live') return dc > 0 ? 'DIE → LIVE' : 'LIVE';
+    return 'Đổi trạng thái';
+  }
+  function normalizeRow(row) {
+    var r = row || {};
+    var out = {};
+    Object.keys(r).forEach(function (k) { out[k] = r[k]; });
+    out.url = String(r.url || '').trim();
+    out.handle = String(r.handle || '').trim();
+    out.kind = String(r.kind || '').trim().toLowerCase();
+    out.display_name = r.display_name == null ? null : String(r.display_name);
+    out.fb_uid = r.fb_uid == null ? null : String(r.fb_uid);
+    out.note = r.note == null ? null : String(r.note);
+    out.status = String(r.status || 'pending').toLowerCase();
+    out.paused = !!r.paused;
+    out.last_checked_at = r.last_checked_at == null ? null : Number(r.last_checked_at);
+    out.last_changed_at = r.last_changed_at == null ? null : Number(r.last_changed_at);
+    out.last_latency_ms = r.last_latency_ms == null ? null : Number(r.last_latency_ms);
+    out.live_count = r.live_count == null ? 0 : Number(r.live_count);
+    out.die_count = r.die_count == null ? 0 : Number(r.die_count);
+    out.created_at = r.created_at == null ? 0 : Number(r.created_at);
+    return out;
+  }
+  function findTarget(url) {
+    for (var i = 0; i < state.targets.length; i++) {
+      if (state.targets[i].url === url) return state.targets[i];
+    }
+    return null;
+  }
+  function matchesSearch(t) {
+    if (!state.search) return true;
+    var hay = [t.display_name, t.handle, t.fb_uid, t.note, t.url, t.status, viewOf(t).label, t.kind]
+      .filter(Boolean).join(' ').toLowerCase();
+    return hay.indexOf(state.search) !== -1;
+  }
+  function matchesFilter(t, f) {
+    if (f === 'all') return true;
+    if (f === 'paused') return !!t.paused;
+    if (t.paused) return false;
+    var st = String(t.status || 'pending').toLowerCase();
+    if (f === 'live') return st === 'live';
+    if (f === 'die') return st === 'die';
+    if (f === 'wait') return st !== 'live' && st !== 'die';
+    return true;
+  }
+  function countTargets(list) {
+    var c = { all: list.length, live: 0, die: 0, wait: 0, paused: 0 };
+    list.forEach(function (t) {
+      if (t.paused) { c.paused += 1; return; }
+      if (t.status === 'live') c.live += 1;
+      else if (t.status === 'die') c.die += 1;
+      else c.wait += 1;
+    });
+    return c;
+  }
+
+  /* ------------------------------------------------------------------ theme */
+  function applyTheme(theme) {
+    var t = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', t);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', t === 'light' ? '#f2f5fb' : '#0b1220');
+    try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* ignore */ }
+  }
+  function initTheme() {
+    var saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); } catch (e) { /* ignore */ }
+    if (saved !== 'light' && saved !== 'dark') {
+      saved = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    }
+    applyTheme(saved);
+  }
+  function toggleTheme() {
+    applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+  }
+
+  /* ------------------------------------------------------------------ connection UI */
+  function setConn(mode) {
+    state.conn = mode;
+    var eb = $('.eyebrow');
+    if (!eb) return;
+    eb.classList.remove('is-live', 'is-poll', 'is-off');
+    var text = 'Đang kết nối…';
+    if (mode === 'live') { eb.classList.add('is-live'); text = 'Đang cập nhật trực tiếp'; }
+    else if (mode === 'poll') { eb.classList.add('is-poll'); text = 'Tự động làm mới mỗi ' + Number(cfg.POLL_SECONDS || 20) + ' giây'; }
+    else if (mode === 'off') { eb.classList.add('is-off'); text = 'Mất kết nối — đang thử lại…'; }
+    $('#conn-text').textContent = text;
+  }
+
+  /* ------------------------------------------------------------------ render: stats / tabs */
+  function renderStats(counts) {
+    $('#stat-total').textContent = String(counts.all);
+    $('#stat-live').textContent = String(counts.live);
+    $('#stat-die').textContent = String(counts.die);
+    $('#stat-wait').textContent = String(counts.wait);
+    $('#stat-paused').textContent = String(counts.paused);
+  }
+  function renderTabs(countsBySearch) {
+    var host = $('#tabs');
+    if (!host) return;
+    var sig = TABS.map(function (t) { return t.id + ':' + (countsBySearch[t.id] || 0); }).join('|') + '|' + state.filter;
+    if (sig === lastTabsSig) return;
+    lastTabsSig = sig;
+    host.innerHTML = TABS.map(function (t) {
+      var active = state.filter === t.id;
+      return '<button class="tab' + (active ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (active ? 'true' : 'false') + '" data-filter="' + t.id + '">' +
+        '<span aria-hidden="true">' + t.icon + '</span>' + esc(t.label) +
+        '<span class="tab-count">' + (countsBySearch[t.id] || 0) + '</span></button>';
+    }).join('');
+  }
+
+  /* ------------------------------------------------------------------ render: card */
+  function cardHtml(t) {
+    var v = viewOf(t);
+    var name = displayName(t);
+    var uid = uidOf(t);
+    var palette = paletteFor(t);
+    var kindLabel = KIND[t.kind] || (t.kind ? t.kind : 'Nick');
+    var handleText = (t.kind === 'username' && t.display_name && t.handle) ? '@' + t.handle : '';
+    var classes = ['card', 'tone-' + v.tone];
+    if (state.highlightUrl && state.highlightUrl === t.url) classes.push('is-highlight');
+    if (state.flashUrl && state.flashUrl === t.url) classes.push('is-flash');
+    if (state.newUrls[t.url]) classes.push('is-new');
+
+    var noteHtml = (cfg.SHOW_NOTES && t.note)
+      ? '<div class="card-note"><span class="ico" aria-hidden="true">📝</span><span>' + esc(t.note) + '</span></div>'
+      : '';
+
+    var meta = [];
+    if (t.last_changed_at) {
+      meta.push('<span class="meta-chip is-change" title="Thời gian đổi trạng thái">🔄 ' + esc(changeLabel(t)) + ': <b>' + esc(fmtAbs(t.last_changed_at)) + '</b></span>');
+    }
+    if (t.last_checked_at) {
+      meta.push('<span class="meta-chip" title="Lần kiểm tra gần nhất">✅ Kiểm tra: ' + esc(fmtAbs(t.last_checked_at)) + '</span>');
+    }
+    if (t.last_checked_at && t.last_latency_ms != null) {
+      meta.push('<span class="meta-chip" title="Thời gian xử lý lần kiểm tra gần nhất">⚡ Thời gian xử lý: <b>' + esc(fmtDur(t.last_latency_ms)) + '</b></span>');
+    }
+    if (!meta.length) meta.push('<span class="meta-chip">🕒 Chưa có lần kiểm tra nào</span>');
+
+    var toggleLabel = t.paused ? '▶️ Theo dõi tiếp' : '⏸ Tạm dừng';
+    var toggleClass = t.paused ? ' chip-resume' : ' chip-pause';
+    var actions =
+      '<div class="card-actions">' +
+        '<button class="chip-btn' + toggleClass + '" type="button" data-act="toggle" data-url="' + esc(t.url) + '" title="' + (t.paused ? 'Bật lại theo dõi nick này' : 'Tạm dừng theo dõi nick này') + '">' + toggleLabel + '</button>' +
+        '<button class="chip-btn" type="button" data-act="edit" data-url="' + esc(t.url) + '" title="Sửa tên hiển thị / ghi chú">✏️ Sửa</button>' +
+        '<button class="chip-btn chip-share" type="button" data-act="share" data-url="' + esc(t.url) + '" title="Gửi / sao chép link Facebook của nick">📤 Gửi link</button>' +
+        '<button class="chip-btn chip-danger" type="button" data-act="delete" data-url="' + esc(t.url) + '" title="Xóa nick khỏi danh sách theo dõi">🗑 Xóa</button>' +
+      '</div>';
+
+    return '<article class="' + classes.join(' ') + '" data-url="' + esc(t.url) + '" style="--a1:' + palette[0] + ';--a2:' + palette[1] + '">' +
+      '<div class="card-head">' +
+        '<div class="avatar" aria-hidden="true">' + esc(initialOf(t)) + '</div>' +
+        '<div class="who">' +
+          '<h3 class="name"><span class="name-text" title="' + esc(name) + '">' + esc(name) + '</span>' +
+            (uid ? '<span class="uid-chip" title="UID Facebook">🆔 ' + esc(uid) + '</span>' : '') +
+          '</h3>' +
+          '<div class="sub"><span class="kind-chip">' + esc(kindLabel) + '</span>' +
+            (handleText ? '<span class="handle" title="' + esc(handleText) + '">' + esc(handleText) + '</span>' : '') +
+          '</div>' +
+        '</div>' +
+        '<span class="pill" title="Trạng thái hiện tại"><span class="pill-dot" aria-hidden="true"></span>' + esc(v.label) + '</span>' +
+      '</div>' +
+      noteHtml +
+      '<a class="card-link" href="' + esc(safeUrl(t.url)) + '" target="_blank" rel="noopener noreferrer" title="Mở Facebook: ' + esc(t.url) + '">' +
+        '<span class="ico" aria-hidden="true">🔗</span><span class="link-text">' + esc(prettyUrl(t.url)) + '</span>' + ARROW_SVG +
+      '</a>' +
+      '<div class="meta">' + meta.join('') + '</div>' +
+      actions +
+    '</article>';
+  }
+
+  /* ------------------------------------------------------------------ render: notice / empty */
+  function noticeHtml() {
+    if (state.setup) {
+      return '<div class="notice-card is-warn"><div class="notice-icon">⚙️</div><div class="notice-body">' +
+        '<strong>Trang chưa được kết nối dữ liệu</strong>' +
+        '<p>Vui lòng liên hệ quản trị viên để cấu hình nguồn dữ liệu. Sau khi hoàn tất, tải lại trang để xem danh sách nick.</p>' +
+        '<div class="notice-actions"><button class="btn btn-primary" type="button" data-action="reload">🔄 Tải lại trang</button></div></div></div>';
+    }
+    if (state.libError) {
+      return '<div class="notice-card is-error"><div class="notice-icon">📡</div><div class="notice-body">' +
+        '<strong>Không tải được dữ liệu</strong>' +
+        '<p>Không thể kết nối tới nguồn dữ liệu. Vui lòng kiểm tra mạng rồi thử lại.</p>' +
+        '<div class="notice-actions"><button class="btn btn-primary" type="button" data-action="reload">🔄 Tải lại trang</button></div></div></div>';
+    }
+    if (state.error) {
+      return '<div class="notice-card is-error"><div class="notice-icon">⚠️</div><div class="notice-body">' +
+        '<strong>Không tải được dữ liệu</strong>' +
+        '<p>Vui lòng kiểm tra kết nối mạng và thử lại. Nếu tình trạng vẫn tiếp diễn, hãy liên hệ quản trị viên.</p>' +
+        '<div class="notice-actions"><button class="btn btn-primary" type="button" data-action="retry">🔄 Thử lại</button></div></div></div>';
+    }
+    return '';
+  }
+  function renderNotice() {
+    var host = $('#notice');
+    var html = noticeHtml();
+    if (!html) { host.hidden = true; host.innerHTML = ''; return; }
+    host.hidden = false;
+    if (host.innerHTML !== html) host.innerHTML = html;
+  }
+  function emptyHtml(hasAnyTargets) {
+    if (hasAnyTargets) {
+      return '<div class="empty-card"><div class="empty-icon">🔍</div><h3>Không có nick phù hợp</h3>' +
+        '<p>Không tìm thấy nick nào khớp bộ lọc hoặc từ khoá hiện tại. Thử đổi bộ lọc hoặc xoá từ khoá tìm kiếm.</p>' +
+        '<div class="empty-actions"><button class="btn btn-primary" type="button" data-action="clear-filters">🧹 Xoá bộ lọc &amp; tìm kiếm</button></div></div>';
+    }
+    return '<div class="empty-card"><div class="empty-icon">📭</div><h3>Chưa có nick nào đang theo dõi</h3>' +
+      '<p>Bấm <b>Thêm link theo dõi</b> để thêm link Facebook và ghi chú, hoặc nhắn bot Telegram bằng <b>/add &lt;link&gt; &lt;ghi chú&gt;</b>. Danh sách và trạng thái sẽ tự cập nhật tại đây.</p>' +
+      '<div class="empty-actions"><button class="btn btn-primary" type="button" data-action="open-add">➕ Thêm link theo dõi</button>' +
+      '<button class="btn btn-tg" type="button" data-action="open-telegram">🔔 Nhận thông báo Telegram</button></div></div>';
+  }
+
+  /* ------------------------------------------------------------------ render main */
+  function render() {
+    var all = state.targets.slice().sort(function (a, b) {
+      return (a.created_at - b.created_at) || String(a.url).localeCompare(String(b.url));
+    });
+    renderStats(countTargets(all));
+    renderNotice();
+
+    var searched = all.filter(matchesSearch);
+    var countsBySearch = countTargets(searched);
+    renderTabs(countsBySearch);
+
+    var visible = searched.filter(function (t) { return matchesFilter(t, state.filter); });
+    if (cfg.SHOW_PAUSED === false) visible = visible.filter(function (t) { return !t.paused; });
+
+    var listEl = $('#list');
+    var emptyEl = $('#empty');
+    if (visible.length) {
+      var sig = visible.map(function (t) {
+        return [t.url, t.display_name, t.handle, t.kind, t.fb_uid, t.note, t.status, t.paused ? 1 : 0,
+          t.last_checked_at, t.last_changed_at, t.last_latency_ms, t.live_count, t.die_count,
+          state.highlightUrl === t.url ? 1 : 0, state.flashUrl === t.url ? 1 : 0, state.newUrls[t.url] ? 1 : 0].join('~');
+      }).join('||');
+      if (sig !== lastListSig) {
+        lastListSig = sig;
+        listEl.innerHTML = visible.map(cardHtml).join('');
+      }
+      emptyEl.hidden = true;
+      emptyEl.innerHTML = '';
+    } else {
+      lastListSig = '';
+      listEl.innerHTML = '';
+      emptyEl.hidden = false;
+      var ehtml = emptyHtml(all.length > 0);
+      if (emptyEl.innerHTML !== ehtml) emptyEl.innerHTML = ehtml;
+    }
+
+    var updated = $('#updated-text');
+    if (state.setup) updated.textContent = 'Trang chưa được kết nối dữ liệu';
+    else if (state.lastSync) updated.textContent = 'Cập nhật lúc ' + fmtClock(state.lastSync) + ' · ' + all.length + ' nick đang theo dõi';
+    else if (state.error || state.libError) updated.textContent = 'Chưa tải được dữ liệu';
+    else updated.textContent = 'Đang tải dữ liệu…';
+
+    var fc = $('#footer-count');
+    if (fc) fc.textContent = state.lastSync ? ('Cập nhật lần cuối: ' + fmtClock(state.lastSync)) : '';
+  }
+  function scheduleRender() {
+    if (renderTimer) return;
+    renderTimer = setTimeout(function () { renderTimer = null; render(); }, 40);
+  }
+
+  /* ------------------------------------------------------------------ toasts */
+  function toast(tone, ico, title, text, ms) {
+    var host = $('#toasts');
+    if (!host) return;
+    while (host.children.length >= 3) host.removeChild(host.firstChild);
+    var el = document.createElement('div');
+    el.className = 'toast toast-' + (tone || 'warn');
+    el.innerHTML = '<span class="toast-ico" aria-hidden="true">' + esc(ico) + '</span><div><strong>' + esc(title) + '</strong>' +
+      (text ? '<span>' + esc(text) + '</span>' : '') + '</div>';
+    host.appendChild(el);
+    setTimeout(function () {
+      el.classList.add('is-out');
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 240);
+    }, ms || 5600);
+  }
+  function changeDetail(t) {
+    var parts = [];
+    if (t.fb_uid) parts.push('UID ' + t.fb_uid);
+    if (t.last_changed_at) parts.push('Đổi trạng thái lúc ' + fmtAbs(t.last_changed_at));
+    if (t.last_latency_ms != null) parts.push('Thời gian xử lý ' + fmtDur(t.last_latency_ms));
+    return parts.join(' · ');
+  }
+  function toastForChange(prev, t) {
+    var name = displayName(t);
+    if (!prev && String(t.status || '').toLowerCase() === 'pending') { toast('live', '➕', name + ' đã được thêm vào theo dõi', 'Hệ thống sẽ kiểm tra ở lượt quét tới.'); return; }
+    if (prev && !prev.paused && t.paused) { toast('warn', '⏸', name + ' đã tạm dừng theo dõi', ''); return; }
+    if (prev && prev.paused && !t.paused) { toast('live', '▶️', name + ' đã theo dõi tiếp', ''); return; }
+    var tail = changeDetail(t);
+    if (t.status === 'live') toast('live', '🟢', name + ' vừa LIVE', tail, 6500);
+    else if (t.status === 'die') toast('die', '🔴', name + ' vừa DIE', tail, 6500);
+    else toast('warn', '⏳', name + ' vừa cập nhật', tail);
+  }
+
+  /* ------------------------------------------------------------------ realtime / fetch */
+  function flashCard(url) {
+    if (!url) return;
+    state.flashUrl = url;
+    if (flashTimer) clearTimeout(flashTimer);
+    flashTimer = setTimeout(function () { state.flashUrl = null; scheduleRender(); }, 1400);
+  }
+  function startPolling() {
+    if (pollingTimer) clearInterval(pollingTimer);
+    var sec = Math.max(5, Number(cfg.POLL_SECONDS || 20));
+    pollingTimer = setInterval(function () {
+      if (!client || document.hidden) return;
+      fetchTargets({ silent: true });
+    }, sec * 1000);
+  }
+  function fetchTargets(opts) {
+    opts = opts || {};
+    if (!client) return Promise.resolve();
+    return client.from(cfg.TABLE).select(COLUMNS).order('created_at', { ascending: true }).order('url', { ascending: true }).limit(1000)
+      .then(function (res) {
+        if (res && res.error) throw res.error;
+        var rows = (res && Array.isArray(res.data)) ? res.data : [];
+        var list = rows.map(normalizeRow).filter(function (t) { return !!t.url; });
+        state.targets = list;
+        state.error = null;
+        state.loaded = true;
+        state.lastSync = Date.now();
+        if (!state.realtimeLive) setConn('poll');
+        applyDeepLink(false);
+        scheduleRender();
+      })
+      .catch(function (err) {
+        state.error = err;
+        setConn(state.realtimeLive ? 'live' : 'off');
+        scheduleRender();
+        console.warn('fetch error', err);
+        if (opts.manual) toast('warn', '⚠️', 'Không làm mới được', 'Kiểm tra kết nối mạng và thử lại.');
+      });
+  }
+  function onRealtimeEvent(payload) {
+    var ev = payload && (payload.eventType || payload.event);
+    var row = (payload && payload.new) || {};
+    var old = (payload && payload.old) || {};
+    if (ev === 'DELETE') {
+      var delUrl = old.url || row.url;
+      if (!delUrl) return;
+      state.targets = state.targets.filter(function (t) { return t.url !== delUrl; });
+      if (state.highlightUrl === delUrl) state.highlightUrl = null;
+      state.lastSync = Date.now();
+      scheduleRender();
+      return;
+    }
+    var t = normalizeRow(row);
+    if (!t.url) return;
+    var idx = -1;
+    for (var i = 0; i < state.targets.length; i++) { if (state.targets[i].url === t.url) { idx = i; break; } }
+    if (idx === -1) {
+      state.targets.push(t);
+      if (state.loaded) {
+        state.newUrls[t.url] = true;
+        setTimeout(function () { delete state.newUrls[t.url]; scheduleRender(); }, 1500);
+        toastForChange(null, t);
+      }
+    } else {
+      var prev = state.targets[idx];
+      var changed = prev.status !== t.status || !!prev.paused !== !!t.paused;
+      state.targets[idx] = t;
+      if (changed) { flashCard(t.url); toastForChange(prev, t); }
+    }
+    state.lastSync = Date.now();
+    applyDeepLink(false);
+    scheduleRender();
+  }
+  function startRealtime() {
+    if (!client || !client.channel) { setConn('poll'); return; }
+    try {
+      if (channel && channel.unsubscribe) { try { client.removeChannel(channel); } catch (e) { /* ignore */ } }
+      channel = client.channel('checklive-targets-' + Math.floor(Math.random() * 1e9))
+        .on('postgres_changes', { event: '*', schema: 'public', table: cfg.TABLE }, onRealtimeEvent)
+        .subscribe(function (status) {
+          if (status === 'SUBSCRIBED') {
+            state.realtimeLive = true;
+            setConn('live');
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            state.realtimeLive = false;
+            setConn(state.error ? 'off' : 'poll');
+          }
+        });
+    } catch (e) {
+      state.realtimeLive = false;
+      setConn('poll');
+    }
+  }
+
+  /* ------------------------------------------------------------------ modals */
+  function openModal(id) {
+    var m = $(id);
+    if (!m) return;
+    m.hidden = false;
+    var first = m.querySelector('input, textarea') || m.querySelector('button.btn-primary') || m.querySelector('button');
+    if (first && first.focus) setTimeout(function () { try { first.focus(); } catch (e) { /* ignore */ } }, 60);
+  }
+  function closeModal(id) {
+    var m = $(id);
+    if (m) m.hidden = true;
+  }
+  function closeAllModals() {
+    Array.prototype.forEach.call(document.querySelectorAll('.modal'), function (m) { m.hidden = true; });
+  }
+
+  /* ------------------------------------------------------------------ actions (PIN + RPC) */
+  function getPin() { try { return localStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; } }
+  function setPin(p) {
+    try { if (p) localStorage.setItem(PIN_KEY, p); else localStorage.removeItem(PIN_KEY); } catch (e) { /* ignore */ }
+  }
+  function callAction(pin, action, url, extra) {
+    if (!client || typeof client.rpc !== 'function') return Promise.resolve({ ok: false, error: 'disabled' });
+    extra = extra || {};
+    return client.rpc(RPC_ACTION, {
+      p_pin: pin || '',
+      p_action: action,
+      p_url: url,
+      p_note: extra.note == null ? null : String(extra.note),
+      p_name: extra.name == null ? null : String(extra.name),
+    }).then(function (res) {
+      if (res && res.error) { console.warn('action error', res.error); return { ok: false, error: 'network' }; }
+      var d = res && res.data;
+      if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { /* ignore */ } }
+      if (Array.isArray(d)) d = d[0];
+      if (d && typeof d === 'object') return d;
+      return { ok: false, error: 'network' };
+    }).catch(function (err) {
+      console.warn('action exception', err);
+      return { ok: false, error: 'network' };
+    });
+  }
+  function actionErrorText(res) {
+    var e = res && res.error;
+    var m = res && res.message ? String(res.message) : '';
+    if (e === 'disabled') return ['🔒', 'Chưa bật quản lý trên trang', 'Liên hệ quản trị viên để bật mã PIN quản lý.'];
+    if (e === 'not_found') return ['🔎', 'Nick không còn trong danh sách', 'Có thể nick vừa được xóa ở nơi khác.'];
+    if (e === 'pin') return ['🔒', 'Mã PIN không đúng', 'Vui lòng thử lại.'];
+    if (e === 'exists') return ['📋', 'Nick đã có trong danh sách', m || 'Nick này đã được theo dõi rồi.'];
+    if (e === 'share') return ['🔗', 'Link chia sẻ rút gọn', m || 'Hãy gửi link qua bot Telegram bằng /add.'];
+    if (e === 'url' || e === 'reserved' || e === 'empty') return ['⚠️', 'Link chưa hợp lệ', m || 'Hãy kiểm tra lại link Facebook.'];
+    if (e === 'action') return ['⚠️', 'Thao tác chưa được hỗ trợ', 'Hãy tải lại trang rồi thử lại.'];
+    return ['⚠️', 'Không thực hiện được', m || 'Kiểm tra kết nối mạng và thử lại.'];
+  }
+  function showActionError(res) {
+    var t = actionErrorText(res);
+    toast('warn', t[0], t[1], t[2]);
+  }
+  function askPin(wrong) {
+    var err = $('#pin-error');
+    if (err) { err.hidden = !wrong; err.textContent = wrong ? 'Mã PIN không đúng. Vui lòng thử lại.' : ''; }
+    var input = $('#pin-input');
+    if (input) input.value = '';
+    openModal('#pin-modal');
+  }
+  function afterSuccess(msg) {
+    fetchTargets({ silent: true });
+    if (msg) toast(msg.tone || 'live', msg.ico || '✅', msg.title || 'Đã thực hiện', msg.text || '');
+  }
+  function tryAction(action, url, extra, msg, onDone) {
+    var pin = getPin();
+    return callAction(pin, action, url, extra).then(function (res) {
+      if (res && res.ok) {
+        if (pin) setPin(pin);
+        afterSuccess(msg);
+        if (typeof onDone === 'function') onDone(res);
+        return true;
+      }
+      if (res && res.error === 'pin') {
+        pendingAction = { action: action, url: url, extra: extra || {}, msg: msg, hadPin: !!pin, onDone: onDone };
+        askPin(!!pin);
+        return false;
+      }
+      showActionError(res);
+      if (typeof onDone === 'function') onDone(res);
+      return false;
+    });
+  }
+  function submitPin(e) {
+    if (e) e.preventDefault();
+    var input = $('#pin-input');
+    var pin = input ? String(input.value || '').trim() : '';
+    var err = $('#pin-error');
+    if (!pin) { if (err) { err.hidden = false; err.textContent = 'Vui lòng nhập mã PIN.'; } return; }
+    if (!pendingAction) { closeModal('#pin-modal'); return; }
+    var act = pendingAction;
+    callAction(pin, act.action, act.url, act.extra).then(function (res) {
+      if (res && res.ok) {
+        setPin(pin);
+        pendingAction = null;
+        closeModal('#pin-modal');
+        afterSuccess(act.msg);
+        if (typeof act.onDone === 'function') act.onDone(res);
+      } else if (res && res.error === 'pin') {
+        if (err) { err.hidden = false; err.textContent = 'Mã PIN không đúng. Vui lòng thử lại.'; }
+      } else if (res && res.error === 'disabled') {
+        if (err) { err.hidden = false; err.textContent = 'Trang chưa bật quản lý. Liên hệ quản trị viên.'; }
+        pendingAction = null;
+      } else {
+        // PIN đúng nhưng dữ liệu chưa hợp lệ (vd link sai) — ghi nhớ PIN và báo lỗi tại biểu mẫu.
+        setPin(pin);
+        pendingAction = null;
+        closeModal('#pin-modal');
+        showActionError(res);
+        if (typeof act.onDone === 'function') act.onDone(res);
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------ edit / delete / share */
+  function openEdit(url) {
+    var t = findTarget(url);
+    if (!t) return;
+    editingUrl = url;
+    var nameEl = $('#edit-name');
+    var noteEl = $('#edit-note');
+    if (nameEl) nameEl.value = String(t.display_name || '');
+    if (noteEl) noteEl.value = String(t.note || '');
+    openModal('#edit-modal');
+  }
+  function submitEdit(e) {
+    if (e) e.preventDefault();
+    if (!editingUrl) return;
+    var url = editingUrl;
+    var nameEl = $('#edit-name');
+    var noteEl = $('#edit-note');
+    var name = nameEl ? String(nameEl.value || '').trim() : '';
+    var note = noteEl ? String(noteEl.value || '').trim() : '';
+    editingUrl = null;
+    closeModal('#edit-modal');
+    tryAction('edit', url, { name: name, note: note }, { tone: 'live', ico: '✏️', title: 'Đã lưu thay đổi', text: 'Tên hiển thị và ghi chú đã được cập nhật.' });
+  }
+  function openDelete(url) {
+    var t = findTarget(url);
+    if (!t) return;
+    deletingUrl = url;
+    var body = $('#confirm-body');
+    if (body) body.innerHTML = 'Nick <strong>' + esc(displayName(t)) + '</strong> sẽ bị xóa khỏi danh sách theo dõi. Bạn có chắc không?';
+    openModal('#confirm-modal');
+  }
+  function confirmDelete() {
+    if (!deletingUrl) return;
+    var url = deletingUrl;
+    var t = findTarget(url);
+    deletingUrl = null;
+    closeModal('#confirm-modal');
+    tryAction('delete', url, {}, { tone: 'warn', ico: '🗑', title: 'Đã xóa khỏi danh sách theo dõi', text: t ? displayName(t) : '' });
+  }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }).catch(function () { return fallbackCopy(text); });
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+  function fallbackCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return !!ok;
+    } catch (e) { return false; }
+  }
+  function shareTarget(url) {
+    var t = findTarget(url);
+    var link = safeUrl(url);
+    if (link === '#') return;
+    var name = t ? displayName(t) : 'CheckLive';
+    if (navigator.share) {
+      navigator.share({ title: name + ' — CheckLive', text: name + ' · CheckLive', url: link }).then(function () {
+        toast('live', '📤', 'Đã mở chia sẻ', 'Chọn ứng dụng để gửi link.');
+      }).catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        copyText(link).then(function (ok) {
+          if (ok) toast('live', '📋', 'Đã sao chép link', link);
+          else toast('warn', '📤', 'Không chia sẻ được', 'Hãy mở Facebook rồi sao chép link thủ công.');
+        });
+      });
+      return;
+    }
+    copyText(link).then(function (ok) {
+      if (ok) toast('live', '📋', 'Đã sao chép link', link);
+      else toast('warn', '📤', 'Không sao chép được', 'Hãy mở Facebook rồi sao chép link thủ công.');
+    });
+  }
+  function handleCardAction(act, url) {
+    var t = findTarget(url);
+    if (act === 'share') { shareTarget(url); return; }
+    if (act === 'edit') { openEdit(url); return; }
+    if (act === 'delete') { openDelete(url); return; }
+    if (act === 'toggle') {
+      if (!t) return;
+      if (t.paused) tryAction('resume', url, {}, { tone: 'live', ico: '▶️', title: 'Đã theo dõi tiếp', text: displayName(t) });
+      else tryAction('pause', url, {}, { tone: 'warn', ico: '⏸', title: 'Đã tạm dừng theo dõi', text: displayName(t) });
+    }
+  }
+
+  /* ------------------------------------------------------------------ add link */
+  function setAddError(message) {
+    var el = $('#add-error');
+    if (!el) return;
+    el.hidden = !message;
+    el.textContent = message || '';
+  }
+  function setAddBusy(busy) {
+    addingBusy = !!busy;
+    var btn = $('#add-submit');
+    if (!btn) return;
+    btn.disabled = !!busy;
+    btn.textContent = busy ? '⏳ Đang thêm…' : '➕ Thêm vào theo dõi';
+  }
+  function openAddModal() {
+    setAddError('');
+    setAddBusy(false);
+    var url = $('#add-url'); if (url) url.value = '';
+    var note = $('#add-note'); if (note) note.value = '';
+    openModal('#add-modal');
+  }
+  function submitAdd(e) {
+    if (e) e.preventDefault();
+    if (addingBusy) return;
+    var urlEl = $('#add-url');
+    var noteEl = $('#add-note');
+    var url = urlEl ? String(urlEl.value || '').trim() : '';
+    var note = noteEl ? String(noteEl.value || '').trim() : '';
+    if (!url) { setAddError('Hãy dán link Facebook hoặc username.'); if (urlEl) urlEl.focus(); return; }
+    if (/\s/.test(url)) { setAddError('Link không được chứa khoảng trắng.'); if (urlEl) urlEl.focus(); return; }
+    if (note.length > 300) note = note.slice(0, 300);
+    setAddError('');
+    setAddBusy(true);
+    return tryAction('add', url, { note: note }, {
+      tone: 'live', ico: '➕', title: 'Đã thêm vào danh sách theo dõi', text: 'Nick sẽ được kiểm tra ở lượt quét tới (trong khoảng 1 phút).',
+    }, function (res) {
+      setAddBusy(false);
+      if (res && res.ok) {
+        if (urlEl) urlEl.value = '';
+        if (noteEl) noteEl.value = '';
+        setAddError('');
+        closeModal('#add-modal');
+      } else {
+        setAddError((res && res.message) ? String(res.message) : actionErrorText(res)[2]);
+      }
+    }).then(function (ok) {
+      // ok=false khi lỗi ngay hoặc đang chờ nhập PIN — mở lại nút để không bị kẹt
+      if (!ok) setAddBusy(false);
+    });
+  }
+
+  /* ------------------------------------------------------------------ Telegram alerts */
+  function tgBotUsername() {
+    var u = String(cfg.TELEGRAM_BOT_USERNAME || '').trim().replace(/^@+/, '');
+    return u || 'Dvfb_live_bot';
+  }
+  function applyTelegramConfig() {
+    var user = tgBotUsername();
+    var open = $('#tg-open-bot');
+    if (open) open.href = 'https://t.me/' + encodeURIComponent(user) + '?start=checklive';
+    var hint = $('#tg-bot-hint');
+    if (hint) hint.textContent = 'Bot: @' + user;
+  }
+  function getTgSaved() {
+    var uid = '', name = '';
+    try {
+      uid = String(localStorage.getItem(TG_UID_KEY) || '').trim();
+      name = String(localStorage.getItem(TG_NAME_KEY) || '').trim();
+    } catch (e) { /* ignore */ }
+    if (!/^-?[0-9]{3,30}$/.test(uid)) uid = '';
+    return { uid: uid, name: name };
+  }
+  function setTgSaved(uid, name) {
+    try {
+      if (uid) localStorage.setItem(TG_UID_KEY, uid); else localStorage.removeItem(TG_UID_KEY);
+      if (name) localStorage.setItem(TG_NAME_KEY, name); else localStorage.removeItem(TG_NAME_KEY);
+    } catch (e) { /* ignore */ }
+  }
+  function setTgError(message) {
+    var el = $('#tg-error');
+    if (!el) return;
+    el.hidden = !message;
+    el.textContent = message || '';
+  }
+  function setTgBusy(busy, mode) {
+    tgBusy = !!busy;
+    var submit = $('#tg-submit');
+    var retest = $('#tg-retest');
+    var change = $('#tg-change');
+    if (submit) {
+      submit.disabled = !!busy;
+      submit.textContent = (busy && mode === 'submit') ? '⏳ Đang lưu & gửi thử…' : '💾 Lưu UID & gửi thử';
+    }
+    if (retest) {
+      retest.disabled = !!busy;
+      retest.textContent = (busy && mode === 'retest') ? '⏳ Đang gửi thử…' : '📨 Gửi thử lại';
+    }
+    if (change) change.disabled = !!busy;
+  }
+  function syncTelegramModal() {
+    applyTelegramConfig();
+    var saved = getTgSaved();
+    var stepBot = $('#tg-step-bot');
+    var stepForm = $('#tg-step-form');
+    var savedBox = $('#tg-saved');
+    var showSaved = !!saved.uid && !tgEditing;
+    if (savedBox) savedBox.hidden = !showSaved;
+    if (stepBot) stepBot.hidden = showSaved;
+    if (stepForm) stepForm.hidden = showSaved;
+    if (saved.uid) {
+      var su = $('#tg-saved-uid'); if (su) su.textContent = saved.uid;
+      var sn = $('#tg-saved-name'); if (sn) sn.textContent = saved.name ? ' · ' + saved.name : '';
+    }
+    if (!showSaved) {
+      var uidEl = $('#tg-uid'); if (uidEl) uidEl.value = saved.uid || '';
+      var nameEl = $('#tg-name'); if (nameEl) nameEl.value = saved.name || '';
+    }
+    setTgError('');
+  }
+  function openTelegramModal() {
+    setTgBusy(false);
+    tgEditing = !getTgSaved().uid;
+    syncTelegramModal();
+    openModal('#telegram-modal');
+  }
+  function callTelegramJoin(uid, name, test) {
+    if (!client || typeof client.rpc !== 'function') return Promise.resolve({ ok: false, error: 'network' });
+    return client.rpc(RPC_TG_JOIN, { p_uid: uid, p_name: name || null, p_test: test !== false }).then(function (res) {
+      if (res && res.error) { console.warn('telegram join error', res.error); return { ok: false, error: 'network' }; }
+      var d = res && res.data;
+      if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { /* ignore */ } }
+      if (Array.isArray(d)) d = d[0];
+      if (d && typeof d === 'object') return d;
+      return { ok: false, error: 'network' };
+    }).catch(function (err) {
+      console.warn('telegram join exception', err);
+      return { ok: false, error: 'network' };
+    });
+  }
+  function tgResultToast(res) {
+    var test = res && res.test;
+    if (test === 'sent') toast('live', '📨', 'Đã lưu UID & gửi tin thử', 'Kiểm tra Telegram của bạn để xem tin nhắn thử.');
+    else if (test === 'rate_limited') toast('warn', '⏳', 'Đã lưu UID', 'Tin thử vừa được gửi ít phút trước — hãy kiểm tra Telegram của bạn.');
+    else if (test === 'no_bot') toast('warn', '💾', 'Đã lưu UID', 'Chưa gửi được tin thử vì bot chưa được kết nối. Liên hệ quản trị viên.');
+    else if (test === 'failed') toast('warn', '⚠️', 'Đã lưu UID nhưng chưa gửi được tin thử', 'Hãy bấm Start trong bot Telegram rồi bấm Gửi thử lại.');
+    else toast('live', '💾', 'Đã lưu UID Telegram', 'Bạn sẽ nhận cảnh báo khi nick đổi trạng thái.');
+  }
+  function registerTelegram(uid, name, mode) {
+    if (tgBusy) return;
+    var cleanUid = String(uid || '').trim();
+    var cleanName = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!/^-?[0-9]{3,30}$/.test(cleanUid)) {
+      setTgError('UID Telegram phải là dãy số, ví dụ 5947873490.');
+      var el = $('#tg-uid'); if (el) el.focus();
+      return;
+    }
+    setTgError('');
+    setTgBusy(true, mode);
+    callTelegramJoin(cleanUid, cleanName, true).then(function (res) {
+      setTgBusy(false);
+      if (!res || res.ok !== true) {
+        setTgError((res && res.message) ? String(res.message) : 'Không lưu được UID. Kiểm tra kết nối mạng và thử lại.');
+        return;
+      }
+      var savedUid = String(res.uid || cleanUid);
+      setTgSaved(savedUid, cleanName);
+      tgEditing = false;
+      syncTelegramModal();
+      tgResultToast(res);
+    });
+  }
+  function submitTelegram(e) {
+    if (e) e.preventDefault();
+    if (tgBusy) return;
+    var uidEl = $('#tg-uid');
+    var nameEl = $('#tg-name');
+    registerTelegram(uidEl ? uidEl.value : '', nameEl ? nameEl.value : '', 'submit');
+  }
+  function changeTelegramUid() {
+    if (tgBusy) return;
+    tgEditing = true;
+    syncTelegramModal();
+    var uidEl = $('#tg-uid');
+    if (uidEl) setTimeout(function () { try { uidEl.focus(); uidEl.select(); } catch (e) { /* ignore */ } }, 60);
+  }
+  function retestTelegram() {
+    if (tgBusy) return;
+    var saved = getTgSaved();
+    if (!saved.uid) { changeTelegramUid(); return; }
+    registerTelegram(saved.uid, saved.name, 'retest');
+  }
+
+  /* ------------------------------------------------------------------ PWA install */
+  function isStandalone() {
+    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+  }
+  function isIOS() {
+    return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+  function initInstall() {
+    var btn = $('#btn-install');
+    if (!btn) return;
+    if (isStandalone()) { btn.hidden = true; return; }
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferredPrompt = e;
+      btn.hidden = false;
+    });
+    window.addEventListener('appinstalled', function () {
+      deferredPrompt = null;
+      btn.hidden = true;
+      toast('live', '📲', 'Đã cài ứng dụng', 'CheckLive đã được thêm vào thiết bị của bạn.');
+    });
+    if (isIOS()) btn.hidden = false;
+  }
+  function onInstallClick() {
+    var btn = $('#btn-install');
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      var p = deferredPrompt.userChoice;
+      if (p && p.then) p.then(function () { deferredPrompt = null; if (btn) btn.hidden = true; });
+      else { deferredPrompt = null; if (btn) btn.hidden = true; }
+      return;
+    }
+    if (isIOS()) {
+      openTip('📲 Cài CheckLive trên iPhone / iPad', '<ol><li>Mở trang này bằng <strong>Safari</strong>.</li><li>Bấm nút <strong>Chia sẻ</strong> (khung vuông có mũi tên lên).</li><li>Chọn <strong>Thêm vào Màn hình chính</strong> → <strong>Thêm</strong>.</li><li>Mở ứng dụng <strong>CheckLive</strong> từ màn hình chính. Để nhận thông báo, mở ứng dụng từ icon ngoài màn hình chính rồi bấm nút 🔔.</li></ol>');
+      return;
+    }
+    openTip('📲 Cài ứng dụng', '<p>Mở menu trình duyệt (⋮ hoặc ⋯) → chọn <strong>Cài ứng dụng</strong> / <strong>Thêm vào màn hình chính</strong>.</p><p>Nếu chưa thấy mục này, hãy dùng Chrome/Edge trên Android hoặc Safari trên iPhone (iOS 16.4+).</p>');
+  }
+
+  /* ------------------------------------------------------------------ OneSignal push */
+  function refreshBell() {
+    var bell = $('#btn-bell');
+    if (!bell) return;
+    var granted = false;
+    try { granted = !!(oneSignal && oneSignal.Notifications && oneSignal.Notifications.permission); } catch (e) { granted = false; }
+    bell.classList.toggle('is-on', granted);
+    bell.title = granted ? 'Thông báo đang bật — bấm để kiểm tra' : 'Bật thông báo khi nick đổi trạng thái';
+    bell.setAttribute('aria-pressed', granted ? 'true' : 'false');
+  }
+  function initOneSignal() {
+    var bell = $('#btn-bell');
+    if (!bell) return;
+    if (!oneSignalConfigured()) { bell.hidden = true; return; }
+    if (!('Notification' in window) || !window.isSecureContext) { bell.hidden = true; return; }
+    bell.hidden = false;
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    window.OneSignalDeferred.push(function (OneSignal) {
+      try {
+        var swDir = new URL('./push/onesignal/', document.baseURI).pathname;
+        var initPromise = OneSignal.init({
+          appId: String(cfg.ONESIGNAL_APP_ID).trim(),
+          serviceWorkerPath: swDir + 'OneSignalSDKWorker.js',
+          serviceWorkerParam: { scope: swDir },
+          allowLocalhostAsSecureOrigin: true,
+          welcomeNotification: { disable: true },
+        });
+        Promise.resolve(initPromise).then(function () {
+          oneSignal = OneSignal;
+          refreshBell();
+          try {
+            if (OneSignal.Notifications && OneSignal.Notifications.addEventListener) OneSignal.Notifications.addEventListener('permissionChange', refreshBell);
+            if (OneSignal.User && OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.addEventListener) OneSignal.User.PushSubscription.addEventListener('change', refreshBell);
+          } catch (e) { /* ignore */ }
+        }).catch(function (err) {
+          console.warn('push init error', err);
+          bell.hidden = true;
+        });
+      } catch (err) {
+        console.warn('push init exception', err);
+        bell.hidden = true;
+      }
+    });
+  }
+  function onBellClick() {
+    if (!oneSignal) {
+      toast('warn', '🔔', 'Đang chuẩn bị thông báo…', 'Thử bấm lại sau 1–2 giây.');
+      return;
+    }
+    var granted = false;
+    try { granted = !!(oneSignal.Notifications && oneSignal.Notifications.permission); } catch (e) { granted = false; }
+    if (granted) {
+      try {
+        if (oneSignal.User && oneSignal.User.PushSubscription && oneSignal.User.PushSubscription.optIn) oneSignal.User.PushSubscription.optIn();
+      } catch (e) { /* ignore */ }
+      toast('live', '🔔', 'Thông báo đang bật', 'Bạn sẽ nhận thông báo khi nick đổi trạng thái, kèm link mở nhanh.');
+      refreshBell();
+      return;
+    }
+    Promise.resolve(oneSignal.Notifications.requestPermission()).then(function () {
+      var ok = false;
+      try { ok = !!(oneSignal.Notifications && oneSignal.Notifications.permission); } catch (e) { ok = false; }
+      if (ok) {
+        try {
+          if (oneSignal.User && oneSignal.User.PushSubscription && oneSignal.User.PushSubscription.optIn) oneSignal.User.PushSubscription.optIn();
+        } catch (e) { /* ignore */ }
+        toast('live', '🔔', 'Đã bật thông báo', 'Bạn sẽ nhận thông báo khi nick đổi trạng thái, kèm link mở nhanh.');
+      } else {
+        var denied = window.Notification && Notification.permission === 'denied';
+        toast('warn', '🔕', denied ? 'Thông báo đang bị chặn' : 'Chưa bật thông báo', denied
+          ? 'Mở cài đặt trình duyệt cho trang này và cho phép Thông báo, rồi bấm 🔔 lại.'
+          : 'Bạn có thể bật lại bất cứ lúc nào bằng nút 🔔 trên đầu trang.');
+      }
+      refreshBell();
+    }).catch(function () {
+      toast('warn', '🔔', 'Không bật được thông báo', 'Vui lòng thử lại.');
+      refreshBell();
+    });
+  }
+
+  /* ------------------------------------------------------------------ tip modal */
+  function openTip(title, html) {
+    var m = $('#tip-modal');
+    if (!m) return;
+    $('#tip-title').textContent = title;
+    $('#tip-body').innerHTML = html;
+    openModal('#tip-modal');
+  }
+
+  /* ------------------------------------------------------------------ deep link (?nick= / ?uid= / ?filter=) */
+  function targetMatchesKey(t, key, isUid) {
+    var k = String(key || '').trim();
+    if (!k) return false;
+    var kl = k.toLowerCase();
+    if (isUid) return String(t.fb_uid || '') === k || String(t.handle || '').toLowerCase() === kl || (t.url || '').indexOf(k) !== -1;
+    return t.url === k || String(t.handle || '').toLowerCase() === kl.replace(/^@/, '') ||
+      String(t.fb_uid || '') === k || String(t.display_name || '').toLowerCase() === kl ||
+      (t.url || '').toLowerCase() === kl || (t.url || '').toLowerCase().indexOf(kl) !== -1;
+  }
+  function applyDeepLink(scroll) {
+    var params;
+    try { params = new URLSearchParams(location.search); } catch (e) { return; }
+    var f = params.get('filter');
+    if (f && ['all', 'live', 'die', 'wait', 'paused'].indexOf(f) !== -1 && state.filter !== f) state.filter = f;
+    var nick = params.get('nick') || params.get('url');
+    var uid = params.get('uid');
+    if (!nick && !uid) return;
+    var key = nick || uid;
+    var found = null;
+    for (var i = 0; i < state.targets.length; i++) {
+      if (targetMatchesKey(state.targets[i], key, !nick && !!uid)) { found = state.targets[i]; break; }
+    }
+    if (found) {
+      var was = state.highlightUrl;
+      state.highlightUrl = found.url;
+      if (scroll !== false && was !== found.url) {
+        setTimeout(function () {
+          var el = document.querySelector('.card.is-highlight');
+          if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 140);
+      }
+      if (state.filter !== 'all' && !matchesFilter(found, state.filter)) state.filter = 'all';
+    } else if (state.loaded && scroll !== false && state.deepLinkWanted !== key + '|' + state.targets.length) {
+      state.deepLinkWanted = key + '|' + state.targets.length;
+      toast('warn', '🔎', 'Không tìm thấy nick trong danh sách', 'Có thể nick đã bị xoá khỏi danh sách theo dõi.');
+    }
+  }
+
+  /* ------------------------------------------------------------------ events */
+  function bindEvents() {
+    var tabs = $('#tabs');
+    if (tabs) tabs.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.tab') : null;
+      if (!b) return;
+      state.filter = b.getAttribute('data-filter') || 'all';
+      scheduleRender();
+    });
+    var search = $('#search');
+    if (search) search.addEventListener('input', function () {
+      state.search = String(search.value || '').trim().toLowerCase();
+      scheduleRender();
+    });
+    var listEl = $('#list');
+    if (listEl) listEl.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-act]') : null;
+      if (!b) return;
+      handleCardAction(b.getAttribute('data-act'), b.getAttribute('data-url'));
+    });
+    var theme = $('#btn-theme');
+    if (theme) theme.addEventListener('click', toggleTheme);
+    var refresh = $('#btn-refresh');
+    if (refresh) refresh.addEventListener('click', function () {
+      refresh.classList.add('is-spinning');
+      setTimeout(function () { refresh.classList.remove('is-spinning'); }, 700);
+      if (state.setup || state.libError) { location.reload(); return; }
+      fetchTargets({ manual: true });
+    });
+    var install = $('#btn-install');
+    if (install) install.addEventListener('click', onInstallClick);
+    var bell = $('#btn-bell');
+    if (bell) bell.addEventListener('click', onBellClick);
+
+    var btnAdd = $('#btn-add-target');
+    if (btnAdd) btnAdd.addEventListener('click', openAddModal);
+    var btnTg = $('#btn-telegram');
+    if (btnTg) btnTg.addEventListener('click', openTelegramModal);
+
+    var editForm = $('#edit-form');
+    if (editForm) editForm.addEventListener('submit', submitEdit);
+    var pinForm = $('#pin-form');
+    if (pinForm) pinForm.addEventListener('submit', submitPin);
+    var confirmOk = $('#confirm-ok');
+    if (confirmOk) confirmOk.addEventListener('click', confirmDelete);
+    var addForm = $('#add-form');
+    if (addForm) addForm.addEventListener('submit', submitAdd);
+    var tgForm = $('#tg-form');
+    if (tgForm) tgForm.addEventListener('submit', submitTelegram);
+    var tgChange = $('#tg-change');
+    if (tgChange) tgChange.addEventListener('click', changeTelegramUid);
+    var tgRetest = $('#tg-retest');
+    if (tgRetest) tgRetest.addEventListener('click', retestTelegram);
+
+    document.addEventListener('click', function (e) {
+      var target = e.target;
+      var closeBtn = target && target.closest ? target.closest('[data-close]') : null;
+      if (closeBtn) {
+        var m = closeBtn.closest('.modal');
+        if (m) closeModal('#' + m.id);
+        return;
+      }
+      if (target && target.classList && target.classList.contains('modal')) { closeModal('#' + target.id); return; }
+      var b = target && target.closest ? target.closest('[data-action]') : null;
+      if (!b) return;
+      var act = b.getAttribute('data-action');
+      if (act === 'retry') fetchTargets({ manual: true });
+      else if (act === 'reload') location.reload();
+      else if (act === 'open-add') openAddModal();
+      else if (act === 'open-telegram') openTelegramModal();
+      else if (act === 'clear-filters') {
+        state.filter = 'all'; state.search = '';
+        var s = $('#search'); if (s) s.value = '';
+        scheduleRender();
+      }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeAllModals();
+    });
+    window.addEventListener('hashchange', function () { applyDeepLink(true); scheduleRender(); });
+    window.addEventListener('popstate', function () { applyDeepLink(true); scheduleRender(); });
+    window.addEventListener('online', function () { if (client) fetchTargets({ silent: true }); });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && client) fetchTargets({ silent: true });
+    });
+  }
+
+  /* ------------------------------------------------------------------ SW + boot */
+  function registerSW() {
+    if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function (err) {
+        console.warn('SW register failed', err);
+      });
+    });
+  }
+  function applyConfigToDom() {
+    var name = String(cfg.SITE_NAME || 'CheckLive').trim() || 'CheckLive';
+    var tag = String(cfg.SITE_TAGLINE || '').trim();
+    document.title = name + (tag ? ' — ' + tag : '');
+    var sn = $('#site-name'); if (sn) sn.textContent = name;
+    var st = $('#site-tagline'); if (st) st.textContent = tag;
+    applyTelegramConfig();
+  }
+  function boot() {
+    initTheme();
+    applyConfigToDom();
+    bindEvents();
+    registerSW();
+    initOneSignal();
+    initInstall();
+
+    try {
+      var f = new URLSearchParams(location.search).get('filter');
+      if (f && ['all', 'live', 'die', 'wait', 'paused'].indexOf(f) !== -1) state.filter = f;
+    } catch (e) { /* ignore */ }
+
+    if (!isConfigured()) {
+      state.setup = true;
+      setConn('connecting');
+      scheduleRender();
+      return;
+    }
+    if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+      state.libError = true;
+      setConn('off');
+      scheduleRender();
+      return;
+    }
+    try {
+      client = window.supabase.createClient(String(cfg.SUPABASE_URL).trim(), String(cfg.SUPABASE_ANON_KEY).trim(), {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+    } catch (err) {
+      state.error = err;
+      setConn('off');
+      scheduleRender();
+      return;
+    }
+    setConn('connecting');
+    fetchTargets();
+    startRealtime();
+    startPolling();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();

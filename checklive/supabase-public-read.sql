@@ -1,0 +1,452 @@
+-- ===========================================================================
+-- CheckLive — cấu hình cho trang web tĩnh (GitHub Pages)
+--   1) Cho trang ĐỌC bảng checklive_targets bằng anon key + bật Realtime
+--   2) Thêm link + ghi chú / Sửa / Tạm dừng / Theo dõi tiếp / Xóa trên web
+--      qua hàm checklive_web_action + mã PIN lưu trong checklive_settings
+--   3) Khách tự dán UID Telegram để nhận cảnh báo + gửi tin thử qua bot
+--      qua hàm checklive_telegram_join (dùng pg_net gọi Telegram Bot API)
+--
+-- Chạy trong Supabase → SQL Editor → New query → dán toàn bộ file → Run.
+-- An toàn khi chạy lại nhiều lần.
+--
+-- BẢO MẬT:
+--   * anon chỉ được SELECT checklive_targets + gọi 2 hàm RPC ở dưới.
+--   * KHÔNG cấp quyền cho checklive_settings (fb_cookie, bot token, API key…)
+--     và checklive_subscribers (chat id khách) — chỉ service_role / hàm
+--     security definer đọc ghi.
+--   * Mọi cột của checklive_targets (kể cả ghi chú) đọc được bằng anon key —
+--     đừng ghi thông tin nhạy cảm vào note.
+--   * Mã PIN quản lý web: đặt trong checklive_settings.web_action_pin (để trống
+--     = TẮT thêm/sửa/xóa trên web). Nên dùng PIN dài (≥ 8 ký tự), đổi định kỳ.
+-- ===========================================================================
+
+-- 0) pg_net: gửi tin thử Telegram từ hàm SQL (Supabase có sẵn extension này)
+create extension if not exists pg_net with schema extensions;
+
+-- 1) Quyền ĐỌC cho trang tĩnh ------------------------------------------------
+alter table public.checklive_targets enable row level security;
+
+drop policy if exists "checklive_public_read_targets" on public.checklive_targets;
+create policy "checklive_public_read_targets"
+  on public.checklive_targets
+  for select
+  to anon, authenticated
+  using (true);
+
+-- File schema gốc đã REVOKE quyền của anon → cấp lại riêng quyền SELECT
+grant select on table public.checklive_targets to anon, authenticated;
+
+-- 2) Realtime (postgres_changes) để trang tự cập nhật khi dữ liệu đổi ---------
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1 from pg_publication_tables
+       where pubname = 'supabase_realtime'
+         and schemaname = 'public'
+         and tablename = 'checklive_targets'
+     ) then
+    execute 'alter publication supabase_realtime add table public.checklive_targets';
+  end if;
+end $$;
+
+-- 3) Khoá cấu hình (OneSignal, địa chỉ trang, mã PIN quản lý web) -------------
+insert into public.checklive_settings (key, value) values
+  ('onesignal_app_id', ''),
+  ('onesignal_api_key', ''),
+  ('site_url', ''),
+  ('web_action_pin', '')
+on conflict (key) do nothing;
+
+-- Đặt mã PIN quản lý web (thay 'PIN-CUA-BAN' bằng mã PIN thật, ≥ 8 ký tự):
+-- update public.checklive_settings set value = 'PIN-CUA-BAN' where key = 'web_action_pin';
+
+-- 4) Chuẩn hoá link Facebook người dùng dán trên web --------------------------
+--    Trả về {ok:true, url, handle, kind} hoặc {ok:false, error, message}.
+--    Hỗ trợ: link hồ sơ/Trang đầy đủ (facebook.com/ten.nick, profile.php?id=…,
+--    /people/…/<id>, /pages/…/<id>, /pg/<username>, fb.com/…), username trần
+--    hoặc ID số. Link /share/ rút gọn cần mở redirect → gửi qua bot Telegram.
+create or replace function public.checklive_normalize_target(p_raw text)
+returns jsonb
+language plpgsql
+immutable
+set search_path = public, pg_temp
+as $$
+declare
+  v_raw text := btrim(coalesce(p_raw, ''));
+  v_lower text;
+  v_rest text;
+  v_host text;
+  v_path text;
+  v_query text;
+  v_segs text[];
+  v_first text;
+  v_username text;
+  v_id text;
+  v_match text[];
+  v_n int;
+  v_reserved text[] := array[
+    'about','ads','adsmanager','ajax','api','apps','archive','bookmarks','business','campaigns',
+    'careers','checkins','checkpoint','community','connect','creator','crisis','developer',
+    'developers','dialog','donations','events','fantasy','feeds','friendrequests','friends',
+    'fundraisers','games','gaming','groups','hashtag','help','home.php','index.php','instagram',
+    'instant','instants','jobs','legal','lite','live','lists','login','login.php','logout',
+    'logout.php','l.php','marketplace','memories','messages','messenger','meta','meta-business-suite',
+    'mobile','moments','monetization','notes','notifications','oauth','offers','pages','payments',
+    'people','permalink.php','photo','photo.php','photos','places','plugins','pokes','policies',
+    'privacy','professional','professionals','profile.php','questions','reel','reels','reviews',
+    'safety','saved','search','security','settings','share','share.php','sharer','sharer.php',
+    'shares','social','sports','stories','story','story.php','terms','threads','tips','trust',
+    'universal','usergroups','video','videos','wap','watch','weather','web','whatsapp','workplace',
+    'youngpeople','youth'
+  ];
+begin
+  -- bỏ khoảng trắng đầu/cuối và cặp ngoặc <> " ' quanh link
+  v_raw := btrim(v_raw, E' \t\n\r<>"''');
+  if v_raw = '' then
+    return jsonb_build_object('ok', false, 'error', 'empty', 'message', 'Hãy dán link Facebook hoặc username.');
+  end if;
+  if v_raw ~ '\s' then
+    return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Link không được chứa khoảng trắng.');
+  end if;
+  v_lower := lower(v_raw);
+
+  -- username hoặc ID số dán trần (không có facebook.com)
+  if v_raw !~* '^https?://'
+     and v_raw !~* '^(www\.|m\.|mbasic\.|web\.|free\.)?(facebook\.com|fb\.com)(/|$)' then
+    if v_lower ~ '^[a-z0-9][a-z0-9._-]{1,79}$' then
+      if v_lower ~ '^[0-9]{5,30}$' then
+        return jsonb_build_object(
+          'ok', true,
+          'url', 'https://www.facebook.com/profile.php?id=' || v_lower,
+          'handle', v_lower,
+          'kind', 'profile'
+        );
+      end if;
+      if v_lower = any(v_reserved) then
+        return jsonb_build_object('ok', false, 'error', 'reserved', 'message', 'Chỉ nhận link hồ sơ cá nhân hoặc Trang (Page).');
+      end if;
+      return jsonb_build_object(
+        'ok', true,
+        'url', 'https://www.facebook.com/' || v_lower,
+        'handle', v_lower,
+        'kind', 'username'
+      );
+    end if;
+    return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Link Facebook không hợp lệ. Ví dụ: https://www.facebook.com/ten.nick');
+  end if;
+
+  if v_raw ~* '^https?://' then
+    v_rest := regexp_replace(v_raw, '^https?://', '', 'i');
+  else
+    v_rest := v_raw;
+  end if;
+  v_match := regexp_match(v_rest, '^([^/?#]+)([^?#]*)(?:\?([^#]*))?(?:#.*)?$');
+  if v_match is null then
+    return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Link Facebook không hợp lệ.');
+  end if;
+  v_host := lower(regexp_replace(v_match[1], ':[0-9]+$', ''));
+  v_path := coalesce(v_match[2], '');
+  v_query := coalesce(v_match[3], '');
+  if v_host not in (
+    'facebook.com', 'www.facebook.com', 'm.facebook.com', 'web.facebook.com',
+    'mbasic.facebook.com', 'free.facebook.com', 'fb.com', 'www.fb.com', 'm.fb.com'
+  ) then
+    return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Không phải link Facebook. Ví dụ đúng: https://www.facebook.com/ten.nick');
+  end if;
+
+  v_segs := array_remove(regexp_split_to_array(v_path, '/'), '');
+  v_n := coalesce(array_length(v_segs, 1), 0);
+  if v_n = 0 then
+    return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Link không trỏ tới hồ sơ hoặc Trang cụ thể.');
+  end if;
+  v_first := lower(v_segs[1]);
+
+  -- /profile.php?id=123456789
+  if v_first = 'profile.php' then
+    v_match := regexp_match(v_query, '(?:^|&)id=([0-9]{1,30})(?:&|$)');
+    v_id := coalesce(v_match[1], '');
+    if v_id = '' then
+      return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Link profile.php thiếu hoặc sai tham số id.');
+    end if;
+    return jsonb_build_object(
+      'ok', true,
+      'url', 'https://www.facebook.com/profile.php?id=' || v_id,
+      'handle', v_id,
+      'kind', 'profile'
+    );
+  end if;
+
+  -- /people/Ten-Hien-Thi/123456789
+  if v_first = 'people' then
+    if v_n >= 3 and v_segs[v_n] ~ '^[0-9]{1,30}$' then
+      v_id := v_segs[v_n];
+      return jsonb_build_object(
+        'ok', true,
+        'url', 'https://www.facebook.com/profile.php?id=' || v_id,
+        'handle', v_id,
+        'kind', 'profile'
+      );
+    end if;
+    return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Link /people/ phải có dạng facebook.com/people/Ten/ID-so.');
+  end if;
+
+  -- /pages/Ten-Trang/123456789
+  if v_first = 'pages' then
+    if v_n >= 3 and v_segs[v_n] ~ '^[0-9]{1,30}$' then
+      v_id := v_segs[v_n];
+      return jsonb_build_object(
+        'ok', true,
+        'url', 'https://www.facebook.com/' || v_id,
+        'handle', v_id,
+        'kind', 'page'
+      );
+    end if;
+    return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Link /pages/ phải có dạng facebook.com/pages/Ten-Trang/ID-so.');
+  end if;
+
+  -- /pg/username (link Trang kiểu cũ)
+  if v_first = 'pg' and v_n = 2 then
+    v_username := lower(v_segs[2]);
+    if v_username ~ '^[a-z0-9][a-z0-9._-]{0,78}[a-z0-9]$' then
+      return jsonb_build_object(
+        'ok', true,
+        'url', 'https://www.facebook.com/' || v_username,
+        'handle', v_username,
+        'kind', 'username'
+      );
+    end if;
+    return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Username Facebook không hợp lệ.');
+  end if;
+
+  if v_first in ('share', 'share.php') then
+    return jsonb_build_object(
+      'ok', false, 'error', 'share',
+      'message', 'Link chia sẻ rút gọn (/share/) chưa thêm trực tiếp trên trang được. Hãy gửi link qua bot Telegram bằng /add, hoặc mở link trên Facebook rồi sao chép link hồ sơ.'
+    );
+  end if;
+  if v_first = any(v_reserved) then
+    return jsonb_build_object('ok', false, 'error', 'reserved', 'message', 'Chỉ nhận link hồ sơ cá nhân hoặc Trang (Page), không nhận link bài viết, ảnh, video, nhóm…');
+  end if;
+  if v_n <> 1 then
+    return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Link không phải hồ sơ/Trang trực tiếp (có thể là bài viết, ảnh hoặc video).');
+  end if;
+
+  v_username := lower(v_segs[1]);
+  if left(v_username, 1) = '@' then
+    return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Hãy dán link đầy đủ trên facebook.com, không dán @username.');
+  end if;
+  if v_username ~ '^[0-9]{5,30}$' then
+    return jsonb_build_object(
+      'ok', true,
+      'url', 'https://www.facebook.com/profile.php?id=' || v_username,
+      'handle', v_username,
+      'kind', 'profile'
+    );
+  end if;
+  if v_username !~ '^[a-z0-9][a-z0-9._-]{0,78}[a-z0-9]$' then
+    return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Username Facebook không hợp lệ.');
+  end if;
+  return jsonb_build_object(
+    'ok', true,
+    'url', 'https://www.facebook.com/' || v_username,
+    'handle', v_username,
+    'kind', 'username'
+  );
+end;
+$$;
+
+-- Hàm chuẩn hoá chỉ được gọi nội bộ từ checklive_web_action (không cấp cho anon)
+revoke all on function public.checklive_normalize_target(text) from public;
+
+-- 5) Hàm quản lý trên web (chỉ qua PIN, không mở quyền ghi trực tiếp cho anon) -
+--    p_action: 'add' (p_url = link dán thô, p_note = ghi chú) | 'edit' | 'pause' | 'resume' | 'delete'
+create or replace function public.checklive_web_action(
+  p_pin text,
+  p_action text,
+  p_url text,
+  p_note text default null,
+  p_name text default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_pin text;
+  v_url text := btrim(coalesce(p_url, ''));
+  v_action text := lower(btrim(coalesce(p_action, '')));
+  v_ok boolean := false;
+  v_norm jsonb;
+  v_nurl text;
+  v_note text;
+begin
+  select value into v_pin from public.checklive_settings where key = 'web_action_pin';
+  v_pin := btrim(coalesce(v_pin, ''));
+  if v_pin = '' then
+    return jsonb_build_object('ok', false, 'error', 'disabled');
+  end if;
+  if md5(coalesce(p_pin, '')) <> md5(v_pin) then
+    return jsonb_build_object('ok', false, 'error', 'pin');
+  end if;
+  if v_url = '' then
+    return jsonb_build_object('ok', false, 'error', 'url');
+  end if;
+
+  if v_action = 'add' then
+    v_norm := public.checklive_normalize_target(p_url);
+    if coalesce((v_norm ->> 'ok')::boolean, false) is not true then
+      return jsonb_build_object(
+        'ok', false,
+        'error', coalesce(v_norm ->> 'error', 'url'),
+        'message', coalesce(v_norm ->> 'message', 'Link Facebook không hợp lệ.')
+      );
+    end if;
+    v_nurl := v_norm ->> 'url';
+    if exists (select 1 from public.checklive_targets where url = v_nurl) then
+      return jsonb_build_object(
+        'ok', false, 'error', 'exists',
+        'message', 'Nick này đã có trong danh sách theo dõi.',
+        'url', v_nurl
+      );
+    end if;
+    v_note := left(btrim(coalesce(p_note, '')), 300);
+    insert into public.checklive_targets
+      (url, original_url, handle, kind, note, status, paused, created_at, fb_uid)
+    values (
+      v_nurl,
+      btrim(p_url),
+      v_norm ->> 'handle',
+      v_norm ->> 'kind',
+      nullif(v_note, ''),
+      'pending',
+      false,
+      floor(extract(epoch from now()))::double precision,
+      case when (v_norm ->> 'kind') in ('profile', 'page') then v_norm ->> 'handle' else null end
+    )
+    on conflict (url) do nothing;
+    if not found then
+      return jsonb_build_object(
+        'ok', false, 'error', 'exists',
+        'message', 'Nick này đã có trong danh sách theo dõi.',
+        'url', v_nurl
+      );
+    end if;
+    return jsonb_build_object(
+      'ok', true,
+      'url', v_nurl,
+      'handle', v_norm ->> 'handle',
+      'kind', v_norm ->> 'kind'
+    );
+  end if;
+
+  if v_action = 'pause' then
+    update public.checklive_targets set paused = true where url = v_url;
+    v_ok := found;
+  elsif v_action = 'resume' then
+    update public.checklive_targets set paused = false where url = v_url;
+    v_ok := found;
+  elsif v_action = 'delete' then
+    delete from public.checklive_targets where url = v_url;
+    v_ok := found;
+  elsif v_action = 'edit' then
+    update public.checklive_targets
+       set note = nullif(btrim(coalesce(p_note, '')), ''),
+           display_name = coalesce(nullif(btrim(coalesce(p_name, '')), ''), display_name)
+     where url = v_url;
+    v_ok := found;
+  else
+    return jsonb_build_object('ok', false, 'error', 'action');
+  end if;
+
+  if v_ok then
+    return jsonb_build_object('ok', true);
+  end if;
+  return jsonb_build_object('ok', false, 'error', 'not_found');
+end;
+$$;
+
+revoke all on function public.checklive_web_action(text, text, text, text, text) from public;
+grant execute on function public.checklive_web_action(text, text, text, text, text) to anon, authenticated;
+
+-- 6) Khách tự đăng ký UID Telegram để nhận cảnh báo + gửi tin thử ------------
+--    - Lưu UID vào checklive_subscribers (channel 'telegram', verified = true).
+--    - Gửi tin thử qua bot Telegram (token trong checklive_settings) bằng pg_net.
+--    - Trả về {ok, uid, test: 'sent'|'rate_limited'|'no_bot'|'skipped'|'failed'}
+--      hoặc {ok:false, error:'uid', message}.
+create or replace function public.checklive_telegram_join(
+  p_uid text,
+  p_name text default null,
+  p_test boolean default true
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid text := btrim(coalesce(p_uid, ''));
+  v_name text;
+  v_token text;
+  v_row_id bigint;
+  v_recent timestamptz;
+  v_test text := 'skipped';
+  v_text text;
+begin
+  if v_uid !~ '^-?[0-9]{3,30}$' then
+    return jsonb_build_object(
+      'ok', false, 'error', 'uid',
+      'message', 'UID Telegram phải là dãy số (chat ID), ví dụ 5947873490.'
+    );
+  end if;
+  v_name := left(btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')), 60);
+
+  select id, last_test_at into v_row_id, v_recent
+    from public.checklive_subscribers
+   where channel = 'telegram' and uid = v_uid;
+
+  insert into public.checklive_subscribers (channel, uid, name, verified)
+  values ('telegram', v_uid, nullif(v_name, ''), true)
+  on conflict (channel, uid) do update
+    set name = coalesce(nullif(excluded.name, ''), public.checklive_subscribers.name),
+        verified = true
+  returning id into v_row_id;
+
+  if coalesce(p_test, true) then
+    select btrim(coalesce(value, '')) into v_token
+      from public.checklive_settings where key = 'telegram_bot_token';
+    if coalesce(v_token, '') = '' then
+      v_test := 'no_bot';
+    elsif v_recent is not null and v_recent > now() - interval '15 seconds' then
+      v_test := 'rate_limited';
+    else
+      v_text := '✅ CheckLive — đã kết nối nhận cảnh báo' || E'\n'
+        || '🆔 UID Telegram của bạn: ' || v_uid || E'\n'
+        || 'Khi nick bạn theo dõi đổi LIVE / DIE, bạn sẽ nhận tin nhắn tại đây.';
+      begin
+        perform net.http_post(
+          url := 'https://api.telegram.org/bot' || v_token || '/sendMessage',
+          body := jsonb_build_object(
+            'chat_id', v_uid,
+            'text', v_text,
+            'disable_web_page_preview', true
+          ),
+          headers := jsonb_build_object('Content-Type', 'application/json'),
+          timeout_milliseconds := 5000
+        );
+        v_test := 'sent';
+        update public.checklive_subscribers set last_test_at = now() where id = v_row_id;
+      exception when others then
+        v_test := 'failed';
+      end;
+    end if;
+  end if;
+
+  return jsonb_build_object('ok', true, 'uid', v_uid, 'test', v_test);
+end;
+$$;
+
+revoke all on function public.checklive_telegram_join(text, text, boolean) from public;
+grant execute on function public.checklive_telegram_join(text, text, boolean) to anon, authenticated;
+
+-- Yêu cầu PostgREST tải lại schema cache (tuỳ chọn, thường tự động)
+notify pgrst, 'reload schema';
