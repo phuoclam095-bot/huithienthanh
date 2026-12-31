@@ -1,0 +1,138 @@
+{
+  "name": "CheckLive — Thanh toán SePay (VietQR tự động gia hạn 30.000đ/tháng)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "checklivepay",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "c1d2e3f4-0001-4a01-9b01-000000000001",
+      "name": "SePay Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -460,
+        0
+      ],
+      "webhookId": "c1d2e3f4-0001-4a01-9b01-000000000001",
+      "notes": "URL production: https://wsm.congtubaclieu.com.vn/webhook/checklivepay — dán URL này vào SePay → Webhooks (xác thực HMAC-SHA256)."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lấy raw body + chữ ký HMAC SePay (không parse lại JSON để không làm lệch chữ ký)\nconst hook = $input.first().json || {};\nlet raw = hook.body;\nif (raw === undefined || raw === null) raw = hook.rawBody;\nif (typeof raw !== 'string') {\n  if (raw && raw.type === 'Buffer' && Array.isArray(raw.data)) {\n    raw = String.fromCharCode.apply(null, raw.data);\n  } else {\n    raw = JSON.stringify(raw || {});\n  }\n}\nconst headers = {};\nconst h = hook.headers || {};\nObject.keys(h).forEach((k) => { headers[String(k).toLowerCase()] = String(h[k] || ''); });\nconst req = {\n  raw: raw,\n  ts: String(headers['x-sepay-timestamp'] || '').trim(),\n  sig: String(headers['x-sepay-signature'] || '').trim()\n};\nreturn [{ json: { req_json: JSON.stringify([req]) } }];\n"
+      },
+      "id": "c1d2e3f4-0002-4a02-9b02-000000000002",
+      "name": "Chuẩn hoá SePay",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH input AS (\n  SELECT\n    coalesce(r.raw, '') AS raw,\n    btrim(coalesce(r.ts, '')) AS ts,\n    btrim(coalesce(r.sig, '')) AS sig,\n    btrim(coalesce((SELECT value FROM public.checklive_settings WHERE key = 'sepay_webhook_secret'), '')) AS secret\n  FROM jsonb_to_recordset($1::jsonb) AS r(raw text, ts text, sig text)\n),\ncalc AS (\n  SELECT *,\n    ('sha256=' || encode(hmac(convert_to(ts || '.' || raw, 'UTF8'), convert_to(secret, 'UTF8'), 'sha256'), 'hex')) AS expected,\n    (CASE WHEN ts ~ '^[0-9]{9,12}$' THEN abs(floor(extract(epoch from now())) - ts::bigint) <= 300 ELSE false END) AS ts_ok\n  FROM input\n),\nver AS (\n  SELECT *, (secret <> '' AND ts_ok AND expected = sig) AS valid FROM calc\n),\npayload AS (\n  SELECT *, CASE WHEN valid AND btrim(raw) LIKE '{%' THEN raw::jsonb ELSE '{}'::jsonb END AS body FROM ver\n)\nSELECT valid,\n  CASE\n    WHEN NOT valid THEN jsonb_build_object('ok', false, 'error', 'signature')\n    WHEN coalesce(body->>'transferType', 'in') <> 'in' THEN jsonb_build_object('ok', true, 'ignored', true)\n    ELSE public.checklive_payment_confirm(\n      coalesce(body->>'id', body->>'referenceCode', md5(raw)),\n      coalesce(body->>'content', ''),\n      coalesce((body->>'transferAmount')::int, 0),\n      coalesce(body->>'referenceCode', ''),\n      body\n    )\n  END AS result\nFROM payload;",
+        "options": {
+          "queryReplacement": "={{ $json.req_json }}",
+          "queryBatching": "independently"
+        }
+      },
+      "id": "c1d2e3f4-0003-4a03-9b03-000000000003",
+      "name": "Xác thực & xác nhận",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        0,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Chọn credential Postgres/Supabase đã liên kết. Câu SQL tự đọc sepay_webhook_secret trong checklive_settings, kiểm tra HMAC-SHA256 và chống trùng theo id giao dịch."
+    },
+    {
+      "parameters": {
+        "jsCode": "// SePay coi là thành công khi HTTP 200 + {\"success\": true}\nconst row = $input.first().json || {};\nconst valid = row.valid === true;\nconst result = row.result || {};\nreturn [{ json: { success: valid, matched: result.matched === true, duplicate: result.duplicate === true, message: valid ? 'ok' : 'invalid signature', code: result.code || '' } }];\n"
+      },
+      "id": "c1d2e3f4-0004-4a04-9b04-000000000004",
+      "name": "Trả lời SePay",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "c1d2e3f4-0005-4a05-9b05-000000000005",
+      "name": "Trả về SePay",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        460,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "SePay Webhook": {
+      "main": [
+        [
+          {
+            "node": "Chuẩn hoá SePay",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chuẩn hoá SePay": {
+      "main": [
+        [
+          {
+            "node": "Xác thực & xác nhận",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Xác thực & xác nhận": {
+      "main": [
+        [
+          {
+            "node": "Trả lời SePay",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trả lời SePay": {
+      "main": [
+        [
+          {
+            "node": "Trả về SePay",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {}
+}
