@@ -216,6 +216,13 @@
     if (st === 'live') return dc > 0 ? 'DIE → LIVE' : 'LIVE';
     return 'Đổi trạng thái';
   }
+  // Chỉ hiện "Thời gian xử lý" trên thẻ khi nick đã từng chuyển đổi LIVE ↔ DIE.
+  function hasStatusTransition(t) {
+    var st = String(t.status || 'pending').toLowerCase();
+    var lc = Number(t.live_count || 0);
+    var dc = Number(t.die_count || 0);
+    return (st === 'die' && lc > 0) || (st === 'live' && dc > 0);
+  }
   function normalizeRow(row) {
     var r = row || {};
     var out = {};
@@ -350,7 +357,7 @@
     if (t.last_checked_at) {
       meta.push('<span class="meta-chip" title="Lần kiểm tra gần nhất">✅ Kiểm tra: ' + esc(fmtAbs(t.last_checked_at)) + '</span>');
     }
-    if (t.last_checked_at && t.last_latency_ms != null) {
+    if (hasStatusTransition(t) && t.last_checked_at && t.last_latency_ms != null) {
       meta.push('<span class="meta-chip" title="Thời gian xử lý lần kiểm tra gần nhất">⚡ Thời gian xử lý: <b>' + esc(fmtDur(t.last_latency_ms)) + '</b></span>');
     }
     if (!meta.length) meta.push('<span class="meta-chip">🕒 Chưa có lần kiểm tra nào</span>');
