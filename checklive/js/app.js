@@ -97,6 +97,7 @@
     historyUrl: null,
     adminStats: null,
     quietBusy: false,
+    locked: null,
   };
 
   var pollingTimer = null;
@@ -177,20 +178,21 @@
     var needsSetup = !!state.setup || !!state.libError;
     var paywall = logged && !!state.paywall;
     var paywallBlocked = paywall && !!state.paywallBlocked;
+    var locked = logged && !!state.locked;
     var gate = $('#uid-gate');
     if (gate) gate.hidden = logged || needsSetup;
     var content = $('#app-content');
-    if (content) content.hidden = (!logged && !needsSetup) || (paywallBlocked && !needsSetup);
+    if (content) content.hidden = (!logged && !needsSetup) || (paywallBlocked && !needsSetup) || locked;
     var pw = $('#paywall');
-    if (pw) pw.hidden = !(paywall && !needsSetup);
+    if (pw) pw.hidden = !(paywall && !needsSetup) || locked;
     // Nút thanh toán luôn có cho khách (dùng thử / đã trả phí); admin được miễn phí nên ẩn.
     var payBtn = $('#btn-payment');
     if (payBtn) {
       var isAdmin = !!(state.access && state.access.reason === 'admin');
-      payBtn.hidden = !logged || needsSetup || isAdmin || paywall;
+      payBtn.hidden = !logged || needsSetup || isAdmin || paywall || locked;
     }
     var adminBtn = $('#btn-admin');
-    if (adminBtn) adminBtn.hidden = !(logged && state.access && state.access.reason === 'admin') || needsSetup;
+    if (adminBtn) adminBtn.hidden = !(logged && state.access && state.access.reason === 'admin') || needsSetup || locked;
     updateBulkButtons();
     if (!logged && !needsSetup) startTelegramLogin(false);
   }
@@ -917,20 +919,39 @@
     loginCode = '';
     loginExpiresAt = 0;
     clearSession();
+    state.locked = null;
     closeAllModals();
     applyUidUi();
     scheduleRender();
     syncOneSignalUid();
     toast('live', '🚪', 'Đã đăng xuất', 'Bạn có thể đăng nhập lại bằng Telegram bất cứ lúc nào.');
   }
+  function showLocked(info) {
+    state.locked = info || { ok: false, error: 'locked' };
+    state.paywall = null;
+    state.paywallBlocked = false;
+    state.payment = null;
+    state.targets = [];
+    state.loaded = false;
+    lastListSig = '';
+    lastTabsSig = '';
+    stopPayPolling();
+    closeAllModals();
+    var body = $('#locked-body');
+    if (body) body.textContent = (info && info.message) ? String(info.message) : 'Tài khoản CheckLive của bạn đã bị khoá. Vui lòng liên hệ quản trị viên để được hỗ trợ.';
+    applyUidUi();
+    scheduleRender();
+    openModal('#locked-modal');
+  }
   function fetchTargets(opts) {
     opts = opts || {};
-    if (!isConfigured() || !isLoggedIn() || state.paywallBlocked) return Promise.resolve();
+    if (!isConfigured() || !isLoggedIn() || state.paywallBlocked || state.locked) return Promise.resolve();
     var wantedUid = state.ownerUid;
     return webCall({ op: 'targets' })
       .then(function (res) {
         if (state.ownerUid !== wantedUid) return; // phiên vừa đổi → bỏ kết quả cũ
         if (res && res.error === 'auth') { authExpired(); return; }
+        if (res && res.error === 'locked') { showLocked(res); return; }
         if (res && res.error === 'payment_required') { showPaywall(res); return; }
         if (!res || res.ok !== true) throw new Error((res && res.error) || 'network');
         var data = res.targets;
@@ -1292,8 +1313,10 @@
     if (!isConfigured() || !isLoggedIn()) return Promise.resolve();
     return webCall({ op: 'member' }).then(function (res) {
       if (res && res.error === 'auth') { authExpired(); return; }
+      if (res && res.error === 'locked') { showLocked(res); return; }
       if (res && res.error === 'payment_required') { showPaywall(res); return; }
       if (res && res.ok === true) {
+        state.locked = null;
         state.access = res;
         if (state.paywall && state.paywallBlocked) {
           stopPayPolling();
@@ -2252,14 +2275,27 @@
     if (!users.length) {
       html += '<p class="form-hint">Chưa có tài khoản Telegram nào.</p>';
     } else {
-      var accessText = { paid: '✅ Gói còn hạn', trial: '🎁 Đang dùng thử', expired: '⏳ Hết hạn' };
+      var accessText = { paid: '✅ Gói còn hạn', trial: '🎁 Đang dùng thử', expired: '⏳ Hết hạn', locked: '🔒 Đã khoá' };
       html += users.map(function (u) {
         var list = Array.isArray(u.targets) ? u.targets : [];
+        var tuid = String(u.telegram_uid || '').trim();
+        var locked = !!u.locked;
         var head = '<div class="admin-user-head"><strong>' + esc(u.name || '(chưa có tên)') + '</strong>' +
-          '<span class="meta-chip">🆔 Telegram: <b>' + esc(u.telegram_uid || '') + '</b></span>' +
+          '<span class="meta-chip">🆔 Telegram: <b>' + esc(tuid) + '</b></span>' +
           (u.is_admin ? '<span class="meta-chip">👑 Admin</span>' : '') +
           '<span class="meta-chip">' + esc(accessText[u.access] || 'Chưa rõ') + '</span>' +
+          (u.paid_until ? '<span class="meta-chip">📅 Hạn: ' + esc(fmtAbs(u.paid_until)) + '</span>' : '') +
           '<span class="meta-chip">📋 <b>' + esc(String(Number(u.target_count || 0))) + '</b> nick · <b>' + esc(String(Number(u.uid_count || 0))) + '</b> UID</span></div>';
+        var controls = '';
+        if (!u.is_admin && tuid) {
+          controls = '<div class="admin-user-actions">' +
+            '<input type="number" min="1" max="3650" value="30" class="admin-days-input" id="admin-days-' + esc(tuid) + '" aria-label="Số ngày gia hạn">' +
+            '<button class="btn btn-primary" type="button" data-admin-action="extend" data-uid="' + esc(tuid) + '">➕ Gia hạn thêm ngày</button>' +
+            (locked
+              ? '<button class="btn" type="button" data-admin-action="unlock" data-uid="' + esc(tuid) + '">🔓 Mở khoá tài khoản</button>'
+              : '<button class="btn btn-danger" type="button" data-admin-action="lock" data-uid="' + esc(tuid) + '">🔒 Khoá tài khoản</button>') +
+            '</div>';
+        }
         var body = '';
         if (list.length) {
           body = '<ul class="admin-user-targets">' + list.map(function (t) {
@@ -2274,15 +2310,35 @@
             return '<li><span>' + esc(stLabel) + ' <strong>' + esc(nm) + '</strong>' +
               (uid ? ' · <span class="admin-uid">UID: ' + esc(uid) + '</span>' : '') +
               (handle && handle !== uid ? ' · @' + esc(handle) : '') +
-              ' · ' + esc(pfLabel) + (t.note ? ' · 📝 ' + esc(t.note) : '') + '</span></li>';
+              ' · ' + esc(pfLabel) + (t.note ? ' · 📝 ' + esc(t.note) : '') +
+              ' <button class="link-btn admin-del-link" type="button" data-admin-action="delete_target" data-uid="' + esc(tuid) + '" data-url="' + esc(t.url || '') + '">🗑 Xóa link</button>' +
+              '</span></li>';
           }).join('') + '</ul>';
         } else {
           body = '<p class="form-hint">Chưa theo dõi nick nào.</p>';
         }
-        return '<div class="admin-user">' + head + body + '</div>';
+        return '<div class="admin-user">' + head + controls + body + '</div>';
       }).join('');
+      // Chọn nhiều UID đã từng sử dụng để gửi thông báo
+      var selectUsers = users.filter(function (u) { return !!String(u.telegram_uid || '').trim(); });
+      html += '<div class="admin-broadcast-pick"><span class="form-hint">Chọn nhanh UID đã từng sử dụng:</span>' +
+        '<div class="admin-broadcast-list">' + selectUsers.map(function (u) {
+          var tu = String(u.telegram_uid || '').trim();
+          return '<label class="check-row"><input type="checkbox" class="admin-broadcast-uid" value="' + esc(tu) + '"><span>' + esc(u.name || '(chưa có tên)') + ' · <b>' + esc(tu) + '</b></span></label>';
+        }).join('') + '</div>' +
+        '<div class="form-actions"><button class="btn" type="button" id="admin-broadcast-all">✅ Chọn tất cả UID</button>' +
+        '<button class="btn" type="button" id="admin-broadcast-none">⬜ Bỏ chọn</button></div></div>';
     }
     html += '</div>';
+    // Gửi thông báo Telegram hàng loạt
+    html += '<div class="admin-section admin-broadcast"><h4>📣 Gửi thông báo Telegram cho nhiều UID</h4>' +
+      '<label class="field"><span>UID Telegram (dán nhiều UID cách nhau dấu phẩy, khoảng trắng hoặc xuống dòng — tối đa 500 UID)</span>' +
+      '<textarea id="admin-broadcast-uids" rows="2" maxlength="12000" spellcheck="false" placeholder="Ví dụ: 5605127948, 5947873490"></textarea></label>' +
+      '<label class="field"><span>Nội dung thông báo</span>' +
+      '<textarea id="admin-broadcast-msg" rows="3" maxlength="3500" placeholder="Nhập nội dung cần gửi tới Telegram của khách…"></textarea></label>' +
+      '<p class="form-hint">Tin sẽ được gửi qua bot Telegram tới đúng các UID trên. UID sai định dạng sẽ được báo lại; UID chưa từng bấm Start bot sẽ không nhận được.</p>' +
+      '<div class="form-actions"><button class="btn btn-primary" type="button" data-admin-action="broadcast">📨 Gửi thông báo Telegram</button></div>' +
+      '<p class="form-hint" id="admin-broadcast-result" hidden></p></div>';
     var daily = Array.isArray(d && d.daily) ? d.daily : [];
     if (daily.length) {
       html += '<div class="admin-section"><h4>📈 Doanh thu 14 ngày gần nhất</h4><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Ngày</th><th>Doanh thu</th><th>Đơn</th></tr></thead><tbody>' +
@@ -2356,6 +2412,116 @@
     } catch (e) {
       toast('warn', '⚠️', 'Không xuất được CSV', 'Trình duyệt không hỗ trợ tải tệp.');
     }
+  }
+
+  function adminActionError(res) {
+    var e = res && res.error;
+    if (e === 'admin' || e === 'admin_self') return e === 'admin_self' ? 'Không thể khoá tài khoản admin.' : 'Tài khoản này không có quyền quản trị.';
+    if (e === 'uid') return 'UID Telegram không hợp lệ.';
+    if (e === 'not_found') return 'Không tìm thấy dữ liệu cần thao tác (có thể vừa bị xoá).';
+    if (e === 'message') return 'Chưa nhập nội dung thông báo.';
+    if (e === 'no_bot') return 'Chưa cấu hình bot Telegram.';
+    if (e === 'too_many') return 'Quá 500 UID trong một lần gửi — hãy chia thành nhiều lần.';
+    if (e === 'url') return 'Link không hợp lệ.';
+    if (e === 'action') return 'Thao tác chưa được hỗ trợ.';
+    return (res && res.message) ? String(res.message) : 'Không thực hiện được. Kiểm tra kết nối và thử lại.';
+  }
+  function reloadAdminData() {
+    loadAdminStats();
+    if (isLoggedIn() && !state.locked) fetchTargets({ silent: true });
+  }
+  function adminUserAction(action, uid, days, url) {
+    if (!isLoggedIn()) { authExpired(); return; }
+    var payload = { op: 'admin_user_action', action: action, target_uid: uid || '', url: url || '', days: days || 30 };
+    webCall(payload).then(function (res) {
+      if (res && res.error === 'auth') { authExpired(); return; }
+      if (!res || res.ok !== true) {
+        toast('warn', '⚠️', 'Thao tác quản trị chưa thành công', adminActionError(res));
+        return;
+      }
+      if (action === 'extend') toast('live', '➕', 'Đã gia hạn thủ công', 'UID ' + uid + ' được cộng thêm ' + String(res.days || days || 30) + ' ngày' + (res.paid_until ? (' — hạn mới ' + fmtAbs(res.paid_until)) : '') + '.');
+      else if (action === 'lock') toast('warn', '🔒', 'Đã khoá tài khoản', 'UID ' + uid + ' sẽ không dùng được web/bot cho tới khi mở khoá.');
+      else if (action === 'unlock') toast('live', '🔓', 'Đã mở khoá tài khoản', 'UID ' + uid + ' có thể sử dụng lại bình thường.');
+      else if (action === 'delete_target') toast('warn', '🗑', 'Đã xoá link', 'Link đã bị xoá khỏi danh sách theo dõi của người dùng.');
+      reloadAdminData();
+    });
+  }
+  function adminBroadcast() {
+    if (!isLoggedIn()) { authExpired(); return; }
+    var ta = $('#admin-broadcast-uids');
+    var msgEl = $('#admin-broadcast-msg');
+    var parts = [];
+    if (ta && String(ta.value || '').trim()) parts.push(String(ta.value || '').trim());
+    Array.prototype.forEach.call(document.querySelectorAll('.admin-broadcast-uid:checked'), function (cb) {
+      if (cb && cb.value) parts.push(String(cb.value));
+    });
+    var uids = parts.join('\n');
+    var message = msgEl ? String(msgEl.value || '').trim() : '';
+    var result = $('#admin-broadcast-result');
+    if (!uids.trim()) { toast('warn', '📣', 'Chưa có UID nhận', 'Hãy dán ít nhất một UID hoặc chọn UID đã từng sử dụng.'); return; }
+    if (!message) { toast('warn', '📣', 'Chưa nhập nội dung', 'Hãy nhập nội dung thông báo cần gửi.'); if (msgEl) msgEl.focus(); return; }
+    if (!window.confirm('Gửi thông báo Telegram tới danh sách UID đã chọn/dán?')) return;
+    var btn = document.querySelector('[data-admin-action="broadcast"]');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang gửi…'; }
+    webCall({ op: 'admin_broadcast', broadcast_uids: uids, message: message }).then(function (res) {
+      if (btn) { btn.disabled = false; btn.textContent = '📨 Gửi thông báo Telegram'; }
+      if (res && res.error === 'auth') { authExpired(); return; }
+      if (!res || res.ok !== true) {
+        var err = adminActionError(res);
+        if (result) { result.hidden = false; result.textContent = '❌ ' + err; }
+        toast('warn', '⚠️', 'Chưa gửi được thông báo', err);
+        return;
+      }
+      var sent = Number(res.sent || 0);
+      var invalid = Array.isArray(res.invalid) ? res.invalid : [];
+      var txt = '✅ Đã gửi tới ' + sent + ' UID.' + (invalid.length ? (' Bỏ qua ' + invalid.length + ' UID không hợp lệ: ' + invalid.slice(0, 10).join(', ')) : '');
+      if (result) { result.hidden = false; result.textContent = txt; }
+      toast('live', '📨', 'Đã gửi thông báo Telegram', 'Đã gửi tới ' + sent + ' UID' + (invalid.length ? (' · ' + invalid.length + ' UID không hợp lệ bị bỏ qua.') : '.'));
+    });
+  }
+  function bindAdminEvents() {
+    var body = $('#admin-body');
+    if (!body) return;
+    body.addEventListener('click', function (e) {
+      var t = e.target;
+      if (t && t.id === 'admin-broadcast-all') {
+        Array.prototype.forEach.call(body.querySelectorAll('.admin-broadcast-uid'), function (cb) { cb.checked = true; });
+        return;
+      }
+      if (t && t.id === 'admin-broadcast-none') {
+        Array.prototype.forEach.call(body.querySelectorAll('.admin-broadcast-uid'), function (cb) { cb.checked = false; });
+        return;
+      }
+      var b = t && t.closest ? t.closest('[data-admin-action]') : null;
+      if (!b) return;
+      var action = b.getAttribute('data-admin-action');
+      if (action === 'broadcast') { adminBroadcast(); return; }
+      var uid = String(b.getAttribute('data-uid') || '').trim();
+      if (action === 'extend') {
+        var input = document.getElementById('admin-days-' + uid);
+        var days = input ? parseInt(input.value, 10) : 30;
+        if (!Number.isFinite(days) || days < 1 || days > 3650) {
+          toast('warn', '➕', 'Số ngày chưa hợp lệ', 'Nhập số ngày từ 1 đến 3650.');
+          return;
+        }
+        if (!window.confirm('Gia hạn thủ công thêm ' + days + ' ngày cho UID ' + uid + '?')) return;
+        adminUserAction('extend', uid, days, '');
+        return;
+      }
+      if (action === 'lock') {
+        if (window.confirm('Khoá tài khoản UID ' + uid + '? Người này sẽ không dùng được web và bot cho tới khi mở khoá.')) adminUserAction('lock', uid, 30, '');
+        return;
+      }
+      if (action === 'unlock') {
+        adminUserAction('unlock', uid, 30, '');
+        return;
+      }
+      if (action === 'delete_target') {
+        var url = String(b.getAttribute('data-url') || '');
+        if (!url) return;
+        if (window.confirm('Xoá link này khỏi danh sách theo dõi của người dùng?\n' + url)) adminUserAction('delete_target', uid, 30, url);
+      }
+    });
   }
 
   /* ------------------------------------------------------------------ events */
@@ -2432,6 +2598,9 @@
     if (btnAdmin) btnAdmin.addEventListener('click', openAdmin);
     var adminExport = $('#admin-export');
     if (adminExport) adminExport.addEventListener('click', exportAdminCsv);
+    bindAdminEvents();
+    var lockedLogout = $('#locked-logout');
+    if (lockedLogout) lockedLogout.addEventListener('click', logoutSession);
     var payTerms = $('#pay-terms');
     if (payTerms) payTerms.addEventListener('click', function (e) {
       var b = e.target && e.target.closest ? e.target.closest('.pay-term') : null;

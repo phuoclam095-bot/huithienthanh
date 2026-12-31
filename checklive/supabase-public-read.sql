@@ -1037,6 +1037,8 @@ alter table public.checklive_members add column if not exists wallet_balance big
 alter table public.checklive_members add column if not exists quiet_enabled boolean not null default false;
 alter table public.checklive_members add column if not exists quiet_start smallint not null default 22;
 alter table public.checklive_members add column if not exists quiet_end smallint not null default 6;
+-- Tài khoản bị admin khoá thủ công: không dùng được web/bot cho tới khi mở khoá
+alter table public.checklive_members add column if not exists locked boolean not null default false;
 
 -- 6c) Giờ yên tĩnh theo UID: tắt cảnh báo Telegram cho chủ nick trong khoảng giờ đã chọn (giờ VN).
 --     Thông báo ứng dụng (OneSignal) vẫn gửi bình thường.
@@ -1162,6 +1164,7 @@ declare
   v_quiet_enabled boolean := false;
   v_quiet_start int := 22;
   v_quiet_end int := 6;
+  v_locked boolean := false;
 begin
   if v_uid !~ '^-?[0-9]{3,30}$' then
     return jsonb_build_object('ok', false, 'error', 'uid');
@@ -1201,9 +1204,13 @@ begin
   update public.checklive_members
      set referral_code = 'CL' || upper(substr(encode(digest(uid, 'sha256'), 'hex'), 1, 8))
    where uid = v_uid and coalesce(referral_code, '') = '';
-  select trial_ends_at, paid_until, referral_code, wallet_balance, quiet_enabled, quiet_start, quiet_end
-    into v_trial_end, v_paid_until, v_referral, v_wallet, v_quiet_enabled, v_quiet_start, v_quiet_end
+  select trial_ends_at, paid_until, referral_code, wallet_balance, quiet_enabled, quiet_start, quiet_end, locked
+    into v_trial_end, v_paid_until, v_referral, v_wallet, v_quiet_enabled, v_quiet_start, v_quiet_end, v_locked
     from public.checklive_members where uid = v_uid;
+  if coalesce(v_locked, false) then
+    return jsonb_build_object('ok', false, 'error', 'locked', 'reason', 'locked',
+      'message', 'Tài khoản CheckLive của bạn đã bị khoá. Vui lòng liên hệ quản trị viên để được hỗ trợ.');
+  end if;
   if v_paid_until is not null and v_paid_until > now() then
     return jsonb_build_object('ok', true, 'reason', 'paid', 'trial_ends_at', floor(extract(epoch from v_trial_end)), 'paid_until', floor(extract(epoch from v_paid_until)), 'price', v_price, 'days', v_days,
       'packages', jsonb_build_object('1', v_price, '3', v_price3, '6', v_price6, '12', v_price12),
@@ -1727,12 +1734,15 @@ begin
       select a.uid as telegram_uid,
         coalesce(nullif(btrim(s.name), ''), nullif(btrim(m.name), ''), case when a.uid = v_admin then 'Admin' else '' end) as name,
         (a.uid = v_admin) as is_admin,
+        coalesce(m.locked, false) as locked,
         case
+          when coalesce(m.locked, false) then 'locked'
           when m.paid_until is not null and m.paid_until > now() then 'paid'
           when m.trial_ends_at is not null and m.trial_ends_at > now()
                and coalesce(m.paid_until, now() - interval '1 second') <= now() then 'trial'
           else 'expired'
         end as access,
+        case when m.paid_until is not null then floor(extract(epoch from m.paid_until)) else null end as paid_until,
         count(t.url)::int as target_count,
         count(distinct coalesce(nullif(btrim(t.fb_uid), ''), nullif(btrim(t.handle), '')))::int as uid_count,
         coalesce(jsonb_agg(jsonb_build_object(
@@ -1753,7 +1763,7 @@ begin
          order by s.id desc nulls last limit 1
       ) s on true
       left join public.checklive_targets t on btrim(coalesce(t.owner_uid, '')) = a.uid
-      group by a.uid, s.name, m.name, m.paid_until, m.trial_ends_at
+      group by a.uid, s.name, m.name, m.paid_until, m.trial_ends_at, m.locked
     ) u;
   return jsonb_build_object('ok', true,
     'revenue', jsonb_build_object('today', v_rev_today, 'month', v_rev_month, 'total', v_rev_total,
@@ -1763,6 +1773,167 @@ end;
 $$;
 revoke all on function public.checklive_admin_stats(text) from public, anon, authenticated;
 grant execute on function public.checklive_admin_stats(text) to service_role;
+
+-- Thao tác quản trị thủ công cho admin: gia hạn ngày, khoá/mở khoá tài khoản, xoá link của người dùng.
+create or replace function public.checklive_admin_user_action(
+  p_admin_uid text,
+  p_action text,
+  p_target_uid text default null,
+  p_days integer default 30,
+  p_url text default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_uid text := btrim(coalesce(p_admin_uid, ''));
+  v_action text := lower(btrim(coalesce(p_action, '')));
+  v_target text := btrim(coalesce(p_target_uid, ''));
+  v_days int := greatest(1, least(coalesce(p_days, 30), 3650));
+  v_url text := btrim(coalesce(p_url, ''));
+  v_admin text;
+  v_locked boolean := false;
+  v_paid timestamptz;
+begin
+  if v_uid !~ '^-?[0-9]{3,30}$' then
+    return jsonb_build_object('ok', false, 'error', 'uid');
+  end if;
+  select btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), '')) into v_admin;
+  select coalesce((
+    select case when btrim(coalesce(value, '0')) ~ '^[0-9]+$'
+                then btrim(value)::bigint > floor(extract(epoch from now()))
+                else false end
+      from public.checklive_settings where key = 'admin_lock_until'
+  ), false) into v_locked;
+  if v_admin = '' or v_uid <> v_admin or v_locked then
+    return jsonb_build_object('ok', false, 'error', 'admin');
+  end if;
+  if v_action = 'extend' then
+    if v_target !~ '^-?[0-9]{3,30}$' then
+      return jsonb_build_object('ok', false, 'error', 'uid');
+    end if;
+    if v_target = v_admin then
+      return jsonb_build_object('ok', false, 'error', 'admin');
+    end if;
+    insert into public.checklive_members (uid) values (v_target) on conflict (uid) do nothing;
+    update public.checklive_members
+       set paid_until = greatest(now(), coalesce(paid_until, trial_ends_at, now())) + make_interval(days => v_days),
+           updated_at = now()
+     where uid = v_target
+     returning paid_until into v_paid;
+    return jsonb_build_object('ok', true, 'action', 'extend', 'uid', v_target, 'days', v_days,
+      'paid_until', floor(extract(epoch from v_paid)));
+  elsif v_action = 'lock' then
+    if v_target !~ '^-?[0-9]{3,30}$' then
+      return jsonb_build_object('ok', false, 'error', 'uid');
+    end if;
+    if v_target = v_admin then
+      return jsonb_build_object('ok', false, 'error', 'admin_self');
+    end if;
+    insert into public.checklive_members (uid) values (v_target) on conflict (uid) do nothing;
+    update public.checklive_members set locked = true, updated_at = now() where uid = v_target;
+    return jsonb_build_object('ok', true, 'action', 'lock', 'uid', v_target, 'locked', true);
+  elsif v_action = 'unlock' then
+    if v_target !~ '^-?[0-9]{3,30}$' then
+      return jsonb_build_object('ok', false, 'error', 'uid');
+    end if;
+    if v_target = v_admin then
+      return jsonb_build_object('ok', false, 'error', 'admin_self');
+    end if;
+    update public.checklive_members set locked = false, updated_at = now() where uid = v_target;
+    if not found then
+      return jsonb_build_object('ok', false, 'error', 'not_found');
+    end if;
+    return jsonb_build_object('ok', true, 'action', 'unlock', 'uid', v_target, 'locked', false);
+  elsif v_action = 'delete_target' then
+    if v_url = '' then
+      return jsonb_build_object('ok', false, 'error', 'url');
+    end if;
+    delete from public.checklive_targets where url = v_url;
+    if not found then
+      return jsonb_build_object('ok', false, 'error', 'not_found');
+    end if;
+    return jsonb_build_object('ok', true, 'action', 'delete_target', 'url', v_url, 'deleted', 1);
+  end if;
+  return jsonb_build_object('ok', false, 'error', 'action');
+end;
+$$;
+revoke all on function public.checklive_admin_user_action(text, text, text, integer, text) from public, anon, authenticated;
+grant execute on function public.checklive_admin_user_action(text, text, text, integer, text) to service_role;
+
+-- Gửi thông báo Telegram thủ công từ admin tới nhiều UID (dán danh sách hoặc chọn UID đã từng sử dụng).
+create or replace function public.checklive_admin_broadcast(p_admin_uid text, p_uids text, p_message text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions, pg_temp
+as $$
+declare
+  v_uid text := btrim(coalesce(p_admin_uid, ''));
+  v_admin text;
+  v_token text;
+  v_locked boolean := false;
+  v_msg text := left(btrim(coalesce(p_message, '')), 3500);
+  v_item text;
+  v_seen text[] := '{}';
+  v_invalid text[] := '{}';
+  v_sent int := 0;
+begin
+  if v_uid !~ '^-?[0-9]{3,30}$' then
+    return jsonb_build_object('ok', false, 'error', 'uid');
+  end if;
+  select btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), '')) into v_admin;
+  select coalesce((
+    select case when btrim(coalesce(value, '0')) ~ '^[0-9]+$'
+                then btrim(value)::bigint > floor(extract(epoch from now()))
+                else false end
+      from public.checklive_settings where key = 'admin_lock_until'
+  ), false) into v_locked;
+  if v_admin = '' or v_uid <> v_admin or v_locked then
+    return jsonb_build_object('ok', false, 'error', 'admin');
+  end if;
+  if v_msg = '' then
+    return jsonb_build_object('ok', false, 'error', 'message');
+  end if;
+  select btrim(coalesce((select value from public.checklive_settings where key = 'telegram_bot_token'), '')) into v_token;
+  if v_token = '' then
+    return jsonb_build_object('ok', false, 'error', 'no_bot');
+  end if;
+  for v_item in
+    select x from regexp_split_to_table(regexp_replace(coalesce(p_uids, ''), '[^0-9-]+', ' ', 'g'), '\s+') as x
+  loop
+    v_item := btrim(v_item);
+    if v_item = '' then
+      continue;
+    end if;
+    if v_item !~ '^-?[0-9]{3,30}$' then
+      if array_length(v_invalid, 1) is null or not (v_item = any(v_invalid)) then
+        v_invalid := array_append(v_invalid, v_item);
+      end if;
+      continue;
+    end if;
+    if v_item = any(v_seen) then
+      continue;
+    end if;
+    if array_length(v_seen, 1) >= 500 then
+      return jsonb_build_object('ok', false, 'error', 'too_many', 'sent', v_sent, 'invalid', to_jsonb(v_invalid));
+    end if;
+    v_seen := array_append(v_seen, v_item);
+    perform net.http_post(
+      url := 'https://api.telegram.org/bot' || v_token || '/sendMessage',
+      body := jsonb_build_object('chat_id', v_item, 'text', v_msg, 'disable_web_page_preview', true),
+      headers := jsonb_build_object('Content-Type', 'application/json'),
+      timeout_milliseconds := 5000
+    );
+    v_sent := v_sent + 1;
+  end loop;
+  return jsonb_build_object('ok', true, 'sent', v_sent, 'total', array_length(v_seen, 1),
+    'uids', to_jsonb(v_seen), 'invalid', to_jsonb(v_invalid));
+end;
+$$;
+revoke all on function public.checklive_admin_broadcast(text, text, text) from public, anon, authenticated;
+grant execute on function public.checklive_admin_broadcast(text, text, text) to service_role;
 
 -- 10) Nhắc sắp hết hạn dùng thử / gói trả phí (chống gửi trùng bằng checklive_reminder_log) ----
 create table if not exists public.checklive_reminder_log (
