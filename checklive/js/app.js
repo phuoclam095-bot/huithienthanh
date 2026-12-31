@@ -3,7 +3,7 @@
  * Dữ liệu: trang KHÔNG chứa khoá cơ sở dữ liệu. Mọi yêu cầu đi qua một địa chỉ
  *   webhook của n8n (cfg.WEBHOOK_URL); n8n dùng node Postgres đã liên kết sẵn để
  *   đọc/ghi và chỉ trả về danh sách của đúng UID Telegram người xem.
- * Thao tác thêm / sửa / tạm dừng / xóa: webhook có mã PIN + UID sở hữu.
+ * Thao tác thêm / sửa / tạm dừng / xóa: webhook chỉ cho đúng UID sở hữu.
  * Thông báo đẩy: OneSignal Web SDK v16 (tuỳ chọn) — gắn thiết bị với UID (OneSignal.login)
  *   để chỉ nhận thông báo của nick thuộc UID đó; bấm thông báo mở link (?nick=… / link FB).
  * PWA: manifest + service worker + cài ứng dụng
@@ -23,7 +23,6 @@
     SHOW_PAUSED: true,
   };
   var cfg = Object.assign({}, DEFAULTS, window.CHECKLIVE_CONFIG || {});
-  var PIN_KEY = 'checklive-pin';
   var TG_UID_KEY = 'checklive-tg-uid';
   var TG_NAME_KEY = 'checklive-tg-name';
 
@@ -74,7 +73,6 @@
   var deferredPrompt = null;
   var lastListSig = '';
   var lastTabsSig = '';
-  var pendingAction = null;
   var editingUrl = null;
   var deletingUrl = null;
   var addingBusy = false;
@@ -614,25 +612,20 @@
     Array.prototype.forEach.call(document.querySelectorAll('.modal'), function (m) { m.hidden = true; });
   }
 
-  /* ------------------------------------------------------------------ actions (PIN + RPC) */
-  function getPin() { try { return localStorage.getItem(PIN_KEY) || ''; } catch (e) { return ''; } }
-  function setPin(p) {
-    try { if (p) localStorage.setItem(PIN_KEY, p); else localStorage.removeItem(PIN_KEY); } catch (e) { /* ignore */ }
-  }
-  function callAction(pin, action, url, extra) {
-    if (!isConfigured()) return Promise.resolve({ ok: false, error: 'disabled' });
+  /* ------------------------------------------------------------------ actions (UID sở hữu, không cần PIN) */
+  function callAction(action, url, extra) {
+    if (!isConfigured()) return Promise.resolve({ ok: false, error: 'network' });
     if (!validTelegramUid(state.ownerUid)) return Promise.resolve({ ok: false, error: 'uid' });
     extra = extra || {};
     return webCall({
       op: 'action',
-      pin: pin || '',
       action: action,
       url: url,
       note: extra.note == null ? '' : String(extra.note),
       name: extra.name == null ? '' : String(extra.name),
       uid: state.ownerUid,
     }).then(function (res) {
-      if (!res || res.error === 'disabled') return { ok: false, error: 'disabled' };
+      if (!res) return { ok: false, error: 'network' };
       if (res.error === 'uid' || res.error === 'network') return { ok: false, error: res.error };
       if (res.ok === true || res.error) return res;
       return { ok: false, error: 'network' };
@@ -641,10 +634,8 @@
   function actionErrorText(res) {
     var e = res && res.error;
     var m = res && res.message ? String(res.message) : '';
-    if (e === 'disabled') return ['🔒', 'Chưa bật quản lý trên trang', 'Liên hệ quản trị viên để bật mã PIN quản lý.'];
     if (e === 'uid') return ['🆔', 'Cần UID Telegram', 'Nhập UID Telegram của bạn để xem và thao tác trên danh sách của bạn.'];
     if (e === 'not_found') return ['🔎', 'Nick không còn trong danh sách', 'Có thể nick vừa được xóa ở nơi khác.'];
-    if (e === 'pin') return ['🔒', 'Mã PIN không đúng', 'Vui lòng thử lại.'];
     if (e === 'exists') return ['📋', 'Nick đã có trong danh sách', m || 'Nick này đã được theo dõi rồi.'];
     if (e === 'share') return ['🔗', 'Link chia sẻ rút gọn', m || 'Hãy gửi link qua bot Telegram bằng /add.'];
     if (e === 'url' || e === 'reserved' || e === 'empty') return ['⚠️', 'Link chưa hợp lệ', m || 'Hãy kiểm tra lại link Facebook.'];
@@ -655,64 +646,20 @@
     var t = actionErrorText(res);
     toast('warn', t[0], t[1], t[2]);
   }
-  function askPin(wrong) {
-    var err = $('#pin-error');
-    if (err) { err.hidden = !wrong; err.textContent = wrong ? 'Mã PIN không đúng. Vui lòng thử lại.' : ''; }
-    var input = $('#pin-input');
-    if (input) input.value = '';
-    openModal('#pin-modal');
-  }
   function afterSuccess(msg) {
     fetchTargets({ silent: true });
     if (msg) toast(msg.tone || 'live', msg.ico || '✅', msg.title || 'Đã thực hiện', msg.text || '');
   }
   function tryAction(action, url, extra, msg, onDone) {
-    var pin = getPin();
-    return callAction(pin, action, url, extra).then(function (res) {
+    return callAction(action, url, extra).then(function (res) {
       if (res && res.ok) {
-        if (pin) setPin(pin);
         afterSuccess(msg);
         if (typeof onDone === 'function') onDone(res);
         return true;
       }
-      if (res && res.error === 'pin') {
-        pendingAction = { action: action, url: url, extra: extra || {}, msg: msg, hadPin: !!pin, onDone: onDone };
-        askPin(!!pin);
-        return false;
-      }
       showActionError(res);
       if (typeof onDone === 'function') onDone(res);
       return false;
-    });
-  }
-  function submitPin(e) {
-    if (e) e.preventDefault();
-    var input = $('#pin-input');
-    var pin = input ? String(input.value || '').trim() : '';
-    var err = $('#pin-error');
-    if (!pin) { if (err) { err.hidden = false; err.textContent = 'Vui lòng nhập mã PIN.'; } return; }
-    if (!pendingAction) { closeModal('#pin-modal'); return; }
-    var act = pendingAction;
-    callAction(pin, act.action, act.url, act.extra).then(function (res) {
-      if (res && res.ok) {
-        setPin(pin);
-        pendingAction = null;
-        closeModal('#pin-modal');
-        afterSuccess(act.msg);
-        if (typeof act.onDone === 'function') act.onDone(res);
-      } else if (res && res.error === 'pin') {
-        if (err) { err.hidden = false; err.textContent = 'Mã PIN không đúng. Vui lòng thử lại.'; }
-      } else if (res && res.error === 'disabled') {
-        if (err) { err.hidden = false; err.textContent = 'Trang chưa bật quản lý. Liên hệ quản trị viên.'; }
-        pendingAction = null;
-      } else {
-        // PIN đúng nhưng dữ liệu chưa hợp lệ (vd link sai) — ghi nhớ PIN và báo lỗi tại biểu mẫu.
-        setPin(pin);
-        pendingAction = null;
-        closeModal('#pin-modal');
-        showActionError(res);
-        if (typeof act.onDone === 'function') act.onDone(res);
-      }
     });
   }
 
@@ -856,7 +803,7 @@
         setAddError((res && res.message) ? String(res.message) : actionErrorText(res)[2]);
       }
     }).then(function (ok) {
-      // ok=false khi lỗi ngay hoặc đang chờ nhập PIN — mở lại nút để không bị kẹt
+      // ok=false khi lỗi — mở lại nút để không bị kẹt
       if (!ok) setAddBusy(false);
     });
   }
@@ -1349,8 +1296,6 @@
 
     var editForm = $('#edit-form');
     if (editForm) editForm.addEventListener('submit', submitEdit);
-    var pinForm = $('#pin-form');
-    if (pinForm) pinForm.addEventListener('submit', submitPin);
     var confirmOk = $('#confirm-ok');
     if (confirmOk) confirmOk.addEventListener('click', confirmDelete);
     var addForm = $('#add-form');

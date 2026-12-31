@@ -7,10 +7,10 @@ Trang tự làm mới mỗi 20 giây qua webhook. Có thể mở nhanh bộ lọ
 - 🆔 **Tách dữ liệu theo UID Telegram**: lần đầu mở trang, người dùng nhập UID Telegram (lấy từ bot [@Dvfb_live_bot](https://t.me/Dvfb_live_bot)); trang chỉ tải các nick có `owner_uid` = UID đó. Người khác không thấy danh sách của nhau, kể cả khi xem dữ liệu mạng của trình duyệt.
 - 🎨 **Logo + bộ icon cài ứng dụng** (PWA: Android, iPhone/iPad, desktop). Bấm **Cài ứng dụng** trên thanh đầu trang (hoặc menu trình duyệt → **Thêm vào Màn hình chính**).
 - 🔔 **Thông báo đẩy OneSignal** (tuỳ chọn): khách bấm nút 🔔 để bật; thiết bị được gắn với UID Telegram (`OneSignal.login(uid)`), n8n chỉ đẩy thông báo của nick thuộc đúng UID đó kèm **link** mở nhanh nick / trang Facebook khi trạng thái đổi.
-- ➕ **Thêm link + ghi chú ngay trên web** (bảo vệ bằng **mã PIN**): dán link hồ sơ / Trang Facebook (hoặc username, ID số), thêm ghi chú — nick vào danh sách ở trạng thái **Đang chờ**, thuộc UID của bạn và được kiểm tra ở lượt quét tới. Link chia sẻ rút gọn `/share/…` vẫn gửi qua bot Telegram bằng `/add`.
+- ➕ **Thêm link + ghi chú ngay trên web** (không cần mã PIN, chỉ áp dụng cho đúng UID của bạn): dán link hồ sơ / Trang Facebook (hoặc username, ID số), thêm ghi chú — nick vào danh sách ở trạng thái **Đang chờ**, thuộc UID của bạn và được kiểm tra ở lượt quét tới. Link chia sẻ rút gọn `/share/…` vẫn gửi qua bot Telegram bằng `/add`.
 - 🔔 **Nhận cảnh báo qua Telegram**: bấm **Nhận thông báo Telegram** → mở bot lấy UID (dãy số) → dán UID → **Lưu UID & gửi thử** để nhận tin nhắn thử, bắt đầu nhận cảnh báo LIVE / DIE **và** mở đúng danh sách theo dõi của UID đó.
 - ⏱️ **Thẻ nick giống Telegram**: trạng thái LIVE / DIE / Đang chờ / Tạm dừng, **ảnh đại diện Facebook** (lấy khi n8n tải trang hồ sơ, tự lùi về chữ cái đầu nếu chưa có ảnh), tên FB, UID FB, ghi chú, `🔄 LIVE → DIE / DIE → LIVE: <giờ>` (thời gian đổi trạng thái), `✅ Kiểm tra: <giờ>`, `⚡ Thời gian xử lý: <thời gian>` (ngày/giờ/phút/giây; dưới 1 giây hiện dạng `0,42 giây`, **không dùng `ms`**).
-- ⚙️ **Thao tác trên thẻ** (cần PIN + đúng UID sở hữu): `⏸ Tạm dừng` / `▶️ Theo dõi tiếp`, `✏️ Sửa`, `📤 Gửi link`, `🗑 Xóa`.
+- ⚙️ **Thao tác trên thẻ** (không cần mã PIN, chỉ áp dụng cho nick thuộc đúng UID của bạn): `⏸ Tạm dừng` / `▶️ Theo dõi tiếp`, `✏️ Sửa`, `📤 Gửi link`, `🗑 Xóa`.
 - 🔎 **Lọc / tìm kiếm / làm mới** tức thì, giao diện tiếng Việt không hiện thuật ngữ kỹ thuật.
 
 ## 1. Cấu trúc thư mục
@@ -33,7 +33,7 @@ Workflow webhook nằm ở [`../n8n/checklive-web-api.json`](../n8n/checklive-we
 
 - Mỗi dòng trong `checklive_targets` có cột **`owner_uid`** = UID Telegram (chat id dạng số) của người sở hữu nick.
 - **Web** không đọc bảng trực tiếp, không giữ khoá Supabase. Trang gửi `op=targets&uid=<UID>` tới webhook n8n; node Postgres gọi hàm `checklive_user_targets(p_uid)` — hàm **chỉ trả các dòng có `owner_uid = p_uid`**, không trả cột nhạy cảm, UID sai/không có trả về danh sách rỗng.
-- **Thêm / Sửa / Tạm dừng / Theo dõi tiếp / Xóa trên web**: gửi `op=action` kèm `pin`, `action`, `url`, `note`, `name`, `uid`; node Postgres gọi `checklive_web_action(p_pin, p_action, p_url, p_note, p_name, p_owner_uid)`. Hàm kiểm tra **đúng mã PIN** và **chỉ cập nhật/xóa nick có `owner_uid` = đúng UID gửi lên** — không sửa/xóa được nick của UID khác. Thêm link mới sẽ gán `owner_uid` = UID người thêm.
+- **Thêm / Sửa / Tạm dừng / Theo dõi tiếp / Xóa trên web**: gửi `op=action` kèm `action`, `url`, `note`, `name`, `uid` (không cần mật khẩu/PIN); node Postgres gọi `checklive_web_action(p_action, p_url, p_note, p_name, p_owner_uid)`. Hàm **chỉ cập nhật/xóa nick có `owner_uid` = đúng UID gửi lên** — không xem/sửa/xóa được nick của UID khác. Thêm link mới sẽ gán `owner_uid` = UID người thêm.
 - **Nhận cảnh báo Telegram**: gửi `op=join` kèm `uid`, `name`, `test`; node Postgres gọi `checklive_telegram_join(p_uid, p_name, p_test)` — lưu UID vào `checklive_subscribers` và gửi tin nhắn thử qua bot (dùng `pg_net`, tối đa 1 tin thử / 15 giây cho mỗi UID; bot token đọc từ `checklive_settings.telegram_bot_token`, **không bao giờ trả về trình duyệt**).
 - **Quyền trong Supabase**: `anon` / `authenticated` **không** đọc/ghi trực tiếp được bảng nào và **không gọi được hàm nào**; quyền chỉ cấp cho `service_role` / chủ bảng (n8n dùng node Postgres đã liên kết). Bảng `checklive_targets` bị gỡ khỏi Realtime công khai.
 - **Bot Telegram**: `/add` gán `owner_uid` = UID người gửi; `/list`, `/ds`, `/links`, `/all`, `/danhsach`, `/tim` chỉ trả các nick có `owner_uid` = đúng UID người hỏi.
@@ -52,15 +52,9 @@ File này:
 - Thu hồi quyền đọc/ghi trực tiếp bảng `checklive_targets` của `anon`/`authenticated` và gỡ bảng khỏi Realtime công khai.
 - Tạo `public.checklive_normalize_target(p_raw)` (chuẩn hoá link Facebook: `facebook.com/ten.nick`, `profile.php?id=…`, `/people/…/<id>`, `/pages/…/<id>`, `/pg/<username>`, `fb.com/…`, username hoặc ID số dán trần; từ chối link bài viết / ảnh / video / nhóm và báo rõ link `/share/…` cần gửi qua bot).
 - Tạo `public.checklive_user_targets(p_uid)` — chỉ trả nick có `owner_uid` = đúng UID truyền vào.
-- Tạo `public.checklive_web_action(p_pin, p_action, p_url, p_note, p_name, p_owner_uid)` — mã PIN + đúng UID sở hữu; thêm link lưu trạng thái `pending` (Đang chờ) kèm ghi chú tối đa 300 ký tự. Vì mỗi link Facebook chỉ theo dõi 1 lần trong bảng, nếu nick đã được UID khác theo dõi thì web báo “Nick này đã có trong danh sách theo dõi.” (không lộ nick thuộc ai).
+- Tạo `public.checklive_web_action(p_action, p_url, p_note, p_name, p_owner_uid)` — **không cần mã PIN**, chỉ đúng UID sở hữu; thêm link lưu trạng thái `pending` (Đang chờ) kèm ghi chú tối đa 300 ký tự. Vì mỗi link Facebook chỉ theo dõi 1 lần trong bảng, nếu nick đã được UID khác theo dõi thì web báo “Nick này đã có trong danh sách theo dõi.” (không lộ nick thuộc ai).
 - Tạo `public.checklive_telegram_join(p_uid, p_name, p_test)` — lưu UID vào `checklive_subscribers` và gửi tin thử qua `pg_net` (`net.http_post` gọi `api.telegram.org/bot<token>/sendMessage`).
-- Thêm các khoá cấu hình mặc định `onesignal_app_id`, `onesignal_api_key`, `site_url`, `web_action_pin` (nếu chưa có).
-
-Đặt mã PIN quản lý web (bắt buộc nếu muốn thêm/sửa/xóa trên web; để trống = tắt các thao tác này):
-
-```sql
-update public.checklive_settings set value = 'PIN-CUA-BAN' where key = 'web_action_pin';
-```
+- Thêm các khoá cấu hình mặc định `onesignal_app_id`, `onesignal_api_key`, `site_url` (nếu chưa có).
 
 Đặt UID admin (người nhận cảnh báo + thấy nút điều khiển trên Telegram; nick cũ chưa có chủ cũng được gán cho UID này):
 
@@ -173,9 +167,8 @@ Các file service worker không đụng nhau: `sw.js` (giao diện, cache) và `
 
 - **Mở trang lần đầu:** trang hiện ô **Xem danh sách theo UID Telegram của bạn** — bấm **Mở bot Telegram lấy UID**, bấm **Start** trong bot để nhận UID (dãy số), quay lại trang bấm **Nhập UID để xem danh sách** → dán UID → **Lưu UID & gửi thử**. Danh sách nick của đúng UID đó hiện ra ngay. UID được ghi nhớ trên thiết bị (`localStorage`) cho các lần sau; muốn xem/đổi sang UID khác bấm **Nhận thông báo Telegram** → **✏️ Đổi UID**.
 - **Ai đã từng `/add` bằng bot:** nick thuộc đúng UID Telegram đã gửi `/add`; nhập đúng UID đó trên trang để thấy.
-- **Thao tác trên thẻ:** `⏸ Tạm dừng` / `▶️ Theo dõi tiếp`, `✏️ Sửa` (tên hiển thị + ghi chú), `📤 Gửi link` (chia sẻ / sao chép link), `🗑 Xóa`.
-- **Mã PIN:** lần đầu bấm một thao tác cần PIN, trang hỏi **mã PIN quản lý** (giá trị `web_action_pin` trong `checklive_settings`). Nhập đúng → thực hiện và ghi nhớ PIN trên thiết bị đó (`localStorage`) cho các lần sau. Nhập sai → báo “Mã PIN không đúng”.
-- **Thao tác đi qua webhook n8n** có mã PIN **và đúng UID sở hữu nick**; không sửa/xóa được nick của UID khác, không cần và không lộ khoá Supabase. Kết quả ghi vào `checklive_targets` ngay lập tức; trang tự tải lại danh sách theo UID và n8n dùng bảng này ở lượt quét kế tiếp.
+- **Thao tác trên thẻ:** `⏸ Tạm dừng` / `▶️ Theo dõi tiếp`, `✏️ Sửa` (tên hiển thị + ghi chú), `📤 Gửi link` (chia sẻ / sao chép link), `🗑 Xóa` — **không cần mã PIN**, bấm là thực hiện ngay.
+- **Thao tác đi qua webhook n8n** và **chỉ áp dụng cho nick thuộc đúng UID sở hữu**; không xem/sửa/xóa được nick của UID khác, không cần và không lộ khoá Supabase. Kết quả ghi vào `checklive_targets` ngay lập tức; trang tự tải lại danh sách theo UID và n8n dùng bảng này ở lượt quét kế tiếp.
 - **Thêm link + ghi chú trên web:** bấm **➕ Thêm link theo dõi** → dán link Facebook / username / ID số + ghi chú (tuỳ chọn, tối đa 300 ký tự) → **Thêm vào theo dõi**. Link chia sẻ rút gọn `/share/…` cần gửi qua bot Telegram bằng `/add`.
 
    Nick mới xuất hiện ngay ở trạng thái **ĐANG CHỜ**, gắn với **UID Telegram của bạn** (`owner_uid`) và được n8n kiểm tra ở lượt quét tới (khoảng 1 phút). Nếu link sai, link bài viết/ảnh/nhóm, nick đã có hoặc là link `/share/…`, biểu mẫu hiện lỗi tiếng Việt rõ ràng.
@@ -197,14 +190,13 @@ Các file service worker không đụng nhau: `sw.js` (giao diện, cache) và `
 - **Chờ cập nhật trạng thái:** tối đa 20 giây (trang tự làm mới qua webhook), hoặc bấm nút làm mới ↻ ở đầu trang.
 - **Nhập UID Telegram báo “UID Telegram phải là dãy số”:** chỉ dán phần số bot trả lời (không dán `@username` hay chữ). Nếu UID đúng mà không nhận được tin thử: kiểm tra `telegram_bot_token` trong `checklive_settings`, đã bật extension `pg_net` và đã chạy lại `supabase-public-read.sql`; sau đó bấm Start trong bot và **Gửi thử lại**.
 - **“Nick này đã có trong danh sách theo dõi.”:** mỗi link Facebook chỉ theo dõi 1 lần trong bảng; nếu nick đã thuộc UID khác thì web không tiết lộ nick thuộc ai và không cho thêm trùng.
-- **Mã PIN:** nếu quên, cập nhật lại `web_action_pin` trong `checklive_settings` (hoặc để trống để tắt thao tác trên web).
 
 ## 7. Ghi chú kỹ thuật & bảo mật
 
 - `js/app.js` dùng `fetch` gửi `application/x-www-form-urlencoded` tới `WEBHOOK_URL` với `cache: 'no-store'`; không có thư viện Supabase, không có anon key, không có service_role key, không có Realtime.
 - Các hàm SQL trong `supabase-public-read.sql` là `security definer`, `set search_path = public, pg_temp`; quyền thực thi chỉ cấp cho `service_role` (và chủ bảng là user Postgres mà n8n dùng). `anon` / `authenticated` bị thu hồi toàn bộ quyền bảng và hàm.
 - `checklive_user_targets` chỉ chọn đúng các cột cần hiển thị (không trả `last_notified_status`, `consecutive_errors`, `last_source`…), lọc `owner_uid = btrim(p_uid)` và giới hạn 1000 dòng.
-- `checklive_web_action` yêu cầu PIN (so sánh `md5`) và UID hợp lệ; mọi câu `update/delete` đều có điều kiện `owner_uid = v_owner`.
-- Hook n8n là endpoint công khai (giống mọi webhook); dữ liệu vẫn được giới hạn theo UID và thao tác ghi vẫn cần PIN. **Không** đặt khoá bí mật trong `config.js` hoặc trong mã nguồn trang.
+- `checklive_web_action` **không dùng mã PIN**; chỉ yêu cầu UID hợp lệ và mọi câu `select/update/delete` đều có điều kiện `owner_uid = v_owner`. Chỉ chủ nick (đúng UID Telegram) thao tác được trên nick của mình.
+- Hook n8n là endpoint công khai (giống mọi webhook); dữ liệu và thao tác ghi đều giới hạn theo UID sở hữu. **Không** đặt khoá bí mật trong `config.js` hoặc trong mã nguồn trang; không chia sẻ UID Telegram của mình cho người khác.
 - `checklive_telegram_join` không trả về bot token hay dữ liệu người nhận khác; chỉ trả `{ok, uid, test}`. Ai biết UID Telegram của người khác vẫn có thể đăng ký/gửi thử cho UID đó (tối đa 1 tin thử / 15 giây) — nếu cần chặt hơn, hãy bỏ qua `op=join` hoặc thêm xác thực.
 - Định dạng thời gian: `ngày/giờ/phút/giây`, bỏ đơn vị 0 ở đầu, giữ các đơn vị nhỏ hơn khi đã bắt đầu; dưới 1 giây hiện `N ms`. Thời gian đổi trạng thái + thời gian xử lý lấy từ `last_changed_at`, `last_latency_ms` do workflow quét ghi.

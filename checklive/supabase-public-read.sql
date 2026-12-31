@@ -3,7 +3,7 @@
 --   1) Tách dữ liệu theo UID Telegram: mỗi người chỉ đọc được nick của mình
 --      qua hàm checklive_user_targets(p_uid); KHÔNG mở đọc trực tiếp bảng
 --   2) Thêm link + ghi chú / Sửa / Tạm dừng / Theo dõi tiếp / Xóa trên web
---      qua hàm checklive_web_action + mã PIN + UID người thao tác
+--      qua hàm checklive_web_action + UID người thao tác (không cần mã PIN)
 --   3) Khách tự dán UID Telegram để nhận cảnh báo + gửi tin thử qua bot
 --      qua hàm checklive_telegram_join (dùng pg_net gọi Telegram Bot API)
 --
@@ -22,10 +22,9 @@
 --   * KHÔNG cấp quyền cho checklive_settings (fb_cookie, bot token, API key…)
 --     và checklive_subscribers (chat id khách) — chỉ service_role / hàm
 --     security definer đọc ghi.
---   * Mã PIN quản lý web: đặt trong checklive_settings.web_action_pin (để trống
---     = TẮT thêm/sửa/xóa trên web). Nên dùng PIN dài (≥ 8 ký tự), đổi định kỳ.
---   * UID Telegram là khoá tách dữ liệu: không chia sẻ UID của mình cho người
---     khác (ai biết UID có thể xem danh sách của UID đó).
+--   * Không dùng mã PIN: mọi thao tác web được phép khi đúng UID sở hữu nick;
+--     UID Telegram là khoá tách dữ liệu và bảo vệ ghi (không chia sẻ UID của
+--     mình cho người khác — ai biết UID có thể xem/thao tác nick của UID đó).
 -- ===========================================================================
 
 -- 0) pg_net: gửi tin thử Telegram từ hàm SQL (Supabase có sẵn extension này)
@@ -62,16 +61,12 @@ update public.checklive_targets
  where owner_uid is null
    and btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), '')) <> '';
 
--- 3) Khoá cấu hình (OneSignal, địa chỉ trang, mã PIN quản lý web) -------------
+-- 3) Khoá cấu hình (OneSignal, địa chỉ trang) ---------------------------------
 insert into public.checklive_settings (key, value) values
   ('onesignal_app_id', ''),
   ('onesignal_api_key', ''),
-  ('site_url', ''),
-  ('web_action_pin', '')
+  ('site_url', '')
 on conflict (key) do nothing;
-
--- Đặt mã PIN quản lý web (thay 'PIN-CUA-BAN' bằng mã PIN thật, ≥ 8 ký tự):
--- update public.checklive_settings set value = 'PIN-CUA-BAN' where key = 'web_action_pin';
 
 -- 4) Chuẩn hoá link Facebook người dùng dán trên web --------------------------
 --    Trả về {ok:true, url, handle, kind} hoặc {ok:false, error, message}.
@@ -298,12 +293,12 @@ $$;
 revoke all on function public.checklive_user_targets(text) from public, anon, authenticated;
 grant execute on function public.checklive_user_targets(text) to service_role;
 
--- 5) Hàm quản lý trên web (chỉ qua PIN + đúng UID sở hữu, không mở quyền ghi trực tiếp cho anon)
+-- 5) Hàm quản lý trên web (không cần PIN, chỉ đúng UID sở hữu; anon không gọi được)
 --    p_action: 'add' (p_url = link dán thô, p_note = ghi chú) | 'edit' | 'pause' | 'resume' | 'delete'
 --    p_owner_uid = UID Telegram của người thao tác; chỉ sửa/xóa nick thuộc UID này.
+drop function if exists public.checklive_web_action(text, text, text, text, text, text);
 drop function if exists public.checklive_web_action(text, text, text, text, text);
 create or replace function public.checklive_web_action(
-  p_pin text,
   p_action text,
   p_url text,
   p_note text default null,
@@ -315,7 +310,6 @@ security definer
 set search_path = public, pg_temp
 as $$
 declare
-  v_pin text;
   v_owner text := btrim(coalesce(p_owner_uid, ''));
   v_url text := btrim(coalesce(p_url, ''));
   v_action text := lower(btrim(coalesce(p_action, '')));
@@ -324,14 +318,6 @@ declare
   v_nurl text;
   v_note text;
 begin
-  select value into v_pin from public.checklive_settings where key = 'web_action_pin';
-  v_pin := btrim(coalesce(v_pin, ''));
-  if v_pin = '' then
-    return jsonb_build_object('ok', false, 'error', 'disabled');
-  end if;
-  if md5(coalesce(p_pin, '')) <> md5(v_pin) then
-    return jsonb_build_object('ok', false, 'error', 'pin');
-  end if;
   if v_owner !~ '^-?[0-9]{3,30}$' then
     return jsonb_build_object(
       'ok', false, 'error', 'uid',
@@ -417,8 +403,8 @@ begin
 end;
 $$;
 
-revoke all on function public.checklive_web_action(text, text, text, text, text, text) from public, anon, authenticated;
-grant execute on function public.checklive_web_action(text, text, text, text, text, text) to service_role;
+revoke all on function public.checklive_web_action(text, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.checklive_web_action(text, text, text, text, text) to service_role;
 
 -- 6) Khách tự đăng ký UID Telegram để nhận cảnh báo + gửi tin thử ------------
 --    - Lưu UID vào checklive_subscribers (channel 'telegram', verified = true).

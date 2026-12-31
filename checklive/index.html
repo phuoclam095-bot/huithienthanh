@@ -27,7 +27,7 @@
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <!-- Cấu hình + ứng dụng -->
   <script src="js/config.js?v=6" defer></script>
-  <script src="js/app.js?v=6" defer></script>
+  <script src="js/app.js?v=7" defer></script>
 </head>
 <body>
   <div class="orb orb-a" aria-hidden="true"></div>
@@ -203,7 +203,7 @@
           <textarea id="add-note" rows="3" maxlength="300" placeholder="Ghi chú (không bắt buộc)"></textarea>
         </label>
         <p class="form-error" id="add-error" hidden></p>
-        <p class="form-hint">Cần mã PIN quản lý để thêm link. Sau khi thêm, nick sẽ được kiểm tra ở lượt quét tới (trong khoảng 1 phút). Link chia sẻ rút gọn (/share/…) hãy gửi qua bot Telegram bằng <b>/add</b>.</p>
+        <p class="form-hint">Sau khi thêm, nick sẽ được kiểm tra ở lượt quét tới (trong khoảng 1 phút). Link chia sẻ rút gọn (/share/…) hãy gửi qua bot Telegram bằng <b>/add</b>.</p>
         <div class="form-actions">
           <button class="btn" type="button" data-close>Hủy</button>
           <button class="btn btn-primary" id="add-submit" type="submit">➕ Thêm vào theo dõi</button>
@@ -271,26 +271,6 @@
       </div>
       <p class="form-hint" id="notify-iphone" hidden>Trên iPhone / iPad: hãy cài ứng dụng vào Màn hình chính, mở ứng dụng từ biểu tượng CheckLive rồi bật thông báo tại đây.</p>
       <p class="form-hint">Bạn có thể tắt thông báo bất cứ lúc nào tại đây. Nếu lỡ chọn “Chặn”, hãy mở phần cài đặt của trình duyệt cho trang này và cho phép Thông báo.</p>
-    </div>
-  </div>
-
-  <!-- PIN luôn nằm cuối để hiện đè lên mọi hộp thoại khác (vd. hộp thêm link) -->
-  <div id="pin-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="pin-title">
-    <div class="modal-card modal-sm">
-      <button class="modal-close" type="button" data-close aria-label="Đóng">✕</button>
-      <h3 id="pin-title">🔒 Nhập mã PIN quản lý</h3>
-      <p class="modal-body" id="pin-desc">Nhập mã PIN để thực hiện thao tác thêm, sửa, tạm dừng hoặc xóa. Mã PIN sẽ được ghi nhớ trên thiết bị này.</p>
-      <form id="pin-form" class="form" novalidate>
-        <label class="field">
-          <span>Mã PIN</span>
-          <input id="pin-input" type="password" maxlength="64" placeholder="••••••" autocomplete="off">
-        </label>
-        <p class="form-error" id="pin-error" hidden></p>
-        <div class="form-actions">
-          <button class="btn" type="button" data-close>Hủy</button>
-          <button class="btn btn-primary" type="submit">Xác nhận</button>
-        </div>
-      </form>
     </div>
   </div>
 
