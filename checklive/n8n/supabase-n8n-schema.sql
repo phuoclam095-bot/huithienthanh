@@ -29,7 +29,8 @@ create table if not exists public.checklive_targets (
   kind text not null,
   display_name text,
   fb_uid text,
-  avatar_url text,                         -- ảnh đại diện Facebook (lấy khi tải trang lấy tên)
+  avatar_url text,                         -- ảnh đại diện (lấy khi tải trang lấy tên)
+  platform text not null default 'facebook', -- facebook | instagram | tiktok
   name_checked_at double precision,
   note text,
   status text not null default 'pending',
@@ -55,6 +56,7 @@ alter table public.checklive_targets add column if not exists owner_uid text;
 create index if not exists checklive_targets_owner_uid_idx on public.checklive_targets (owner_uid);
 alter table public.checklive_targets add column if not exists display_name text;
 alter table public.checklive_targets add column if not exists avatar_url text;
+alter table public.checklive_targets add column if not exists platform text not null default 'facebook';
 alter table public.checklive_targets add column if not exists fb_uid text;
 alter table public.checklive_targets add column if not exists name_checked_at double precision;
 alter table public.checklive_targets add column if not exists note text;

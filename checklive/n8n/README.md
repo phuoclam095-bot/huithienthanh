@@ -4,7 +4,7 @@ Bạn **không cần VPS** nếu đã có **n8n** (chạy 24/7 ở đâu cũng �
 
 | Thành phần | Vai trò |
 | --- | --- |
-| **n8n** (node Postgres + HTTP Request + Code) | “Máy chủ” chạy theo lịch: **mỗi 1 phút** dò Facebook bằng cookie, so trạng thái, gửi Telegram. Kiêm luôn bot Telegram cho khách (`/start`, `/add` — dò UID + trạng thái ngay khi thêm link) và **webhook cho trang web tĩnh** (`checklive-web-api.json` — trang không giữ khoá Supabase). |
+| **n8n** (node Postgres + HTTP Request + Code) | “Máy chủ” chạy theo lịch: **mỗi 1 phút** dò **Facebook / Instagram / TikTok** (chọn endpoint theo cột `platform`), so trạng thái, gửi Telegram. Kiêm luôn bot Telegram cho khách (`/start`, `/add` — dò trạng thái ngay khi thêm link, nhận cả link IG/TikTok) và **webhook cho trang web tĩnh** (`checklive-web-api.json` — trang không giữ khoá Supabase). |
 | **Supabase** (qua Postgres node) | Lưu cấu hình (`checklive_settings`), danh sách nick (`checklive_targets`), người nhận khách (`checklive_subscribers`). |
 | **Cookie Facebook** | Nằm trong bảng `checklive_settings` (khoá `fb_cookie`) — không nằm trong workflow. |
 | **Bot Telegram** | Gửi cảnh báo cho **chủ nick + admin**; khách dùng bot để tự đăng ký UID và thêm link kèm ghi chú; `/list` `/tim` chỉ thấy link của đúng UID người hỏi. |
@@ -68,7 +68,7 @@ on conflict (url) do nothing;
 ### Cách workflow quyết định LIVE / DIE / cảnh báo
 
 - Workflow dùng node **Lặp từng nick** (mỗi lần 1 nick) để đo **thời gian xử lý riêng của từng nick**; tổng thời gian cả lượt tính từ lúc `Chuẩn bị kiểm tra` tới lúc `Phân loại`.
-- Với mỗi nick: gọi `https://mbasic.facebook.com/<username|profile.php?id=…>` bằng **User-Agent ứng dụng Facebook (iOS)**, **không theo redirect**. Nick dạng `profile.php?id=…` dò **không kèm cookie** (vì mbasic + cookie trả trang “Bạn tạm thời bị chặn” HTTP 200); nick username dò kèm cookie:
+- Với mỗi nick **Facebook**: gọi `https://mbasic.facebook.com/<username|profile.php?id=…>` bằng **User-Agent ứng dụng Facebook (iOS)**, **không theo redirect**. Với **Instagram**: gọi API `https://www.instagram.com/api/v1/users/web_profile_info/?username=<username>` kèm `x-ig-app-id: 936619743392459` — có `data.user.username` khớp → LIVE (lấy `full_name`, `profile_pic_url_hd`, `id`); JSON báo không tìm thấy/user=null → DIE; còn lại unknown/error. Với **TikTok**: gọi `https://www.tiktok.com/oembed?url=https://www.tiktok.com/@<username>` — 200 + `author_name` khớp → LIVE; 400/404 báo không tồn tại → DIE; còn lại unknown/error; tên/avatar lấy thêm từ trang hồ sơ TikTok nếu có. Nick dạng `profile.php?id=…` dò **không kèm cookie** (vì mbasic + cookie trả trang “Bạn tạm thời bị chặn” HTTP 200); nick username dò kèm cookie:
   - redirect `fb://profile/?id=<UID>` (hoặc `fb://page/…`) → **LIVE**, lưu thêm `fb_uid`.
   - redirect `https://…/profile.php?id=<UID>`, `https://…/people/<tên>/<UID>`, `https://…/<username>` → **LIVE** (Facebook có lúc trả Location https thay vì `fb://`), lưu `fb_uid` nếu có.
   - redirect `fb://feed/…` → **DIE** (không tìm thấy hồ sơ).
