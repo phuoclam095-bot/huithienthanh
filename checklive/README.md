@@ -71,11 +71,9 @@ window.CHECKLIVE_CONFIG = {
 
 ## 3. Đưa lên GitHub Pages
 
-> 🚀 **Bản đang chạy (đã triển khai):**
-> - GitHub Pages: <https://phuoclam095-bot.github.io/huithienthanh/checklive/>
-> - Tên miền riêng (nếu dùng): <http://chonanhnhanh.vn/huithienthanh/checklive/>
+> 🚀 **Bản đang chạy (Vercel):** <https://huithienthanh.vercel.app/checklive/>
 >
-> Trang nằm ở **thư mục con `checklive/`** trong repo `phuoclam095-bot/huithienthanh` — **không** ghi đè các file ở thư mục gốc (trang Hụi Thiên Thanh đang chạy ở `/huithienthanh/`). Khi cập nhật, chỉ thay các file trong `checklive/` (giữ nguyên đường dẫn tương đối và các file gốc).
+> Trang nằm ở **thư mục con `checklive/`** trong repo `phuoclam095-bot/huithienthanh` — Vercel tự triển khai lại khi repo cập nhật. **Không** ghi đè các file ở thư mục gốc (trang Hụi Thiên Thanh đang chạy ở `https://huithienthanh.vercel.app/`). Khi cập nhật, chỉ thay các file trong `checklive/` (giữ nguyên đường dẫn tương đối và các file gốc). Địa chỉ chạy chính thức là đường dẫn Vercel ở trên — **không** dùng `chonanhnhanh.vn` hay `github.io` cho CheckLive.
 
 **Tự triển khai lại (thủ công):** upload **toàn bộ nội dung bên trong `site/`** vào thư mục `checklive/` của repo (không upload `data/`, cookie, token hay `.env`). Ví dụ với repo `phuoclam095-bot/huithienthanh`: tạo/đổi các file trong `checklive/index.html`, `checklive/css/…`, `checklive/js/…`… rồi Commit; Pages tự build lại sau 1–2 phút.
 
@@ -107,7 +105,8 @@ Rồi bật Pages như bước 3.
 
 1. Tạo tài khoản <https://onesignal.com> → **New App / Create App** → chọn **Web**.
 2. Nhập **Site Name** (CheckLive) và **Site URL** = đúng origin trang của bạn:
-   - `https://<tai-khoan>.github.io` (nếu dùng user site) hoặc `https://checklive.tenmien.com` (custom domain).
+   - Bản đang chạy: `https://huithienthanh.vercel.app` (trang CheckLive ở `/checklive/`).
+   - Hoặc `https://<tai-khoan>.github.io` (nếu dùng user site) / `https://checklive.tenmien.com` (custom domain).
    - Khi test local có thể thêm app riêng với Site URL `http://localhost:8790` (bật tuỳ chọn *Treat HTTP localhost as HTTPS*).
 3. Chọn kiểu tích hợp **Custom Code** (trang tự khai báo service worker trong code) — không cần dán snippet của OneSignal, trang đã có sẵn:
    - SDK: `https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js`
@@ -139,7 +138,7 @@ Rồi bật Pages như bước 3.
    insert into public.checklive_settings (key, value) values
      ('onesignal_app_id',  'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'),
      ('onesignal_api_key', 'os_v2_app_...'),                 -- App API Key: OneSignal → Settings → Keys & IDs
-     ('site_url',          'https://<tai-khoan>.github.io/<repo>')
+     ('site_url',          'https://huithienthanh.vercel.app/checklive')  -- không có dấu / ở cuối
    on conflict (key) do update set value = excluded.value;
    ```
    - `site_url` để trống cũng được: khi đó thông báo đẩy dùng thẳng link Facebook làm URL.
