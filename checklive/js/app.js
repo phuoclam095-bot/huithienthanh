@@ -392,7 +392,10 @@
 
   /* ------------------------------------------------------------------ render: stats / tabs */
   function renderStats(counts) {
-    $('#stat-total').textContent = String(counts.all);
+    // Hàng thống kê riêng đã bỏ để tránh lặp với các tab lọc trạng thái (số lượng nằm ngay trên tab).
+    var total = $('#stat-total');
+    if (!total) return;
+    total.textContent = String(counts.all);
     $('#stat-live').textContent = String(counts.live);
     $('#stat-die').textContent = String(counts.die);
     $('#stat-wait').textContent = String(counts.wait);
@@ -598,7 +601,6 @@
     renderReferralBanner();
     updateBulkButtons();
     var all = sortTargets(state.targets);
-    renderStats(countTargets(all));
     renderNotice();
 
     var sortSel = $('#sort-by');
