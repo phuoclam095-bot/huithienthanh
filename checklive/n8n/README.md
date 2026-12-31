@@ -190,13 +190,14 @@ Trang web tĩnh ở [`../site/`](../site/README.md) **không chứa khoá Supaba
 
 Workflow gồm 14 node: **Webhook CheckLive** (`POST /checklive-web`, CORS `*`) → **Chuẩn hoá yêu cầu** → **Postgres xử lý** → **Chuẩn bị dò nick** → **Có cần dò ngay?** (IF). Khi chỉ đọc danh sách / thao tác khác: nhánh false → **Trả lời** → **Trả về web**. Khi vừa thêm link thành công: nhánh true → **Dò trạng thái ngay** (mbasic, UA app Facebook) → **Đọc kết quả dò** → **Lấy tên & avatar ngay** (trang hồ sơ + cookie) → **Ghép kết quả nick** → **Cập nhật nick mới** (Postgres) → **Trả lời sau cập nhật** → **Trả về web (sau cập nhật)** — nhờ vậy nick thêm trên web có ngay trạng thái LIVE/DIE + tên FB + UID + ảnh đại diện như bot `/add`, không phải chờ lượt quét sau. Node **Postgres xử lý** và **Cập nhật nick mới** đều cần chọn credential Postgres/Supabase đã liên kết.
 
-**Đăng nhập web bằng Telegram Login Widget + token phiên:** web KHÔNG còn ô nhập UID tay. Người dùng bấm **Đăng nhập bằng Telegram** (cần BotFather `/setdomain huithienthanh.vercel.app` cho `@Dvfb_live_bot`); web gửi dữ liệu Telegram (`op=login`) → `checklive_telegram_login(p_user)` kiểm tra chữ ký HMAC-SHA256 bằng `telegram_bot_token`, hạn `auth_date` 24 giờ → cấp token phiên 30 ngày (DB chỉ lưu hash trong `checklive_web_sessions`). Mọi op khác gửi kèm **token phiên**; node Postgres gọi `checklive_session_uid(token)` để tự suy ra UID — **không nhận `uid` từ trình duyệt**; thiếu/sai/hết hạn token trả `{"ok":false,"error":"auth"}`.
+**Đăng nhập web bằng link bot Telegram + token phiên:** web KHÔNG còn ô nhập UID tay và KHÔNG dùng Telegram Login Widget (tránh xác minh điện thoại trên trình duyệt). Web gọi `op=login_start` → `checklive_login_start()` tạo mã 32 ký tự (bảng `checklive_login_requests`, hạn 10 phút) → hiện nút **Mở Telegram để đăng nhập** (`https://t.me/Dvfb_live_bot?start=cl_<mã>`). Người dùng bấm Start trong Telegram; **workflow bot** nhận `/start cl_<mã>` và ở node `Lưu người nhận` ghi `uid = from.id` (UID thật Telegram cung cấp), `status='confirmed'`. Web hỏi `op=login_check` mỗi 2 giây → `checklive_login_poll(code)` chuyển `confirmed → used` nguyên tử và cấp token phiên 30 ngày (DB chỉ lưu hash trong `checklive_web_sessions`). Mọi op dữ liệu gửi kèm **token phiên**; node Postgres gọi `checklive_session_uid(token)` để tự suy ra UID — **không nhận `uid` từ trình duyệt**; thiếu/sai/hết hạn token trả `{"ok":false,"error":"auth"}`. Không cần `/setdomain` BotFather.
 
 Các `op` trang gửi lên (dạng form `application/x-www-form-urlencoded`):
 
 | `op` | Trường gửi kèm | Hàm SQL trong Postgres | Kết quả |
 | --- | --- | --- | --- |
-| `login` | `user` (JSON Telegram Login Widget: `id`, `first_name`, `username`, `auth_date`, `hash`...) | `checklive_telegram_login(user)` | `{ok:true, token, uid, name, expires_at}` hoặc `{ok:false, error:'hash'|'expired'|'no_bot'}` |
+| `login_start` | (không) | `checklive_login_start()` | `{ok:true, code, expires_at}` — mã 32 ký tự hạn 10 phút |
+| `login_check` | `code` | `checklive_login_poll(code)` | `{ok:true, status:'pending'}` hoặc `{ok:true, status:'confirmed', token, uid, name, expires_at}` / `{ok:false, error:'expired'|'used'|'code'}` |
 | `logout` | `token` | `checklive_logout(token)` | `{ok:true}` — xoá phiên |
 | `targets` | `token` | `checklive_session_uid(token)` → `checklive_user_targets(uid)` | `{ok:true, targets:[...]}` — chỉ nick có `owner_uid` = UID của phiên |
 | `action` | `token`, `action` (`add`/`edit`/`pause`/`resume`/`delete`), `url`, `note`, `name` | `checklive_session_uid(token)` → `checklive_web_action(action, url, note, name, uid)` | `{ok:true}` hoặc `{ok:false, error:'exists'|'not_found'|...}` (không cần PIN, chỉ đúng UID sở hữu) |
@@ -204,12 +205,10 @@ Các `op` trang gửi lên (dạng form `application/x-www-form-urlencoded`):
 
 Cài đặt:
 
-1. Chạy `site/supabase-public-read.sql` trong Supabase SQL Editor (thêm `owner_uid`, `avatar_url`, gán nick cũ cho admin, tạo các hàm SQL + bảng `checklive_web_sessions`, bật `pgcrypto`; thu hồi quyền `anon`).
-2. Trong Telegram: **@BotFather** → `/setdomain` → chọn `@Dvfb_live_bot` → gửi `huithienthanh.vercel.app`.
-3. Trong n8n: **Import from File** → `checklive-web-api.json`.
-4. Mở **2 node Postgres** (**Postgres xử lý** và **Cập nhật nick mới**) → chọn **credential Postgres/Supabase đã liên kết sẵn** (cùng credential với workflow quét/bot).
-5. **Save → Active** → mở node **Webhook CheckLive**, copy **Production URL** (`https://<n8n>/webhook/checklive-web`).
-6. `WEBHOOK_URL` trong `site/js/config.js` đã điền sẵn URL webhook; nếu đổi n8n thì cập nhật lại rồi deploy `site/`.
+1. Chạy `site/supabase-public-read.sql` trong Supabase SQL Editor (thêm `owner_uid`, `avatar_url`, gán nick cũ cho admin, tạo các hàm SQL + bảng `checklive_web_sessions`, `checklive_login_requests`, bật `pgcrypto`; thu hồi quyền `anon`).
+2. Trong n8n: **Import from File** → `checklive-web-api.json` và `checklive-telegram-bot.json` (bản mới có xác nhận `login_code` ở `Lưu người nhận`).
+3. Workflow web: mở **2 node Postgres** (**Postgres xử lý** và **Cập nhật nick mới**) → chọn **credential Postgres/Supabase đã liên kết sẵn**. Workflow bot: chọn credential Postgres ở 4 node + Telegram Trigger → **Save → Active** cả hai.
+4. Mở node **Webhook CheckLive** (workflow web) → copy **Production URL** (`https://<n8n>/webhook/checklive-web`); `WEBHOOK_URL` trong `site/js/config.js` đã điền sẵn URL này, nếu đổi n8n thì cập nhật lại rồi deploy `site/`.
 
 Thử nhanh bằng curl (không token phải bị từ chối):
 
@@ -260,6 +259,6 @@ Muốn có **cả hai**: chạy web CheckLive trên máy (hoặc Tunnel) → Cà
 ## 7. Bảo mật
 
 - Workflow **không chứa** URL/key Supabase — chỉ dùng credential Postgres đã lưu trong n8n (n8n mã hoá credential bằng `N8N_ENCRYPTION_KEY`). Bảo vệ tài khoản n8n (bật 2FA, không chia sẻ workflow/credential). Trang web tĩnh cũng **không chứa** khoá Supabase: chỉ gọi webhook `checklive-web-api.json`, node Postgres phía n8n mới đọc/ghi Supabase.
-- Webhook `POST /webhook/checklive-web` là endpoint công khai (giống mọi webhook n8n) nhưng **mọi op dữ liệu đều cần token phiên hợp lệ** (trừ `login`/`logout`): token phiên chỉ được cấp sau khi Telegram Login Widget có chữ ký HMAC-SHA256 hợp lệ với bot token; server tự suy ra UID từ token, **không nhận `uid` từ trình duyệt**. Thao tác ghi (thêm/sửa/tạm dừng/xóa) **không cần mã PIN** nhưng chỉ thực hiện được trên nick có `owner_uid` = đúng UID của phiên; trang không trả về UID của người khác khi thêm trùng link.
+- Webhook `POST /webhook/checklive-web` là endpoint công khai (giống mọi webhook n8n) nhưng **mọi op dữ liệu đều cần token phiên hợp lệ** (trừ `login_start`/`login_check`/`logout`): token phiên chỉ được cấp sau khi chính tài khoản Telegram bấm Start xác nhận mã `?start=cl_<mã>` trong bot (UID thật `from.id`); server tự suy ra UID từ token, **không nhận `uid` từ trình duyệt**. Thao tác ghi (thêm/sửa/tạm dừng/xóa) **không cần mã PIN** nhưng chỉ thực hiện được trên nick có `owner_uid` = đúng UID của phiên; trang không trả về UID của người khác khi thêm trùng link.
 - `checklive_settings` chứa `fb_cookie` + bot token dạng văn bản; các bảng đã bật RLS, chỉ `service_role`/user `postgres` đọc ghi. Không đưa service_role key vào trình duyệt hay repo.
 - Cookie Facebook là phiên đăng nhập — dùng tài khoản phụ, không chia sẻ file SQL đã điền giá trị thật.
