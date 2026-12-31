@@ -1057,6 +1057,8 @@
       days: Number((state.access && state.access.days) || state.payDays || 30),
     };
     showPaywall(info, { blocked: false });
+    // Khách vừa bấm nút Thanh toán → tạo mã QR ngay; còn màn hình hết hạn tự hiện thì phải bấm nút mới tạo.
+    startPaywall();
   }
   function closePayment() {
     if (!state.paywall || state.paywallBlocked) return;
