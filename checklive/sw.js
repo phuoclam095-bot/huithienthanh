@@ -1,11 +1,13 @@
 /* CheckLive static PWA service worker — network-first cho file cùng origin (để cập nhật
  * js/config.js / giao diện mới ngay khi online), cache dự phòng khi offline.
  * OneSignal có service worker riêng ở push/onesignal/OneSignalSDKWorker.js (không đụng nhau). */
-const CACHE = 'checklive-static-v22';
+const CACHE = 'checklive-static-v23';
 const SHELL = [
   './',
   './index.html',
+  './pr.html',
   './css/style.css',
+  './css/pr.css',
   './js/config.js',
   './js/app.js',
   './manifest.webmanifest',

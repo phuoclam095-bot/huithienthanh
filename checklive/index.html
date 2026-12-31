@@ -21,13 +21,13 @@
   <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icons/favicon-16.png" sizes="16x16" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/style.css?v=11">
+  <link rel="stylesheet" href="css/style.css?v=12">
 
   <!-- OneSignal Web SDK v16 -->
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <!-- Cấu hình + ứng dụng -->
   <script src="js/config.js?v=8" defer></script>
-  <script src="js/app.js?v=20" defer></script>
+  <script src="js/app.js?v=21" defer></script>
 </head>
 <body>
   <div class="orb orb-a" aria-hidden="true"></div>
@@ -73,7 +73,7 @@
         </div>
         <p class="form-hint" id="tg-login-hint" style="white-space: pre-line;">Đang tạo mã đăng nhập…</p>
         <div class="gate-actions" style="margin-top:12px;">
-          <button class="btn" type="button" id="admin-login-open">🔑 Quản trị viên đăng nhập</button>
+          <a class="btn gate-pr-btn" href="pr.html" id="pr-link">✨ Tìm hiểu dịch vụ CheckLive</a>
         </div>
       </div>
     </section>
@@ -175,7 +175,7 @@
   </main>
 
   <footer class="footer">
-    <span>⚡ <strong>CheckLive</strong> · Cập nhật tự động · Thông báo khi nick đổi trạng thái</span>
+    <span>⚡ <strong>CheckLive</strong> · Cập nhật tự động · Thông báo khi nick đổi trạng thái · <a href="pr.html">Giới thiệu dịch vụ</a></span>
     <span id="footer-count" class="footer-count"></span>
   </footer>
 
@@ -238,7 +238,7 @@
           <textarea id="add-note" rows="3" maxlength="300" placeholder="Ghi chú (không bắt buộc)"></textarea>
         </label>
         <p class="form-error" id="add-error" hidden></p>
-        <p class="form-hint">Sau khi thêm, nick sẽ được kiểm tra ở lượt quét tới (trong khoảng 1 phút). Link chia sẻ rút gọn (/share/…) hãy gửi qua bot Telegram bằng <b>/add</b>.</p>
+        <p class="form-hint">Sau khi thêm, nick sẽ được kiểm tra ngay và tự cập nhật ở lượt quét tới (trong khoảng 1 phút). Link chia sẻ rút gọn (/share/…) được tự mở thành hồ sơ/Trang khi thêm.</p>
         <div class="form-actions">
           <button class="btn" type="button" data-close>Hủy</button>
           <button class="btn btn-primary" id="add-submit" type="submit">➕ Thêm vào theo dõi</button>
@@ -306,25 +306,6 @@
       </div>
       <p class="form-hint" id="notify-iphone" hidden>Trên iPhone / iPad: hãy cài ứng dụng vào Màn hình chính, mở ứng dụng từ biểu tượng CheckLive rồi bật thông báo tại đây.</p>
       <p class="form-hint">Bạn có thể tắt thông báo bất cứ lúc nào tại đây. Nếu lỡ chọn “Chặn”, hãy mở phần cài đặt của trình duyệt cho trang này và cho phép Thông báo.</p>
-    </div>
-  </div>
-
-  <div id="admin-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="admin-title">
-    <div class="modal-card modal-sm">
-      <button class="modal-close" type="button" data-close aria-label="Đóng">✕</button>
-      <h3 id="admin-title">🔑 Đăng nhập quản trị</h3>
-      <p class="modal-body">Dành cho quản trị viên: nhập khoá quản trị để vào thẳng trang, xem và quản lý toàn bộ danh sách của tất cả người dùng (không cần đăng nhập Telegram).</p>
-      <form id="admin-form" class="form" novalidate>
-        <label class="field">
-          <span>Khoá quản trị</span>
-          <input id="admin-key" type="password" maxlength="200" autocomplete="off" placeholder="Nhập khoá quản trị">
-        </label>
-        <p class="form-error" id="admin-error" hidden></p>
-        <div class="form-actions">
-          <button class="btn" type="button" data-close>Hủy</button>
-          <button class="btn btn-primary" id="admin-submit" type="submit">Đăng nhập quản trị</button>
-        </div>
-      </form>
     </div>
   </div>
 

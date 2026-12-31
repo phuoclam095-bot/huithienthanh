@@ -865,6 +865,10 @@ h1 {
 .pay-initial .form-hint { max-width: 520px; margin: 10px auto 0; }
 .btn-pay { background: linear-gradient(135deg, #f59e0b, #f97316); color: #fff; border-color: transparent; }
 .btn-pay:hover { filter: brightness(1.05); }
+.gate-pr-btn { color: var(--accent-2); border-color: rgba(6, 182, 212, .35); background: var(--cyan-soft); }
+.gate-pr-btn:hover { border-color: var(--accent-2); }
+.footer a { color: var(--accent-2); text-decoration: none; }
+.footer a:hover { text-decoration: underline; }
 
 /* ---------------------------------------------------------------- footer */
 .footer {

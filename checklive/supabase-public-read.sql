@@ -82,11 +82,14 @@ insert into public.checklive_settings (key, value) values
   ('bank_account_no', '100884944760'),
   ('bank_account_name', 'LAM NAM PHUOC'),
   ('sepay_webhook_secret', ''),
-  -- Khoá đăng nhập quản trị web (admin bỏ qua đăng nhập Telegram, thấy toàn bộ dữ liệu)
-  ('admin_web_key', ''),
-  -- Tạm khoá quyền admin để test như người dùng thường: epoch giây đến khi hết khoá; '0' = admin bình thường
+  -- Admin là UID Telegram trong telegram_chat_id (telegram_chat_id = UID admin vĩnh viễn, miễn phí, thấy toàn bộ).
+  -- Không còn đăng nhập quản trị bằng khoá web; admin_lock_until luôn '0' (không tạm khoá admin).
   ('admin_lock_until', '0')
 on conflict (key) do nothing;
+
+-- Admin Telegram vĩnh viễn: mở khoá admin (nếu trước đây đã bật tạm khoá) và xoá khoá đăng nhập quản trị web cũ
+update public.checklive_settings set value = '0' where key = 'admin_lock_until' and value <> '0';
+delete from public.checklive_settings where key = 'admin_web_key';
 
 -- 3b) Khoá chặt bảng cấu hình + người nhận (chứa bot token, cookie, secret SePay, API key OneSignal)
 --     Chạy lại an toàn mỗi lần; KHÔNG cấp cho anon/authenticated/public — chỉ service_role / chủ bảng (n8n).
@@ -784,40 +787,16 @@ grant execute on function public.checklive_session_uid(text) to service_role;
 revoke all on function public.checklive_logout(text) from public, anon, authenticated;
 grant execute on function public.checklive_logout(text) to service_role;
 
--- Đăng nhập quản trị web bằng khoá admin_web_key: bỏ qua đăng nhập Telegram,
--- tạo phiên cho đúng UID admin trong telegram_chat_id; admin thấy toàn bộ dữ liệu.
+-- Bỏ hẳn đăng nhập quản trị bằng khoá web (không còn cửa hậu admin_web_key).
+-- Admin chỉ đăng nhập bằng Telegram; UID admin lấy từ telegram_chat_id (mặc định 5947873490), là admin vĩnh viễn.
+-- Giữ stub luôn báo 'disabled' (không đọc khoá, không tạo phiên) để workflow bản cũ chưa import lại không bị lỗi SQL.
 create or replace function public.checklive_admin_login(p_key text)
 returns jsonb
-language plpgsql
-security definer
-set search_path = public, extensions, pg_temp
+language sql
+immutable
+set search_path = public, pg_temp
 as $$
-declare
-  v_key text;
-  v_admin text;
-  v_session text;
-  v_expires timestamptz;
-begin
-  select btrim(coalesce((select value from public.checklive_settings where key = 'admin_web_key'), '')) into v_key;
-  select btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), '')) into v_admin;
-  if v_key = '' then
-    return jsonb_build_object('ok', false, 'error', 'disabled', 'message', 'Chưa bật đăng nhập quản trị web.');
-  end if;
-  if v_admin !~ '^-?[0-9]{3,30}$' then
-    return jsonb_build_object('ok', false, 'error', 'no_admin', 'message', 'Chưa cấu hình UID admin trong telegram_chat_id.');
-  end if;
-  -- So sánh SHA-256 thay vì MD5; khoá quản trị chỉ lưu trong checklive_settings (không ở trình duyệt/repo)
-  if encode(digest(coalesce(p_key, ''), 'sha256'), 'hex') <> encode(digest(v_key, 'sha256'), 'hex') then
-    return jsonb_build_object('ok', false, 'error', 'key', 'message', 'Khoá quản trị không đúng.');
-  end if;
-  v_session := encode(gen_random_bytes(32), 'hex');
-  v_expires := now() + interval '30 days';
-  insert into public.checklive_web_sessions (token_hash, uid, name, expires_at, last_seen_at)
-  values (encode(digest(v_session, 'sha256'), 'hex'), v_admin, 'Admin', v_expires, now());
-  delete from public.checklive_web_sessions where expires_at < now();
-  return jsonb_build_object('ok', true, 'token', v_session, 'uid', v_admin, 'name', 'Admin',
-    'expires_at', floor(extract(epoch from v_expires)), 'admin', true);
-end;
+  select jsonb_build_object('ok', false, 'error', 'disabled', 'message', 'Đăng nhập quản trị bằng khoá web đã bị tắt. Hãy đăng nhập bằng Telegram.');
 $$;
 revoke all on function public.checklive_admin_login(text) from public, anon, authenticated;
 grant execute on function public.checklive_admin_login(text) to service_role;
