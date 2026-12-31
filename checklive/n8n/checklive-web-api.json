@@ -43,7 +43,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Nhận yêu cầu từ trang web tĩnh (form hoặc JSON) và chuẩn hoá để gọi 1 câu SQL.\nconst first = $input.first().json || {};\nlet body = first.body || {};\nif (typeof body === 'string') {\n  try { body = JSON.parse(body); } catch (e) { body = {}; }\n}\nfunction s(v) { return v === undefined || v === null ? '' : String(v); }\nconst rawTest = s(body.test).trim().toLowerCase();\nlet userJson = '';\nif (body.user && typeof body.user === 'object') userJson = JSON.stringify(body.user);\nelse if (typeof body.user === 'string' && body.user.trim().charAt(0) === '{') userJson = body.user.trim();\nconst req = {\n  op: s(body.op).trim().toLowerCase(),\n  token: s(body.token).trim(),\n  code: s(body.code).trim().toLowerCase(),\n  admin_key: s(body.key),\n  user_json: userJson,\n  action: s(body.action).trim().toLowerCase(),\n  url: s(body.url).trim(),\n  note: s(body.note),\n  name: s(body.name),\n  test: !(rawTest === '0' || rawTest === 'false' || rawTest === 'no'),\n};\nreturn [{ json: { req_json: JSON.stringify([req]), req: req } }];\n"
+        "jsCode": "// Nhận yêu cầu từ trang web tĩnh (form hoặc JSON) và chuẩn hoá để gọi 1 câu SQL.\nconst first = $input.first().json || {};\nlet body = first.body || {};\nif (typeof body === 'string') {\n  try { body = JSON.parse(body); } catch (e) { body = {}; }\n}\nfunction s(v) { return v === undefined || v === null ? '' : String(v); }\nconst rawTest = s(body.test).trim().toLowerCase();\nlet userJson = '';\nif (body.user && typeof body.user === 'object') userJson = JSON.stringify(body.user);\nelse if (typeof body.user === 'string' && body.user.trim().charAt(0) === '{') userJson = body.user.trim();\nconst req = {\n  op: s(body.op).trim().toLowerCase(),\n  token: s(body.token).trim(),\n  code: s(body.code).trim().toLowerCase(),\n  admin_key: s(body.key),\n  user_json: userJson,\n  action: s(body.action).trim().toLowerCase(),\n  url: s(body.url).trim(),\n  note: s(body.note),\n  name: s(body.name),\n  test: !(rawTest === '0' || rawTest === 'false' || rawTest === 'no'),\n};\n// Link chia sẻ rút gọn Facebook (facebook.com/share/<mã>[/], share.php/...): cần mở redirect\n// trước khi chuẩn hoá để biết hồ sơ/Trang đích (giống bot Telegram /add).\nfunction sharePathOf(raw) {\n  let v = s(raw).trim();\n  if (!v) return '';\n  if (!/^https?:\\/\\//i.test(v)) {\n    if (/^(www\\.|m\\.|mbasic\\.|web\\.|free\\.)?(facebook\\.com|fb\\.com)\\//i.test(v)) v = 'https://' + v;\n    else return '';\n  }\n  const m = v.match(/^https?:\\/\\/([^\\/?#]+)([^?#]*)/i);\n  if (!m) return '';\n  let host = m[1].toLowerCase().replace(/:[0-9]+$/, '');\n  if (host.indexOf('www.') === 0) host = host.slice(4);\n  if (['facebook.com','m.facebook.com','mbasic.facebook.com','web.facebook.com','free.facebook.com','fb.com','m.fb.com'].indexOf(host) === -1) return '';\n  const segs = (m[2] || '').split('/').filter(Boolean);\n  if (segs.length < 2) return '';\n  const first = segs[0].toLowerCase();\n  if (first !== 'share' && first !== 'share.php') return '';\n  return segs.map((x) => { try { return encodeURIComponent(decodeURIComponent(x)); } catch (e) { return encodeURIComponent(x); } }).join('/');\n}\nconst sharePath = (req.op === 'action' && req.action === 'add') ? sharePathOf(req.url) : '';\nreturn [{ json: { req_json: JSON.stringify([req]), req: req, share: !!sharePath, share_path: sharePath } }];\n"
       },
       "id": "a1b2c3d4-0002-4a02-9b02-000000000002",
       "name": "Chuẩn hoá yêu cầu",
@@ -53,7 +53,103 @@
         -420,
         0
       ],
-      "notes": "op = login_start | login_check | logout | member | payment_start | payment_status | targets | action | join. Mọi op dữ liệu cần token phiên và còn hạn dùng thử/gói (admin miễn phí); server tự suy ra UID, KHÔNG nhận uid từ trình duyệt."
+      "notes": "op = login_start | login_check | logout | member | payment_start | payment_status | targets | action | join. Mọi op dữ liệu cần token phiên và còn hạn dùng thử/gói (admin miễn phí); server tự suy ra UID, KHÔNG nhận uid từ trình duyệt. Link facebook.com/share/<mã> được đánh dấu để mở redirect trước khi chuẩn hoá."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a1b2c3d4-0015-4a15-9b15-000000000015",
+              "leftValue": "={{ $json.share }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0015-4a15-9b15-000000000015",
+      "name": "Có phải link share?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://mbasic.facebook.com/' + ($json.share_path || '') }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/478.0.0.40.109;FBBV/640000000;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/17.5;FBSS/3;FBID/phone;FBLC/vi_VN;FBOP/5]"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false,
+              "maxRedirects": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "a1b2c3d4-0016-4a16-9b16-000000000016",
+      "name": "Dò link share",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -20,
+        -120
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Link facebook.com/share/<mã>: gọi mbasic bằng User-Agent app Facebook, không theo redirect — đọc Location fb://profile/?id=... hoặc https://.../profile.php?id=... / https://.../username."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Phân giải link chia sẻ rút gọn facebook.com/share/<mã> → hồ sơ/Trang đích (giống bot Telegram /add).\nconst norm = $('Chuẩn hoá yêu cầu').first().json || {};\nconst req0 = norm.req || {};\nconst res = $input.first().json || {};\nconst headers = res.headers || {};\nlet loc = '';\nfor (const k of Object.keys(headers)) {\n  if (k.toLowerCase() === 'location') {\n    const v = headers[k];\n    loc = Array.isArray(v) ? String(v[0] || '') : String(v || '');\n    break;\n  }\n}\nconst RESERVED = ['groups','share','share.php','sharer','sharer.php','events','watch','marketplace','reels','reel','stories','story','story.php','login','login.php','logout.php','photo.php','photo','photos','video','videos','hashtag','gaming','help','home.php','index.php','messages','notifications','friends','bookmarks','fundraisers','ads','business','settings','policies','privacy','search','live','notes','questions','lists','pokes','gifts','pages','people','profile.php','permalink.php','dialog','plugins','connect','checkpoint','legal','about','careers','developers','instagram','terms','mobile','l.php'];\nconst decodePart = (value) => {\n  try { return decodeURIComponent(String(value || '').replace(/\\+/g, ' ')); } catch (e) { return String(value || ''); }\n};\nconst queryValue = (query, key) => {\n  const parts = String(query || '').split('&');\n  for (let i = 0; i < parts.length; i++) {\n    const p = parts[i];\n    if (!p) continue;\n    const eq = p.indexOf('=');\n    const k = eq === -1 ? p : p.slice(0, eq);\n    if (decodePart(k).toLowerCase() === key) return decodePart(eq === -1 ? '' : p.slice(eq + 1));\n  }\n  return '';\n};\nconst targetFromLocation = (rawLoc) => {\n  let v = String(rawLoc || '').trim();\n  if (!v) return null;\n  let m = v.match(/^fb:\\/\\/(profile|page)\\/[^?]*\\?(?:.*&)?id=(\\d{1,30})/i);\n  if (m) return { uid: m[2], handle: m[2], kind: 'profile', label: 'hồ sơ ID ' + m[2] };\n  let guard = 0;\n  while (guard < 2) {\n    guard++;\n    const um = v.match(/^https?:\\/\\/[^\\/?#]*facebook\\.com\\/l\\.php\\?(?:.*&)?u=([^&#]+)/i);\n    if (!um) break;\n    v = decodePart(um[1]);\n  }\n  if (v.indexOf('//') === 0) v = 'https:' + v;\n  if (v.charAt(0) === '/') v = 'https://mbasic.facebook.com' + v;\n  m = v.match(/^https?:\\/\\/([^\\/?#]+)([^?#]*)(?:\\?([^#]*))?(?:#.*)?$/i);\n  if (!m) return null;\n  let host = m[1].toLowerCase().replace(/:[0-9]+$/, '');\n  if (host.indexOf('www.') === 0) host = host.slice(4);\n  if (!/(^|\\.)(facebook\\.com|fb\\.com)$/.test(host)) return null;\n  const lowV = v.toLowerCase();\n  if (lowV.indexOf('/checkpoint') !== -1 || lowV.indexOf('/login') !== -1) return null;\n  const segs = (m[2] || '').split('/').filter(Boolean).map(decodePart);\n  if (!segs.length) return null;\n  const first = segs[0].toLowerCase();\n  if (first === 'share' || first === 'share.php') return null;\n  if (first === 'profile.php') {\n    const id = queryValue(m[3], 'id');\n    if (/^\\d{3,30}$/.test(id)) return { uid: id, handle: id, kind: 'profile', label: 'hồ sơ ID ' + id };\n    return null;\n  }\n  if (first === 'people' && segs.length >= 3 && /^\\d{3,30}$/.test(segs[segs.length - 1])) {\n    const id = segs[segs.length - 1];\n    return { uid: id, handle: id, kind: 'profile', label: 'hồ sơ ID ' + id };\n  }\n  if (first === 'pages' && segs.length >= 3 && /^\\d{3,30}$/.test(segs[segs.length - 1])) {\n    const id = segs[segs.length - 1];\n    return { uid: id, handle: id, kind: 'profile', label: 'hồ sơ ID ' + id };\n  }\n  if (first === 'pg' && segs.length >= 2 && /^[A-Za-z0-9._-]{2,80}$/.test(segs[1])) {\n    const h = segs[1].toLowerCase();\n    return { uid: '', handle: h, kind: 'username', label: 'trang @' + h };\n  }\n  const username = segs[0];\n  if (/^\\d{5,30}$/.test(username)) return { uid: username, handle: username, kind: 'profile', label: 'hồ sơ ID ' + username };\n  if (/\\.php$/i.test(first) || RESERVED.indexOf(first) !== -1) return null;\n  if (!/^[A-Za-z0-9._-]{2,80}$/.test(username)) return null;\n  const h = username.toLowerCase();\n  return { uid: '', handle: h, kind: 'username', label: 'trang @' + h };\n};\n// Chỉ nhận hồ sơ/Trang từ Location rõ ràng (fb://profile|page/?id=... hoặc URL profile.php/people/pages/username);\n// KHÔNG đoán theo nội dung HTML để tránh nhận nhầm link bài viết/reel/video thành hồ sơ.\nconst target = targetFromLocation(loc);\nif (target) {\n  const url = target.uid ? ('https://www.facebook.com/profile.php?id=' + target.uid) : ('https://www.facebook.com/' + target.handle);\n  const req = Object.assign({}, req0, { url: url });\n  return [{ json: { req_json: JSON.stringify([req]), req: req, share_resolved: true, shared_url: url, share_label: target.label || '' } }];\n}\n// Không mở được (link bài viết/reel/video hoặc mã hỏng): giữ nguyên link /share/ để SQL trả lỗi 'share' kèm hướng dẫn.\nreturn [{ json: { req_json: JSON.stringify([req0]), req: req0, share_resolved: false } }];\n"
+      },
+      "id": "a1b2c3d4-0017-4a17-9b17-000000000017",
+      "name": "Phân giải link share",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        180,
+        -120
+      ],
+      "notes": "Đổi link /share/ thành link hồ sơ/Trang chuẩn trước khi gọi Postgres; link bài viết/reel/video hoặc mã hỏng giữ nguyên để SQL báo lỗi 'share' kèm hướng dẫn."
     },
     {
       "parameters": {
@@ -69,7 +165,7 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        -220,
+        380,
         0
       ],
       "onError": "continueRegularOutput",
@@ -84,7 +180,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -20,
+        580,
         0
       ],
       "notes": "Chỉ khi vừa thêm link thành công (action=add) mới dò Facebook ngay để lấy trạng thái + tên + ảnh đại diện như bot Telegram."
@@ -416,6 +512,46 @@
       ]
     },
     "Chuẩn hoá yêu cầu": {
+      "main": [
+        [
+          {
+            "node": "Có phải link share?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Có phải link share?": {
+      "main": [
+        [
+          {
+            "node": "Dò link share",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres xử lý",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dò link share": {
+      "main": [
+        [
+          {
+            "node": "Phân giải link share",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phân giải link share": {
       "main": [
         [
           {
