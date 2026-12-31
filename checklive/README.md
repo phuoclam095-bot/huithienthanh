@@ -213,7 +213,8 @@ Các file service worker không đụng nhau: `sw.js` (giao diện, cache) và `
 
 ## 8. Dùng thử 1 ngày & thu phí 30.000đ/tháng (VietQR + SePay)
 
-- **Dùng thử 1 ngày (24 giờ)** cho mỗi UID Telegram, tính từ lần đầu dùng (web hoặc bot) — hàm `checklive_member_access` tự tạo bản ghi dùng thử và kiểm tra hạn. Admin UID trong `telegram_chat_id` (`5947873490`) được dùng miễn phí không giới hạn.
+- **Dùng thử 1 ngày (24 giờ)** cho mỗi UID Telegram, tính từ lần đầu dùng (web hoặc bot) — hàm `checklive_member_access` tự tạo bản ghi dùng thử và kiểm tra hạn. Admin UID trong `telegram_chat_id` (`5947873490`) được dùng miễn phí không giới hạn. Web hiện banner 🎁 báo giờ dùng thử còn lại; bot `/start` trả lời kèm số giờ/phút dùng thử còn lại (hoặc báo gói đang hoạt động).
+- **Khi thanh toán thành công:** web tự hiện thông báo **Thanh toán thành công** + banner `✅ Gói sử dụng còn hạn đến …` (không cần tải lại trang); bot Telegram tự gửi tin `✅ CheckLive đã nhận thanh toán 30.000đ · Gói sử dụng: 30 ngày · Hạn sử dụng đến: … (giờ VN)` tới đúng UID đã trả tiền.
 - Hết hạn: web hiện màn hình **Quét mã VietQR 30.000đ/tháng** (mã `SEVQRxxxxxx`, ảnh QR tạo từ `qr.sepay.vn`), tự kiểm tra mỗi 5 giây và **tự mở khoá** khi SePay xác nhận đúng mã + đủ tiền. Bot Telegram báo hết hạn kèm link web; khoá `/add`, `/list` và nút thao tác cho đến khi gia hạn.
 - Gói **30.000đ = 30 ngày**, cộng dồn nếu gia hạn sớm (nếu còn dùng thử thì cộng tiếp sau khi hết dùng thử). Dữ liệu nick không bị xoá khi hết hạn.
 - **Quản trị viên bỏ qua đăng nhập Telegram:** đặt khoá bí mật `admin_web_key` trong `checklive_settings` (để trống = tắt). Ở cổng đăng nhập bấm **🔑 Quản trị viên đăng nhập**, nhập khoá → gọi `checklive_admin_login(key)` tạo phiên cho đúng UID admin trong `telegram_chat_id`. Admin **thấy toàn bộ nick của tất cả người dùng** trên web (và sửa/xoá/tạm dừng được tất cả), bot `/list` admin cũng thấy tất cả; người dùng thường vẫn phải đăng nhập Telegram và chỉ thấy nick của UID mình.

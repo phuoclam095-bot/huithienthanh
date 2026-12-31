@@ -1080,6 +1080,8 @@ declare
   v_amount int := coalesce(p_amount, 0);
   r record;
   v_paid timestamptz;
+  v_token text;
+  v_text text;
 begin
   insert into public.checklive_sepay_events (transaction_id, content, amount, raw)
   values (v_txn, v_content, v_amount, p_raw)
@@ -1106,6 +1108,23 @@ begin
          updated_at = now()
    where uid = r.uid
   returning paid_until into v_paid;
+  -- Báo ngay cho khách qua Telegram bot rằng đã nhận thanh toán và gia hạn bao lâu
+  begin
+    select btrim(coalesce((select value from public.checklive_settings where key = 'telegram_bot_token'), '')) into v_token;
+    if v_token <> '' and r.uid ~ '^-?[0-9]{3,30}$' then
+      v_text := '✅ CheckLive đã nhận thanh toán ' || replace(to_char(r.amount, 'FM999,999,999'), ',', '.') || 'đ' || E'\n'
+        || '💳 Gói sử dụng: ' || r.days || ' ngày' || E'\n'
+        || '📅 Hạn sử dụng đến: ' || to_char(v_paid at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI:SS DD/MM/YYYY') || ' (giờ VN)' || E'\n'
+        || 'Cảm ơn bạn đã gia hạn CheckLive!';
+      perform net.http_post(
+        url := 'https://api.telegram.org/bot' || v_token || '/sendMessage',
+        body := jsonb_build_object('chat_id', r.uid, 'text', v_text, 'disable_web_page_preview', true),
+        headers := jsonb_build_object('Content-Type', 'application/json'),
+        timeout_milliseconds := 5000
+      );
+    end if;
+  exception when others then null;
+  end;
   return jsonb_build_object('ok', true, 'matched', true, 'uid', r.uid, 'code', v_code, 'amount', r.amount, 'days', r.days, 'paid_until', floor(extract(epoch from v_paid)));
 end;
 $$;
