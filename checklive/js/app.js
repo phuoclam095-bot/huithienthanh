@@ -290,14 +290,6 @@
     if (!start || !end || end < start) return null;
     return Math.max(0, (end - start) * 1000);
   }
-  function liveNowMs(t) {
-    if (!t) return 0;
-    var st = String(t.status || '').toLowerCase();
-    if (st !== 'live' || t.paused) return 0;
-    var start = Number(t.live_started_at || 0) || Number(t.last_changed_at || 0);
-    if (!start) return 0;
-    return Math.max(0, (Math.floor(Date.now() / 1000) - start) * 1000);
-  }
   function liveModeLabel(mode) {
     var m = String(mode || 'all').toLowerCase();
     if (m === 'live') return '🟢 Chỉ báo LIVE';
@@ -498,14 +490,6 @@
     if (procMs != null) {
       meta.push('<span class="meta-chip" title="Từ lúc thêm vào đến khi chuyển đổi trạng thái">⚡ Thời gian xử lý: <b>' + esc(fmtDur(procMs)) + '</b></span>');
     }
-    var liveNow = liveNowMs(t);
-    if (liveNow > 0) {
-      meta.push('<span class="meta-chip" title="Nick đang LIVE liên tục từ lúc chuyển trạng thái">🟢 Đang LIVE: <b>' + esc(fmtDur(liveNow)) + '</b></span>');
-    }
-    var totalLive = Number(t.live_seconds_total || 0);
-    if (totalLive > 0) {
-      meta.push('<span class="meta-chip" title="Tổng thời gian nick đã LIVE">⏱ Tổng LIVE: <b>' + esc(fmtDur(totalLive * 1000)) + '</b></span>');
-    }
     var modeLabel = liveModeLabel(t.alert_mode);
     if (modeLabel) meta.push('<span class="meta-chip" title="Cài đặt cảnh báo riêng của nick này">' + esc(modeLabel) + '</span>');
     if (!meta.length) meta.push('<span class="meta-chip">🕒 Chưa có lần kiểm tra nào</span>');
@@ -667,7 +651,7 @@
     if (visible.length) {
       var sig = visible.map(function (t) {
         return [t.url, t.display_name, t.handle, t.kind, t.fb_uid, t.note, t.status, t.paused ? 1 : 0,
-          t.alert_mode, t.live_started_at, t.live_seconds_total,
+          t.alert_mode,
           t.last_checked_at, t.last_changed_at, t.created_at, t.live_count, t.die_count,
           state.highlightUrl === t.url ? 1 : 0, state.flashUrl === t.url ? 1 : 0, state.newUrls[t.url] ? 1 : 0].join('~');
       }).join('||');
