@@ -16,7 +16,7 @@
  * ========================================================================== */
 window.CHECKLIVE_CONFIG = {
   // Địa chỉ webhook n8n (Production URL của node Webhook CheckLive)
-  WEBHOOK_URL: "https://YOUR-N8N-DOMAIN/webhook/checklive-web",
+  WEBHOOK_URL: "https://wsm.congtubaclieu.com.vn/webhook/checklive-web",
 
   // OneSignal Web Push (tuỳ chọn — để trống nếu chưa muốn bật thông báo đẩy)
   ONESIGNAL_APP_ID: "",
