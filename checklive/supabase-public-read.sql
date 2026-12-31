@@ -88,6 +88,43 @@ insert into public.checklive_settings (key, value) values
   ('admin_lock_until', '0')
 on conflict (key) do nothing;
 
+-- 3b) Khoá chặt bảng cấu hình + người nhận (chứa bot token, cookie, secret SePay, API key OneSignal)
+--     Chạy lại an toàn mỗi lần; KHÔNG cấp cho anon/authenticated/public — chỉ service_role / chủ bảng (n8n).
+do $$
+begin
+  if to_regclass('public.checklive_settings') is not null then
+    execute 'alter table public.checklive_settings enable row level security';
+    execute 'revoke all on table public.checklive_settings from public, anon, authenticated';
+    execute 'grant select, insert, update, delete on table public.checklive_settings to service_role';
+  end if;
+  if to_regclass('public.checklive_subscribers') is not null then
+    execute 'alter table public.checklive_subscribers enable row level security';
+    execute 'revoke all on table public.checklive_subscribers from public, anon, authenticated';
+    execute 'grant select, insert, update, delete on table public.checklive_subscribers to service_role';
+  end if;
+end $$;
+do $$
+begin
+  if to_regclass('public.checklive_targets') is not null then
+    execute 'revoke all on table public.checklive_targets from public';
+  end if;
+  if to_regclass('public.checklive_web_sessions') is not null then
+    execute 'revoke all on table public.checklive_web_sessions from public';
+  end if;
+  if to_regclass('public.checklive_login_requests') is not null then
+    execute 'revoke all on table public.checklive_login_requests from public';
+  end if;
+  if to_regclass('public.checklive_members') is not null then
+    execute 'revoke all on table public.checklive_members from public';
+  end if;
+  if to_regclass('public.checklive_payments') is not null then
+    execute 'revoke all on table public.checklive_payments from public';
+  end if;
+  if to_regclass('public.checklive_sepay_events') is not null then
+    execute 'revoke all on table public.checklive_sepay_events from public';
+  end if;
+end $$;
+
 -- 4) Chuẩn hoá link Facebook người dùng dán trên web --------------------------
 --    Trả về {ok:true, url, handle, kind} hoặc {ok:false, error, message}.
 --    Hỗ trợ: link hồ sơ/Trang đầy đủ (facebook.com/ten.nick, profile.php?id=…,
@@ -460,12 +497,13 @@ begin
         'url', v_nurl
       );
     end if;
-    v_note := left(btrim(coalesce(p_note, '')), 300);
+    -- Ghi chú: tối đa 300 ký tự, gộp xuống dòng/khoảng trắng để không chèn dòng giả vào cảnh báo Telegram
+    v_note := left(btrim(regexp_replace(coalesce(p_note, ''), '\s+', ' ', 'g')), 300);
     insert into public.checklive_targets
       (url, original_url, handle, kind, note, status, paused, created_at, fb_uid, owner_uid, platform)
     values (
       v_nurl,
-      btrim(p_url),
+      left(btrim(p_url), 500),
       v_norm ->> 'handle',
       v_norm ->> 'kind',
       nullif(v_note, ''),
@@ -513,9 +551,11 @@ begin
     delete from public.checklive_targets where url = v_url and (owner_uid = v_owner or (v_admin <> '' and v_owner = v_admin));
     v_ok := found;
   elsif v_action = 'edit' then
+    -- Tên hiển thị + ghi chú do người dùng nhập: cắt ngắn, bỏ ký tự điều khiển/xuống dòng
+    -- (tránh chèn dòng giả vào tin cảnh báo Telegram; web vẫn escape HTML khi hiển thị).
     update public.checklive_targets
-       set note = nullif(btrim(coalesce(p_note, '')), ''),
-           display_name = coalesce(nullif(btrim(coalesce(p_name, '')), ''), display_name)
+       set note = nullif(left(btrim(regexp_replace(coalesce(p_note, ''), '\s+', ' ', 'g')), 300), ''),
+           display_name = coalesce(nullif(left(btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')), 120), ''), display_name)
      where url = v_url and (owner_uid = v_owner or (v_admin <> '' and v_owner = v_admin));
     v_ok := found;
   else
@@ -766,7 +806,8 @@ begin
   if v_admin !~ '^-?[0-9]{3,30}$' then
     return jsonb_build_object('ok', false, 'error', 'no_admin', 'message', 'Chưa cấu hình UID admin trong telegram_chat_id.');
   end if;
-  if md5(coalesce(p_key, '')) <> md5(v_key) then
+  -- So sánh SHA-256 thay vì MD5; khoá quản trị chỉ lưu trong checklive_settings (không ở trình duyệt/repo)
+  if encode(digest(coalesce(p_key, ''), 'sha256'), 'hex') <> encode(digest(v_key, 'sha256'), 'hex') then
     return jsonb_build_object('ok', false, 'error', 'key', 'message', 'Khoá quản trị không đúng.');
   end if;
   v_session := encode(gen_random_bytes(32), 'hex');
@@ -1075,7 +1116,7 @@ security definer
 set search_path = public, extensions, pg_temp
 as $$
 declare
-  v_txn text := coalesce(nullif(btrim(coalesce(p_transaction_id, '')), ''), md5(coalesce(p_raw::text, p_content, '')));
+  v_txn text := left(coalesce(nullif(btrim(coalesce(p_transaction_id, '')), ''), md5(coalesce(p_raw::text, p_content, ''))), 200);
   v_content text := coalesce(p_content, '');
   v_code text;
   v_amount int := coalesce(p_amount, 0);
@@ -1083,7 +1124,16 @@ declare
   v_paid timestamptz;
   v_token text;
   v_text text;
+  v_app_id text;
+  v_api_key text;
+  v_site text;
+  v_push_title text;
+  v_push_body text;
 begin
+  -- Chỉ nhận tiền vào; tiền ra / bản ghi lạ bị bỏ qua (defense-in-depth cùng kiểm tra ở workflow)
+  if coalesce(p_raw ->> 'transferType', 'in') <> 'in' then
+    return jsonb_build_object('ok', true, 'ignored', true);
+  end if;
   insert into public.checklive_sepay_events (transaction_id, content, amount, raw)
   values (v_txn, v_content, v_amount, p_raw)
   on conflict (transaction_id) do nothing;
@@ -1095,8 +1145,10 @@ begin
     return jsonb_build_object('ok', true, 'matched', false);
   end if;
   update public.checklive_sepay_events set payment_code = v_code where transaction_id = v_txn;
+  -- Khoá dòng thanh toán (FOR UPDATE) để 2 webhook đến đồng thời không thể cùng cộng ngày cho 1 mã QR
   select * into r from public.checklive_payments
-   where code = v_code and status = 'pending' and expires_at > now() and amount <= v_amount;
+   where code = v_code and status = 'pending' and expires_at > now() and amount <= v_amount
+   for update;
   if not found then
     return jsonb_build_object('ok', true, 'matched', false, 'code', v_code);
   end if;
@@ -1121,6 +1173,34 @@ begin
         url := 'https://api.telegram.org/bot' || v_token || '/sendMessage',
         body := jsonb_build_object('chat_id', r.uid, 'text', v_text, 'disable_web_page_preview', true),
         headers := jsonb_build_object('Content-Type', 'application/json'),
+        timeout_milliseconds := 5000
+      );
+    end if;
+  exception when others then null;
+  end;
+  -- Báo trên ứng dụng (OneSignal) tới đúng thiết bị đã đăng nhập UID này — cùng nội dung với Telegram
+  begin
+    select btrim(coalesce((select value from public.checklive_settings where key = 'onesignal_app_id'), '')) into v_app_id;
+    select btrim(coalesce((select value from public.checklive_settings where key = 'onesignal_api_key'), '')) into v_api_key;
+    if v_app_id <> '' and v_api_key <> '' and v_paid is not null and r.uid ~ '^-?[0-9]{3,30}$' then
+      select btrim(coalesce((select value from public.checklive_settings where key = 'site_url'), '')) into v_site;
+      if v_site = '' or v_site ~* 'chonanhnhanh[.]vn' then
+        v_site := 'https://huithienthanh.vercel.app/checklive';
+      end if;
+      v_push_title := '✅ CheckLive — Thanh toán thành công';
+      v_push_body := 'Đã cộng ' || r.days || ' ngày · Hạn sử dụng đến '
+        || to_char(v_paid at time zone 'Asia/Ho_Chi_Minh', 'HH24:MI:ss DD/MM/YYYY') || ' (giờ VN)';
+      perform net.http_post(
+        url := 'https://api.onesignal.com/notifications',
+        body := jsonb_build_object(
+          'app_id', v_app_id,
+          'target_channel', 'push',
+          'include_aliases', jsonb_build_object('external_id', jsonb_build_array(r.uid)),
+          'headings', jsonb_build_object('en', v_push_title),
+          'contents', jsonb_build_object('en', v_push_body),
+          'url', rtrim(v_site, '/') || '/?paid=1'
+        ),
+        headers := jsonb_build_object('Content-Type', 'application/json; charset=utf-8', 'Authorization', 'Key ' || v_api_key),
         timeout_milliseconds := 5000
       );
     end if;
