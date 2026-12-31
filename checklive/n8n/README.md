@@ -86,7 +86,7 @@ on conflict (url) do nothing;
   🕒 Ngày giờ gửi: 01:45:30 31/12/2026 (giờ VN)
   🔄 LIVE → DIE: 01:45:30 31/12/2026 (giờ VN)
   ⏱️ Thời gian LIVE → DIE: 2 ngày 5 giờ 10 phút (LIVE từ 20:35:12 29/12/2026)
-  ⚡ Thời gian xử lý: 420 ms
+  ⚡ Thời gian xử lý: 0,42 giây
   📝 Ghi chú: khách VIP
   ```
   Khi nick sống lại: `🔄 DIE → LIVE: <giờ>` + `⏱️ Thời gian DIE → LIVE: 2 giờ 5 phút (DIE từ <giờ>)`.
