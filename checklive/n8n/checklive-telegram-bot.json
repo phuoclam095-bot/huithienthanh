@@ -480,7 +480,7 @@
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const b = $('Chuẩn bị thao tác nút').first().json; const k = b.keyboard; return k && k.length ? { chat_id: b.chat_id, message_id: b.message_id, reply_markup: { inline_keyboard: k } } : { chat_id: b.chat_id, message_id: b.message_id }; })()) }}",
+        "jsonBody": "={{ JSON.stringify($('Chuẩn bị thao tác nút').first().json.keyboard && $('Chuẩn bị thao tác nút').first().json.keyboard.length ? { chat_id: $('Chuẩn bị thao tác nút').first().json.chat_id, message_id: $('Chuẩn bị thao tác nút').first().json.message_id, reply_markup: { inline_keyboard: $('Chuẩn bị thao tác nút').first().json.keyboard } } : { chat_id: $('Chuẩn bị thao tác nút').first().json.chat_id, message_id: $('Chuẩn bị thao tác nút').first().json.message_id }) }}",
         "options": {
           "response": {
             "response": {
