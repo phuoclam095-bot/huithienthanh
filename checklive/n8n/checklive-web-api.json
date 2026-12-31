@@ -35,7 +35,7 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        -240,
+        -620,
         0
       ],
       "webhookId": "a1b2c3d4-0001-4a01-9b01-000000000001",
@@ -50,7 +50,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -40,
+        -420,
         0
       ],
       "notes": "op = targets (đọc danh sách theo UID) | action (thêm/sửa/tạm dừng/tiếp tục/xóa, chỉ đúng UID sở hữu) | join (lưu UID + gửi tin thử Telegram)."
@@ -58,7 +58,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "WITH req AS (\n  SELECT\n    lower(btrim(coalesce(r.op, ''))) AS op,\n    btrim(coalesce(r.uid, '')) AS uid,\n    lower(btrim(coalesce(r.action, ''))) AS action,\n    btrim(coalesce(r.url, '')) AS url,\n    r.note AS note,\n    r.name AS name,\n    coalesce(r.test, true) AS test\n  FROM jsonb_to_recordset($1::jsonb) AS r(\n    op text, uid text, action text, url text, note text, name text, test boolean\n  )\n)\nSELECT CASE\n  WHEN req.op = 'targets' THEN public.checklive_user_targets(req.uid)\n  WHEN req.op = 'action' THEN public.checklive_web_action(req.action, req.url, req.note, req.name, req.uid)\n  WHEN req.op = 'join' THEN public.checklive_telegram_join(req.uid, req.name, req.test)\n  ELSE jsonb_build_object('ok', false, 'error', 'op')\nEND AS result\nFROM req;",
+        "query": "WITH req AS (\n  SELECT\n    lower(btrim(coalesce(r.op, ''))) AS op,\n    btrim(coalesce(r.uid, '')) AS uid,\n    lower(btrim(coalesce(r.action, ''))) AS action,\n    btrim(coalesce(r.url, '')) AS url,\n    r.note AS note,\n    r.name AS name,\n    coalesce(r.test, true) AS test\n  FROM jsonb_to_recordset($1::jsonb) AS r(\n    op text, uid text, action text, url text, note text, name text, test boolean\n  )\n)\nSELECT\n  CASE\n    WHEN req.op = 'targets' THEN public.checklive_user_targets(req.uid)\n    WHEN req.op = 'action' THEN public.checklive_web_action(req.action, req.url, req.note, req.name, req.uid)\n    WHEN req.op = 'join' THEN public.checklive_telegram_join(req.uid, req.name, req.test)\n    ELSE jsonb_build_object('ok', false, 'error', 'op')\n  END AS result,\n  COALESCE((SELECT value FROM public.checklive_settings WHERE key = 'fb_cookie'), '') AS fb_cookie\nFROM req;",
         "options": {
           "queryReplacement": "={{ $json.req_json }}",
           "queryBatching": "independently"
@@ -69,23 +69,218 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "position": [
-        160,
+        -220,
         0
       ],
       "onError": "continueRegularOutput",
-      "notes": "Chọn credential Postgres/Supabase đã liên kết sẵn của bạn. Hàm SQL lọc owner_uid đúng UID; không trả dữ liệu người khác."
+      "notes": "Chọn credential Postgres/Supabase đã liên kết sẵn của bạn. Hàm SQL lọc owner_uid đúng UID; không trả dữ liệu người khác. Có kèm fb_cookie nội bộ để lấy tên/avatar, không trả ra trình duyệt."
     },
     {
       "parameters": {
-        "jsCode": "// Kết quả trả về từ Postgres: mảng nick (op=targets) hoặc object {ok,...} (action/join).\nconst raw = $input.first().json.result;\nlet result = raw;\nif (typeof result === 'string') {\n  try { result = JSON.parse(result); } catch (e) { result = null; }\n}\nif (Array.isArray(result)) {\n  return [{ json: { ok: true, targets: result } }];\n}\nif (result && typeof result === 'object') {\n  return [{ json: result }];\n}\nreturn [{ json: { ok: false, error: 'server' } }];\n"
+        "jsCode": "// Chuẩn hoá kết quả SQL và quyết định có dò Facebook ngay hay không (chỉ khi vừa thêm link).\nconst first = $input.first().json || {};\nconst requests = $('Chuẩn hoá yêu cầu').all();\nconst req = ((requests[0] && requests[0].json && requests[0].json.req) || {});\nlet raw = first.result;\nif (typeof raw === 'string') {\n  try { raw = JSON.parse(raw); } catch (e) { raw = null; }\n}\nif (Array.isArray(raw)) raw = { ok: true, targets: raw };\nif (!raw || typeof raw !== 'object') raw = { ok: false, error: 'server' };\nconst cookie = String(first.fb_cookie || '');\nif (raw.ok === true && req.op === 'action' && req.action === 'add' && raw.url) {\n  const kind = String(raw.kind || '');\n  const handle = String(raw.handle || '');\n  if (handle) {\n    const path = kind === 'profile' ? ('profile.php?id=' + encodeURIComponent(handle)) : encodeURIComponent(handle);\n    return [{ json: {\n      probe: true,\n      result: raw,\n      owner_uid: String(req.uid || ''),\n      url: String(raw.url || ''),\n      handle: handle,\n      kind: kind,\n      cookie: cookie,\n      probe_url: 'https://mbasic.facebook.com/' + path\n    } }];\n  }\n}\nreturn [{ json: { probe: false, result: raw } }];\n"
       },
       "id": "a1b2c3d4-0004-4a04-9b04-000000000004",
+      "name": "Chuẩn bị dò nick",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -20,
+        0
+      ],
+      "notes": "Chỉ khi vừa thêm link thành công (action=add) mới dò Facebook ngay để lấy trạng thái + tên + ảnh đại diện như bot Telegram."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a1b2c3d4-0005-4a05-9b05-000000000005",
+              "leftValue": "={{ $json.probe }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0005-4a05-9b05-000000000005",
+      "name": "Có cần dò ngay?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        180,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.probe_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/478.0.0.40.109;FBBV/640000000;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/17.5;FBSS/3;FBID/phone;FBLC/vi_VN;FBOP/5]"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false,
+              "maxRedirects": 0
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "a1b2c3d4-0006-4a06-9b06-000000000006",
+      "name": "Dò trạng thái ngay",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        400,
+        -120
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Dò mbasic.facebook.com bằng User-Agent app Facebook, không theo redirect — giống bước dò UID của bot /add."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Đọc Location của mbasic.facebook.com để biết LIVE / DIE / chưa rõ ngay khi thêm link.\nconst prev = $('Chuẩn bị dò nick').first().json || {};\nconst res = $input.first().json || {};\nconst headers = res.headers || {};\nlet loc = '';\nfor (const k of Object.keys(headers)) {\n  if (k.toLowerCase() === 'location') {\n    const v = headers[k];\n    loc = Array.isArray(v) ? String(v[0] || '') : String(v || '');\n    break;\n  }\n}\nconst DIE_HOSTS = ['feed', 'home', 'timeline', 'bookmarks', 'menu', 'notifications'];\nconst RESERVED = ['groups','share','share.php','sharer','sharer.php','events','watch','marketplace','reels','reel','stories','story.php','login','login.php','photo.php','photo','photos','video','videos','hashtag','gaming','help','home.php','index.php','messages','notifications','friends','bookmarks','fundraisers','ads','business','settings','policies','privacy','search','live','notes','questions','lists','pokes','gifts','pages','people','profile.php','dialog','plugins','connect','logout.php','checkpoint','legal','about','careers','developers','instagram','terms','mobile','l.php'];\nconst decodePart = (value) => {\n  try { return decodeURIComponent(String(value || '').replace(/\\+/g, ' ')); } catch (e) { return String(value || ''); }\n};\nconst queryValue = (query, key) => {\n  const parts = String(query || '').split('&');\n  for (let i = 0; i < parts.length; i++) {\n    const p = parts[i];\n    if (!p) continue;\n    const eq = p.indexOf('=');\n    const k = eq === -1 ? p : p.slice(0, eq);\n    if (decodePart(k).toLowerCase() === key) return decodePart(eq === -1 ? '' : p.slice(eq + 1));\n  }\n  return '';\n};\nconst readLocation = (rawLoc) => {\n  const v0 = String(rawLoc || '').trim();\n  if (!v0) return { status: 'unknown', uid: '' };\n  if (v0.indexOf('fb://') === 0) {\n    const host = v0.slice(5).split(/[/?#]/)[0].toLowerCase();\n    const m = v0.match(/[?&]id=(\\d{1,30})/);\n    if ((host === 'profile' || host === 'page') && m) return { status: 'live', uid: m[1] };\n    if (DIE_HOSTS.indexOf(host) !== -1) return { status: 'die', uid: '' };\n    return { status: 'unknown', uid: '' };\n  }\n  let v = v0;\n  let guard = 0;\n  while (guard < 2) {\n    guard++;\n    const um = v.match(/^https?:\\/\\/[^\\/?#]*facebook\\.com\\/l\\.php\\?(?:.*&)?u=([^&#]+)/i);\n    if (!um) break;\n    v = decodePart(um[1]);\n  }\n  if (v.indexOf('//') === 0) v = 'https:' + v;\n  if (v.charAt(0) === '/') v = 'https://mbasic.facebook.com' + v;\n  const m = v.match(/^https?:\\/\\/([^\\/?#]+)([^?#]*)(?:\\?([^#]*))?(?:#.*)?$/i);\n  if (!m) return { status: 'unknown', uid: '' };\n  let host = m[1].toLowerCase().replace(/:\\d+$/, '');\n  if (host.indexOf('www.') === 0) host = host.slice(4);\n  if (!/(^|\\.)(facebook\\.com|fb\\.com)$/.test(host)) return { status: 'unknown', uid: '' };\n  const lowV = v.toLowerCase();\n  if (lowV.indexOf('/checkpoint') !== -1 || lowV.indexOf('/login') !== -1) return { status: 'unknown', uid: '' };\n  const segs = (m[2] || '').split('/').filter(Boolean).map(decodePart);\n  if (!segs.length) return { status: 'unknown', uid: '' };\n  const first = segs[0].toLowerCase();\n  if (first === 'share' || first === 'share.php') return { status: 'unknown', uid: '' };\n  if (first === 'profile.php') {\n    const id = queryValue(m[3], 'id');\n    return /^\\d{3,30}$/.test(id) ? { status: 'live', uid: id } : { status: 'unknown', uid: '' };\n  }\n  if ((first === 'people' || first === 'pages') && segs.length >= 3 && /^\\d{3,30}$/.test(segs[segs.length - 1])) {\n    return { status: 'live', uid: segs[segs.length - 1] };\n  }\n  if (first === 'pg' && segs.length >= 2 && /^[A-Za-z0-9._-]{2,80}$/.test(segs[1])) return { status: 'live', uid: '' };\n  const username = segs[0];\n  if (/^\\d{5,30}$/.test(username)) return { status: 'live', uid: username };\n  if (RESERVED.indexOf(first) !== -1) return { status: 'unknown', uid: '' };\n  if (!/^[A-Za-z0-9._-]{2,80}$/.test(username)) return { status: 'unknown', uid: '' };\n  return { status: 'live', uid: '' };\n};\nconst info = readLocation(loc);\nconst httpStatus = Number(res.statusCode || res.status || 0) || 0;\nlet status = info.status;\nlet fbUid = info.uid || '';\nif (!loc && (httpStatus === 404 || httpStatus === 410)) status = 'die';\nif (status === 'die') fbUid = '';\nconst kind = String(prev.kind || '');\nconst handle = String(prev.handle || '');\nconst namePath = kind === 'profile' ? ('profile.php?id=' + encodeURIComponent(handle)) : encodeURIComponent(handle);\nconst live = status === 'live';\nreturn [{ json: {\n  url: String(prev.url || ''),\n  owner_uid: String(prev.owner_uid || ''),\n  handle: handle,\n  kind: kind,\n  cookie: String(prev.cookie || ''),\n  fallback: prev.result || { ok: true },\n  status: status,\n  fb_uid: fbUid,\n  http_status: httpStatus,\n  detail: 'Kiểm tra ngay khi thêm link: ' + status + (httpStatus ? (' (HTTP ' + httpStatus + ')') : ''),\n  name_url: live ? ('https://www.facebook.com/' + namePath) : 'https://www.facebook.com/robots.txt'\n} }];\n"
+      },
+      "id": "a1b2c3d4-0007-4a07-9b07-000000000007",
+      "name": "Đọc kết quả dò",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        620,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.name_url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7"
+            },
+            {
+              "name": "Cookie",
+              "value": "={{ $json.cookie }}"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": true,
+              "maxRedirects": 5
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "id": "a1b2c3d4-0008-4a08-9b08-000000000008",
+      "name": "Lấy tên & avatar ngay",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        840,
+        -120
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Tải trang hồ sơ (khi nick LIVE) để lấy tên + ảnh đại diện; nick DIE/không rõ chỉ gọi robots.txt cho nhẹ."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Ghép tên + ảnh đại diện lấy ngay từ trang hồ sơ (giống bot Telegram) và lưu vào DB.\nconst prev = $('Đọc kết quả dò').first().json || {};\nconst res = $input.first().json || {};\nconst html = typeof res.data === 'string' ? res.data : '';\nconst now = Math.floor(Date.now() / 1000);\n\nconst cleanName = (raw) => {\n  if (!raw) return '';\n  let s = String(raw).replace(/<[^>]*>/g, ' ');\n  s = s.replace(/&#x([0-9a-fA-F]+);/g, (m, h) => { try { return String.fromCodePoint(parseInt(h, 16)); } catch (e) { return ''; } })\n       .replace(/&#(\\d+);/g, (m, d) => { try { return String.fromCodePoint(parseInt(d, 10)); } catch (e) { return ''; } })\n       .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"')\n       .replace(/&#0?39;|&apos;/g, \"'\").replace(/&nbsp;/g, ' ');\n  s = s.replace(/\\s+/g, ' ').trim();\n  s = s.replace(/\\s*[|\\-–—]\\s*Facebook\\s*$/i, '').replace(/^[\\s\\-–—|]+|[\\s\\-–—|]+$/g, '');\n  const low = s.toLowerCase();\n  const generic = ['facebook','log in to facebook','log into facebook','đăng nhập facebook','đăng nhập vào facebook','error','content not available',\"this content isn't available right now\",\"this page isn't available\",'nội dung này hiện không hiển thị','trang này hiện không hiển thị','bạn tạm thời bị chặn','temporarily blocked',\"you're temporarily blocked\",'bạn đã bị chặn','tài khoản của bạn đã bị khoá','tài khoản của bạn đã bị khóa',\"this content isn't available\",'nội dung này hiện không khả dụng','không thể truy cập trang này'];\n  if (!s || s.length < 2 || generic.indexOf(low) !== -1) return '';\n  const bad = ['log in','log into','đăng nhập','sign up','đăng ký',\"isn't available\",'not available','unavailable','không hiển thị','không có sẵn','không khả dụng','không thể truy cập','tạm thời bị chặn','temporarily blocked','đã bị khoá','đã bị khóa','not found','không tìm thấy','error','checkpoint','security check','lựa chọn','xem thêm lựa chọn','hành động đối với','ẩn hoặc báo cáo','báo cáo bình luận','bình luận','trang cá nhân của bạn','phần cài đặt','cài đặt trang cá nhân','chỉnh sửa trang cá nhân','xem tin','more options','see more options','profile settings','your profile','edit profile','add photo','cover photo','hide or report','actions for this','report this comment'];\n  for (const b of bad) if (low.indexOf(b) !== -1) return '';\n  return s.length > 120 ? s.slice(0, 119) + '…' : s;\n};\nconst extractName = (html) => {\n  const text = String(html || '');\n  const pats = [/<span class=\"x1lliihq\">([^<]{1,120})<!-- -->/g, /aria-haspopup=\"menu\"[^>]*aria-label=\"([^\"]{2,120})\"/g];\n  for (const re of pats) {\n    let m;\n    while ((m = re.exec(text)) !== null) {\n      const n = cleanName(m[1]);\n      if (n && n.length >= 2) return n;\n    }\n  }\n  const metaRe = /<meta\\b[^>]*>/gi;\n  let mm;\n  while ((mm = metaRe.exec(text)) !== null) {\n    const tag = mm[0];\n    if (!/(?:property|name)\\s*=\\s*[\"'](?:og|twitter):title[\"']/i.test(tag)) continue;\n    const cm = tag.match(/content\\s*=\\s*\"([^\"]{1,160})\"|content\\s*=\\s*'([^']{1,160})'/i);\n    const n = cleanName(cm ? (cm[1] || cm[2]) : '');\n    if (n && n.length >= 2) return n;\n  }\n  const tm = text.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i);\n  const tn = tm ? cleanName(tm[1]) : '';\n  if (tn && tn.length >= 2) return tn;\n  return '';\n};\nconst extractAvatar = (html) => {\n  const text = String(html || '');\n  const metaRe = /<meta\\b[^>]*>/gi;\n  let mm;\n  while ((mm = metaRe.exec(text)) !== null) {\n    const tag = mm[0];\n    if (!/(?:property|name)\\s*=\\s*[\"'](?:og:image(?::secure_url)?|twitter:image)[\"']/i.test(tag)) continue;\n    const cm = tag.match(/content\\s*=\\s*\"([^\"]+)\"|content\\s*=\\s*'([^']+)'/i);\n    let u = cm ? (cm[1] || cm[2]) : '';\n    u = u.replace(/&amp;/g, '&').replace(/&#x2F;|&#47;/gi, '/').trim();\n    if (/^https?:\\/\\//i.test(u) && /(fbcdn|scontent|\\.jpe?g|\\.png|\\.webp|\\.gif)/i.test(u)) return u;\n  }\n  const pm = text.match(/\"profile_picture\"\\s*:\\s*\\{[^{}]{0,400}?\"uri\"\\s*:\\s*\"([^\"]+)\"/i);\n  if (pm) {\n    const u = pm[1].replace(/\\\\\\//g, '/').replace(/\\\\u0025/gi, '%').replace(/&amp;/g, '&');\n    if (/^https?:\\/\\//i.test(u)) return u;\n  }\n  return '';\n};\n\nconst status = String(prev.status || 'unknown');\nconst livePage = status === 'live' && prev.name_url && prev.name_url.indexOf('robots.txt') === -1;\nconst name = livePage ? extractName(html) : '';\nconst avatar = livePage ? extractAvatar(html) : '';\nconst base = Object.assign({}, prev.fallback || { ok: true });\nconst result = Object.assign({}, base, {\n  ok: true,\n  url: String(prev.url || ''),\n  handle: String(prev.handle || ''),\n  kind: String(prev.kind || ''),\n  status: status,\n  fb_uid: String(prev.fb_uid || base.fb_uid || ''),\n  display_name: name || String(base.display_name || ''),\n  avatar_url: avatar || String(base.avatar_url || ''),\n});\nconst row = {\n  url: String(prev.url || ''),\n  owner_uid: String(prev.owner_uid || ''),\n  status: status,\n  display_name: name || '',\n  fb_uid: String(prev.fb_uid || ''),\n  avatar_url: avatar || '',\n  name_checked_at: livePage ? now : null,\n  last_checked_at: now,\n  last_outcome: status,\n  last_detail: String(prev.detail || ('Kiểm tra ngay khi thêm link: ' + status)),\n  last_http: prev.http_status || null\n};\nreturn [{ json: { result: result, update_json: JSON.stringify([row]) } }];\n"
+      },
+      "id": "a1b2c3d4-0009-4a09-9b09-000000000009",
+      "name": "Ghép kết quả nick",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH row AS (\n  SELECT * FROM jsonb_to_recordset($1::jsonb) AS r(\n    url text, owner_uid text, status text, display_name text, fb_uid text, avatar_url text,\n    name_checked_at double precision, last_checked_at double precision, last_outcome text,\n    last_detail text, last_http integer\n  )\n)\nUPDATE public.checklive_targets AS t\nSET status = CASE WHEN row.status IN ('live', 'die') THEN row.status ELSE t.status END,\n    display_name = COALESCE(NULLIF(row.display_name, ''), t.display_name),\n    fb_uid = COALESCE(NULLIF(row.fb_uid, ''), t.fb_uid),\n    avatar_url = COALESCE(NULLIF(row.avatar_url, ''), t.avatar_url),\n    name_checked_at = COALESCE(row.name_checked_at, t.name_checked_at),\n    last_checked_at = row.last_checked_at,\n    last_outcome = row.last_outcome,\n    last_detail = row.last_detail,\n    last_http = row.last_http,\n    last_source = 'n8n',\n    last_changed_at = CASE WHEN row.status IN ('live', 'die') AND t.status IS DISTINCT FROM row.status\n                           THEN row.last_checked_at ELSE t.last_changed_at END,\n    check_count = COALESCE(t.check_count, 0) + 1,\n    live_count = COALESCE(t.live_count, 0) + CASE WHEN row.status = 'live' THEN 1 ELSE 0 END,\n    die_count = COALESCE(t.die_count, 0) + CASE WHEN row.status = 'die' THEN 1 ELSE 0 END\nFROM row\nWHERE t.url = row.url AND t.owner_uid = row.owner_uid\nRETURNING t.url;",
+        "options": {
+          "queryReplacement": "={{ $json.update_json }}",
+          "queryBatching": "independently"
+        }
+      },
+      "id": "a1b2c3d4-0010-4a10-9b10-000000000010",
+      "name": "Cập nhật nick mới",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1280,
+        -120
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Cập nhật ngay trạng thái + tên + ảnh đại diện + UID cho nick vừa thêm (chỉ đúng owner_uid). Chọn cùng credential Postgres/Supabase."
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json.result;\nreturn [{ json: (r && typeof r === 'object') ? r : { ok: false, error: 'server' } }];\n"
+      },
+      "id": "a1b2c3d4-0011-4a11-9b11-000000000011",
       "name": "Trả lời",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        380,
-        0
+        400,
+        160
       ]
     },
     {
@@ -115,13 +310,63 @@
           }
         }
       },
-      "id": "a1b2c3d4-0005-4a05-9b05-000000000005",
+      "id": "a1b2c3d4-0012-4a12-9b12-000000000012",
       "name": "Trả về web",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.2,
       "position": [
-        600,
-        0
+        620,
+        160
+      ],
+      "notes": "Trả JSON kèm CORS để trang tĩnh ở tên miền khác gọi được."
+    },
+    {
+      "parameters": {
+        "jsCode": "const g = $('Ghép kết quả nick').first().json || {};\nconst r = g.result;\nreturn [{ json: (r && typeof r === 'object') ? r : { ok: false, error: 'server' } }];\n"
+      },
+      "id": "a1b2c3d4-0013-4a13-9b13-000000000013",
+      "name": "Trả lời sau cập nhật",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Access-Control-Allow-Methods",
+                "value": "POST, OPTIONS"
+              },
+              {
+                "name": "Access-Control-Allow-Headers",
+                "value": "Content-Type"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "a1b2c3d4-0014-4a14-9b14-000000000014",
+      "name": "Trả về web (sau cập nhật)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.2,
+      "position": [
+        1720,
+        -120
       ],
       "notes": "Trả JSON kèm CORS để trang tĩnh ở tên miền khác gọi được."
     }
@@ -153,7 +398,102 @@
       "main": [
         [
           {
+            "node": "Chuẩn bị dò nick",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chuẩn bị dò nick": {
+      "main": [
+        [
+          {
+            "node": "Có cần dò ngay?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Có cần dò ngay?": {
+      "main": [
+        [
+          {
+            "node": "Dò trạng thái ngay",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Trả lời",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dò trạng thái ngay": {
+      "main": [
+        [
+          {
+            "node": "Đọc kết quả dò",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Đọc kết quả dò": {
+      "main": [
+        [
+          {
+            "node": "Lấy tên & avatar ngay",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lấy tên & avatar ngay": {
+      "main": [
+        [
+          {
+            "node": "Ghép kết quả nick",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ghép kết quả nick": {
+      "main": [
+        [
+          {
+            "node": "Cập nhật nick mới",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cập nhật nick mới": {
+      "main": [
+        [
+          {
+            "node": "Trả lời sau cập nhật",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trả lời sau cập nhật": {
+      "main": [
+        [
+          {
+            "node": "Trả về web (sau cập nhật)",
             "type": "main",
             "index": 0
           }
