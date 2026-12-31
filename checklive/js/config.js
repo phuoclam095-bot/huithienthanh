@@ -27,8 +27,8 @@ window.CHECKLIVE_CONFIG = {
   SITE_NAME: "CheckLive",
   SITE_TAGLINE: "Cập nhật trạng thái tự động",
 
-  // Kênh liên hệ hỗ trợ hiển thị ở nút "Hỗ trợ" (Telegram admin / Zalo OA / fanpage)
-  SUPPORT_URL: "https://t.me/Dvfb_live_bot?start=hotro",
+  // Kênh liên hệ hỗ trợ hiển thị ở nút "Hỗ trợ": mở bot → /start admin → bot gửi nút Telegram cá nhân của admin
+  SUPPORT_URL: "https://t.me/Dvfb_live_bot?start=admin",
 
   // Tự làm mới danh sách theo UID mỗi POLL_SECONDS giây
   POLL_SECONDS: 20,

@@ -74,6 +74,8 @@ insert into public.checklive_settings (key, value) values
   ('onesignal_app_id', ''),
   ('onesignal_api_key', ''),
   ('site_url', ''),
+  -- Username Telegram cá nhân của admin (không có @) để bot /main, /admin tạo nút mở chat admin
+  ('admin_username', ''),
   -- Dùng thử 1 ngày + thu phí 30.000đ/tháng qua VietQR (SePay xác nhận tự động)
   ('trial_hours', '24'),
   ('price_vnd', '30000'),
