@@ -18,8 +18,8 @@ window.CHECKLIVE_CONFIG = {
   // Địa chỉ webhook n8n (Production URL của node Webhook CheckLive)
   WEBHOOK_URL: "https://wsm.congtubaclieu.com.vn/webhook/checklive-web",
 
-  // OneSignal Web Push (tuỳ chọn — để trống nếu chưa muốn bật thông báo đẩy)
-  ONESIGNAL_APP_ID: "",
+  // OneSignal Web Push — App ID (công khai; KHÔNG dán App API Key vào đây)
+  ONESIGNAL_APP_ID: "f93a3c5e-2526-4f22-a4e6-e1c69b24e217",
 
   // Bot Telegram dùng để khách lấy UID và nhận cảnh báo (không có dấu @)
   TELEGRAM_BOT_USERNAME: "Dvfb_live_bot",
