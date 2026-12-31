@@ -1,54 +1,60 @@
 -- ===========================================================================
--- CheckLive — cấu hình cho trang web tĩnh (GitHub Pages)
---   1) Cho trang ĐỌC bảng checklive_targets bằng anon key + bật Realtime
+-- CheckLive — cấu hình cho trang web tĩnh (GitHub Pages / Vercel)
+--   1) Tách dữ liệu theo UID Telegram: mỗi người chỉ đọc được nick của mình
+--      qua hàm checklive_user_targets(p_uid); KHÔNG mở đọc trực tiếp bảng
 --   2) Thêm link + ghi chú / Sửa / Tạm dừng / Theo dõi tiếp / Xóa trên web
---      qua hàm checklive_web_action + mã PIN lưu trong checklive_settings
+--      qua hàm checklive_web_action + mã PIN + UID người thao tác
 --   3) Khách tự dán UID Telegram để nhận cảnh báo + gửi tin thử qua bot
 --      qua hàm checklive_telegram_join (dùng pg_net gọi Telegram Bot API)
 --
 -- Chạy trong Supabase → SQL Editor → New query → dán toàn bộ file → Run.
--- An toàn khi chạy lại nhiều lần.
+-- An toàn khi chạy lại nhiều lần (kể cả với dữ liệu cũ).
 --
 -- BẢO MẬT:
---   * anon chỉ được SELECT checklive_targets + gọi 2 hàm RPC ở dưới.
+--   * anon KHÔNG đọc/ghi trực tiếp được bảng nào; chỉ gọi 3 hàm RPC ở dưới.
+--   * checklive_user_targets chỉ trả các dòng có owner_uid = p_uid (lọc theo
+--     đúng UID Telegram của người xem), không trả cột nhạy cảm.
 --   * KHÔNG cấp quyền cho checklive_settings (fb_cookie, bot token, API key…)
 --     và checklive_subscribers (chat id khách) — chỉ service_role / hàm
 --     security definer đọc ghi.
---   * Mọi cột của checklive_targets (kể cả ghi chú) đọc được bằng anon key —
---     đừng ghi thông tin nhạy cảm vào note.
 --   * Mã PIN quản lý web: đặt trong checklive_settings.web_action_pin (để trống
 --     = TẮT thêm/sửa/xóa trên web). Nên dùng PIN dài (≥ 8 ký tự), đổi định kỳ.
+--   * UID Telegram là khoá tách dữ liệu: không chia sẻ UID của mình cho người
+--     khác (ai biết UID có thể xem danh sách của UID đó).
 -- ===========================================================================
 
 -- 0) pg_net: gửi tin thử Telegram từ hàm SQL (Supabase có sẵn extension này)
 create extension if not exists pg_net with schema extensions;
 
--- 1) Quyền ĐỌC cho trang tĩnh ------------------------------------------------
+-- 1) Khoá đọc trực tiếp + thêm cột chủ sở hữu cho dữ liệu cũ ---------------
 alter table public.checklive_targets enable row level security;
+alter table public.checklive_targets add column if not exists owner_uid text;
+create index if not exists checklive_targets_owner_uid_idx on public.checklive_targets (owner_uid);
 
+-- Bỏ quyền đọc công khai của bản cũ (nếu trước đây đã chạy file này)
 drop policy if exists "checklive_public_read_targets" on public.checklive_targets;
-create policy "checklive_public_read_targets"
-  on public.checklive_targets
-  for select
-  to anon, authenticated
-  using (true);
+revoke select, insert, update, delete on table public.checklive_targets from anon, authenticated;
 
--- File schema gốc đã REVOKE quyền của anon → cấp lại riêng quyền SELECT
-grant select on table public.checklive_targets to anon, authenticated;
-
--- 2) Realtime (postgres_changes) để trang tự cập nhật khi dữ liệu đổi ---------
+-- Không đẩy bảng qua Realtime công khai nữa (trang tự làm mới bằng RPC theo UID)
 do $$
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
-     and not exists (
+     and exists (
        select 1 from pg_publication_tables
        where pubname = 'supabase_realtime'
          and schemaname = 'public'
          and tablename = 'checklive_targets'
      ) then
-    execute 'alter publication supabase_realtime add table public.checklive_targets';
+    execute 'alter publication supabase_realtime drop table public.checklive_targets';
   end if;
 end $$;
+
+-- 2) Gán nick cũ (chưa có chủ) cho UID admin trong telegram_chat_id để không mất dữ liệu.
+--    Nick thêm mới từ bot/web luôn có owner_uid = UID Telegram người thêm.
+update public.checklive_targets
+   set owner_uid = btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), ''))
+ where owner_uid is null
+   and btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), '')) <> '';
 
 -- 3) Khoá cấu hình (OneSignal, địa chỉ trang, mã PIN quản lý web) -------------
 insert into public.checklive_settings (key, value) values
@@ -259,14 +265,44 @@ $$;
 -- Hàm chuẩn hoá chỉ được gọi nội bộ từ checklive_web_action (không cấp cho anon)
 revoke all on function public.checklive_normalize_target(text) from public;
 
--- 5) Hàm quản lý trên web (chỉ qua PIN, không mở quyền ghi trực tiếp cho anon) -
+-- 4b) Đọc danh sách nick THEO ĐÚNG UID Telegram của người xem ------------------
+--     Trả về mảng JSON các dòng có owner_uid = p_uid; UID sai/không có → mảng rỗng.
+--     anon không đọc trực tiếp được bảng checklive_targets (đã revoke ở trên).
+create or replace function public.checklive_user_targets(p_uid text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at asc, x.url asc), '[]'::jsonb)
+  from (
+    select
+      url, original_url, handle, kind, display_name, fb_uid, note, status, paused,
+      last_checked_at, last_changed_at, last_latency_ms, last_outcome,
+      live_count, die_count, check_count, created_at
+    from public.checklive_targets
+    where btrim(coalesce(p_uid, '')) ~ '^-?[0-9]{3,30}$'
+      and owner_uid = btrim(coalesce(p_uid, ''))
+    order by created_at asc, url asc
+    limit 1000
+  ) x;
+$$;
+
+revoke all on function public.checklive_user_targets(text) from public;
+grant execute on function public.checklive_user_targets(text) to anon, authenticated;
+
+-- 5) Hàm quản lý trên web (chỉ qua PIN + đúng UID sở hữu, không mở quyền ghi trực tiếp cho anon)
 --    p_action: 'add' (p_url = link dán thô, p_note = ghi chú) | 'edit' | 'pause' | 'resume' | 'delete'
+--    p_owner_uid = UID Telegram của người thao tác; chỉ sửa/xóa nick thuộc UID này.
+drop function if exists public.checklive_web_action(text, text, text, text, text);
 create or replace function public.checklive_web_action(
   p_pin text,
   p_action text,
   p_url text,
   p_note text default null,
-  p_name text default null
+  p_name text default null,
+  p_owner_uid text default null
 ) returns jsonb
 language plpgsql
 security definer
@@ -274,6 +310,7 @@ set search_path = public, pg_temp
 as $$
 declare
   v_pin text;
+  v_owner text := btrim(coalesce(p_owner_uid, ''));
   v_url text := btrim(coalesce(p_url, ''));
   v_action text := lower(btrim(coalesce(p_action, '')));
   v_ok boolean := false;
@@ -288,6 +325,12 @@ begin
   end if;
   if md5(coalesce(p_pin, '')) <> md5(v_pin) then
     return jsonb_build_object('ok', false, 'error', 'pin');
+  end if;
+  if v_owner !~ '^-?[0-9]{3,30}$' then
+    return jsonb_build_object(
+      'ok', false, 'error', 'uid',
+      'message', 'Cần UID Telegram hợp lệ để xem và thao tác trên danh sách của bạn.'
+    );
   end if;
   if v_url = '' then
     return jsonb_build_object('ok', false, 'error', 'url');
@@ -304,6 +347,7 @@ begin
     end if;
     v_nurl := v_norm ->> 'url';
     if exists (select 1 from public.checklive_targets where url = v_nurl) then
+      -- Không tiết lộ nick đang thuộc UID nào; chỉ báo đã có trong hệ thống.
       return jsonb_build_object(
         'ok', false, 'error', 'exists',
         'message', 'Nick này đã có trong danh sách theo dõi.',
@@ -312,7 +356,7 @@ begin
     end if;
     v_note := left(btrim(coalesce(p_note, '')), 300);
     insert into public.checklive_targets
-      (url, original_url, handle, kind, note, status, paused, created_at, fb_uid)
+      (url, original_url, handle, kind, note, status, paused, created_at, fb_uid, owner_uid)
     values (
       v_nurl,
       btrim(p_url),
@@ -322,7 +366,8 @@ begin
       'pending',
       false,
       floor(extract(epoch from now()))::double precision,
-      case when (v_norm ->> 'kind') in ('profile', 'page') then v_norm ->> 'handle' else null end
+      case when (v_norm ->> 'kind') in ('profile', 'page') then v_norm ->> 'handle' else null end,
+      v_owner
     )
     on conflict (url) do nothing;
     if not found then
@@ -341,19 +386,19 @@ begin
   end if;
 
   if v_action = 'pause' then
-    update public.checklive_targets set paused = true where url = v_url;
+    update public.checklive_targets set paused = true where url = v_url and owner_uid = v_owner;
     v_ok := found;
   elsif v_action = 'resume' then
-    update public.checklive_targets set paused = false where url = v_url;
+    update public.checklive_targets set paused = false where url = v_url and owner_uid = v_owner;
     v_ok := found;
   elsif v_action = 'delete' then
-    delete from public.checklive_targets where url = v_url;
+    delete from public.checklive_targets where url = v_url and owner_uid = v_owner;
     v_ok := found;
   elsif v_action = 'edit' then
     update public.checklive_targets
        set note = nullif(btrim(coalesce(p_note, '')), ''),
            display_name = coalesce(nullif(btrim(coalesce(p_name, '')), ''), display_name)
-     where url = v_url;
+     where url = v_url and owner_uid = v_owner;
     v_ok := found;
   else
     return jsonb_build_object('ok', false, 'error', 'action');
@@ -366,8 +411,8 @@ begin
 end;
 $$;
 
-revoke all on function public.checklive_web_action(text, text, text, text, text) from public;
-grant execute on function public.checklive_web_action(text, text, text, text, text) to anon, authenticated;
+revoke all on function public.checklive_web_action(text, text, text, text, text, text) from public;
+grant execute on function public.checklive_web_action(text, text, text, text, text, text) to anon, authenticated;
 
 -- 6) Khách tự đăng ký UID Telegram để nhận cảnh báo + gửi tin thử ------------
 --    - Lưu UID vào checklive_subscribers (channel 'telegram', verified = true).

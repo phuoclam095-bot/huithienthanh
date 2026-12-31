@@ -21,15 +21,15 @@
   <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
   <link rel="icon" href="icons/favicon-16.png" sizes="16x16" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/style.css?v=3">
+  <link rel="stylesheet" href="css/style.css?v=4">
 
   <!-- Thư viện Supabase JS (UMD → window.supabase) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" defer></script>
   <!-- OneSignal Web SDK v16 -->
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <!-- Cấu hình + ứng dụng -->
-  <script src="js/config.js?v=3" defer></script>
-  <script src="js/app.js?v=3" defer></script>
+  <script src="js/config.js?v=4" defer></script>
+  <script src="js/app.js?v=4" defer></script>
 </head>
 <body>
   <div class="orb orb-a" aria-hidden="true"></div>
@@ -64,6 +64,24 @@
   </header>
 
   <main class="wrap">
+    <section id="uid-gate" class="uid-gate" hidden aria-label="Kết nối theo UID Telegram">
+      <div class="gate-card">
+        <div class="gate-icon" aria-hidden="true">🆔</div>
+        <h2>Xem danh sách theo UID Telegram của bạn</h2>
+        <p>Danh sách theo dõi được lấy riêng theo <strong>UID Telegram</strong> của từng người. Nhập UID của bạn để xem đúng các nick bạn đang theo dõi — người khác không xem được danh sách của bạn và bạn cũng không thấy danh sách của họ.</p>
+        <div class="gate-steps">
+          <div class="gate-step"><span class="step-num">1</span><span>Bấm mở bot Telegram bên dưới rồi bấm <strong>Start</strong> để nhận UID (dãy số).</span></div>
+          <div class="gate-step"><span class="step-num">2</span><span>Dán UID vào ô và bấm <strong>Lưu UID &amp; gửi thử</strong> — danh sách của bạn sẽ hiện ra ngay.</span></div>
+        </div>
+        <div class="gate-actions">
+          <a class="btn btn-primary" id="gate-open-bot" href="https://t.me/Dvfb_live_bot?start=checklive" target="_blank" rel="noopener noreferrer">📲 Mở bot Telegram lấy UID</a>
+          <button class="btn" type="button" data-action="open-telegram">🔑 Nhập UID để xem danh sách</button>
+        </div>
+        <p class="form-hint">UID Telegram chỉ dùng để tách riêng dữ liệu của bạn trên trang này.</p>
+      </div>
+    </section>
+
+    <div id="app-content" hidden>
     <section class="hero" aria-label="Tổng quan">
       <div class="hero-main">
         <div class="eyebrow">
@@ -120,6 +138,7 @@
 
     <section id="list" class="grid" aria-live="polite" aria-label="Danh sách nick đang theo dõi"></section>
     <section id="empty" class="empty" hidden></section>
+    </div>
   </main>
 
   <footer class="footer">
@@ -199,7 +218,7 @@
     <div class="modal-card">
       <button class="modal-close" type="button" data-close aria-label="Đóng">✕</button>
       <h3 id="tg-title">🔔 Nhận cảnh báo qua Telegram</h3>
-      <p class="modal-body">Nhận tin nhắn mỗi khi nick bạn theo dõi đổi <strong>LIVE</strong> / <strong>DIE</strong>.</p>
+      <p class="modal-body">Nhận tin nhắn mỗi khi nick bạn theo dõi đổi <strong>LIVE</strong> / <strong>DIE</strong>. UID của bạn cũng dùng để hiển thị đúng danh sách theo dõi riêng của bạn trên trang này — người khác không xem được.</p>
       <div class="step-box" id="tg-step-bot">
         <div class="step-title"><span class="step-num">1</span> Lấy UID Telegram của bạn</div>
         <p class="step-text">Bấm nút dưới đây để mở bot Telegram, bấm <strong>Start</strong> (hoặc gửi <strong>/start</strong>) — bot sẽ trả lời <strong>UID</strong> (dãy số) của bạn.</p>

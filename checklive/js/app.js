@@ -1,7 +1,10 @@
 /* ============================================================================
- * CheckLive — static realtime dashboard
- * Dữ liệu: nguồn realtime (bảng checklive_targets) — chỉ đọc + thao tác qua hàm RPC có mã PIN
- * Thông báo đẩy: OneSignal Web SDK v16 (tuỳ chọn) — bấm thông báo mở link (?nick=… / link FB)
+ * CheckLive — bảng theo dõi theo UID Telegram
+ * Dữ liệu: chỉ tải danh sách của đúng UID Telegram người xem qua hàm RPC
+ *   checklive_user_targets(p_uid) — không đọc trực tiếp bảng, không thấy dữ liệu người khác.
+ * Thao tác thêm / sửa / tạm dừng / xóa: RPC có mã PIN + UID sở hữu (checklive_web_action).
+ * Thông báo đẩy: OneSignal Web SDK v16 (tuỳ chọn) — gắn thiết bị với UID (OneSignal.login)
+ *   để chỉ nhận thông báo của nick thuộc UID đó; bấm thông báo mở link (?nick=… / link FB).
  * PWA: manifest + service worker + cài ứng dụng
  * Ghi chú: mọi chữ hiển thị cho người dùng đều bằng tiếng Việt đơn giản, không dùng thuật ngữ kỹ thuật.
  * ========================================================================== */
@@ -21,7 +24,7 @@
     SHOW_PAUSED: true,
   };
   var cfg = Object.assign({}, DEFAULTS, window.CHECKLIVE_CONFIG || {});
-  var COLUMNS = 'url,original_url,handle,kind,display_name,fb_uid,note,status,paused,last_checked_at,last_changed_at,last_latency_ms,last_outcome,live_count,die_count,check_count,created_at';
+  var RPC_TARGETS = 'checklive_user_targets';
   var RPC_ACTION = 'checklive_web_action';
   var RPC_TG_JOIN = 'checklive_telegram_join';
   var PIN_KEY = 'checklive-pin';
@@ -52,6 +55,7 @@
 
   var state = {
     targets: [],
+    ownerUid: '',
     filter: 'all',
     search: '',
     setup: false,
@@ -60,7 +64,6 @@
     loaded: false,
     lastSync: null,
     conn: 'connecting',
-    realtimeLive: false,
     highlightUrl: null,
     flashUrl: null,
     newUrls: {},
@@ -69,7 +72,6 @@
   };
 
   var client = null;
-  var channel = null;
   var pollingTimer = null;
   var renderTimer = null;
   var flashTimer = null;
@@ -102,6 +104,17 @@
   function oneSignalConfigured() {
     var id = String(cfg.ONESIGNAL_APP_ID || '').trim();
     return id.length > 8 && id.indexOf('YOUR_') === -1;
+  }
+  function validTelegramUid(uid) {
+    return /^-?[0-9]{3,30}$/.test(String(uid || '').trim());
+  }
+  function applyUidUi() {
+    var hasUid = validTelegramUid(state.ownerUid);
+    var needsSetup = !!state.setup || !!state.libError;
+    var gate = $('#uid-gate');
+    if (gate) gate.hidden = hasUid || needsSetup;
+    var content = $('#app-content');
+    if (content) content.hidden = !hasUid && !needsSetup;
   }
   function fmtAbs(ts) {
     var n = Number(ts);
@@ -481,87 +494,74 @@
     if (pollingTimer) clearInterval(pollingTimer);
     var sec = Math.max(5, Number(cfg.POLL_SECONDS || 20));
     pollingTimer = setInterval(function () {
-      if (!client || document.hidden) return;
+      if (!client || !state.ownerUid || document.hidden) return;
       fetchTargets({ silent: true });
     }, sec * 1000);
   }
+  function setOwnerUid(uid) {
+    var next = validTelegramUid(uid) ? String(uid).trim() : '';
+    if (state.ownerUid === next) { applyUidUi(); return; }
+    state.ownerUid = next;
+    state.targets = [];
+    state.loaded = false;
+    state.lastSync = null;
+    state.highlightUrl = null;
+    state.error = null;
+    lastListSig = '';
+    lastTabsSig = '';
+    applyUidUi();
+    syncOneSignalUid();
+    if (next && client) {
+      setConn('connecting');
+      fetchTargets();
+    } else {
+      scheduleRender();
+    }
+  }
   function fetchTargets(opts) {
     opts = opts || {};
-    if (!client) return Promise.resolve();
-    return client.from(cfg.TABLE).select(COLUMNS).order('created_at', { ascending: true }).order('url', { ascending: true }).limit(1000)
+    if (!client || !validTelegramUid(state.ownerUid)) return Promise.resolve();
+    var wantedUid = state.ownerUid;
+    return client.rpc(RPC_TARGETS, { p_uid: wantedUid })
       .then(function (res) {
         if (res && res.error) throw res.error;
-        var rows = (res && Array.isArray(res.data)) ? res.data : [];
+        if (state.ownerUid !== wantedUid) return; // UID vừa đổi → bỏ kết quả cũ
+        var data = res ? res.data : null;
+        if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { data = []; } }
+        var rows = Array.isArray(data) ? data : [];
+        var prevByUrl = {};
+        state.targets.forEach(function (t) { prevByUrl[t.url] = t; });
         var list = rows.map(normalizeRow).filter(function (t) { return !!t.url; });
+        var firstLoad = !state.loaded;
         state.targets = list;
         state.error = null;
         state.loaded = true;
         state.lastSync = Date.now();
-        if (!state.realtimeLive) setConn('poll');
+        setConn('poll');
+        if (!firstLoad) {
+          list.forEach(function (t) {
+            var prev = prevByUrl[t.url];
+            if (!prev) {
+              toastForChange(null, t);
+              return;
+            }
+            if (prev.status !== t.status || !!prev.paused !== !!t.paused) {
+              flashCard(t.url);
+              toastForChange(prev, t);
+            }
+          });
+        }
         applyDeepLink(false);
         scheduleRender();
       })
       .catch(function (err) {
+        if (state.ownerUid !== wantedUid) return;
         state.error = err;
-        setConn(state.realtimeLive ? 'live' : 'off');
+        setConn('off');
         scheduleRender();
         console.warn('fetch error', err);
         if (opts.manual) toast('warn', '⚠️', 'Không làm mới được', 'Kiểm tra kết nối mạng và thử lại.');
       });
-  }
-  function onRealtimeEvent(payload) {
-    var ev = payload && (payload.eventType || payload.event);
-    var row = (payload && payload.new) || {};
-    var old = (payload && payload.old) || {};
-    if (ev === 'DELETE') {
-      var delUrl = old.url || row.url;
-      if (!delUrl) return;
-      state.targets = state.targets.filter(function (t) { return t.url !== delUrl; });
-      if (state.highlightUrl === delUrl) state.highlightUrl = null;
-      state.lastSync = Date.now();
-      scheduleRender();
-      return;
-    }
-    var t = normalizeRow(row);
-    if (!t.url) return;
-    var idx = -1;
-    for (var i = 0; i < state.targets.length; i++) { if (state.targets[i].url === t.url) { idx = i; break; } }
-    if (idx === -1) {
-      state.targets.push(t);
-      if (state.loaded) {
-        state.newUrls[t.url] = true;
-        setTimeout(function () { delete state.newUrls[t.url]; scheduleRender(); }, 1500);
-        toastForChange(null, t);
-      }
-    } else {
-      var prev = state.targets[idx];
-      var changed = prev.status !== t.status || !!prev.paused !== !!t.paused;
-      state.targets[idx] = t;
-      if (changed) { flashCard(t.url); toastForChange(prev, t); }
-    }
-    state.lastSync = Date.now();
-    applyDeepLink(false);
-    scheduleRender();
-  }
-  function startRealtime() {
-    if (!client || !client.channel) { setConn('poll'); return; }
-    try {
-      if (channel && channel.unsubscribe) { try { client.removeChannel(channel); } catch (e) { /* ignore */ } }
-      channel = client.channel('checklive-targets-' + Math.floor(Math.random() * 1e9))
-        .on('postgres_changes', { event: '*', schema: 'public', table: cfg.TABLE }, onRealtimeEvent)
-        .subscribe(function (status) {
-          if (status === 'SUBSCRIBED') {
-            state.realtimeLive = true;
-            setConn('live');
-          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-            state.realtimeLive = false;
-            setConn(state.error ? 'off' : 'poll');
-          }
-        });
-    } catch (e) {
-      state.realtimeLive = false;
-      setConn('poll');
-    }
   }
 
   /* ------------------------------------------------------------------ modals */
@@ -587,6 +587,7 @@
   }
   function callAction(pin, action, url, extra) {
     if (!client || typeof client.rpc !== 'function') return Promise.resolve({ ok: false, error: 'disabled' });
+    if (!validTelegramUid(state.ownerUid)) return Promise.resolve({ ok: false, error: 'uid' });
     extra = extra || {};
     return client.rpc(RPC_ACTION, {
       p_pin: pin || '',
@@ -594,6 +595,7 @@
       p_url: url,
       p_note: extra.note == null ? null : String(extra.note),
       p_name: extra.name == null ? null : String(extra.name),
+      p_owner_uid: state.ownerUid,
     }).then(function (res) {
       if (res && res.error) { console.warn('action error', res.error); return { ok: false, error: 'network' }; }
       var d = res && res.data;
@@ -610,6 +612,7 @@
     var e = res && res.error;
     var m = res && res.message ? String(res.message) : '';
     if (e === 'disabled') return ['🔒', 'Chưa bật quản lý trên trang', 'Liên hệ quản trị viên để bật mã PIN quản lý.'];
+    if (e === 'uid') return ['🆔', 'Cần UID Telegram', 'Nhập UID Telegram của bạn để xem và thao tác trên danh sách của bạn.'];
     if (e === 'not_found') return ['🔎', 'Nick không còn trong danh sách', 'Có thể nick vừa được xóa ở nơi khác.'];
     if (e === 'pin') return ['🔒', 'Mã PIN không đúng', 'Vui lòng thử lại.'];
     if (e === 'exists') return ['📋', 'Nick đã có trong danh sách', m || 'Nick này đã được theo dõi rồi.'];
@@ -791,6 +794,7 @@
     btn.textContent = busy ? '⏳ Đang thêm…' : '➕ Thêm vào theo dõi';
   }
   function openAddModal() {
+    if (!validTelegramUid(state.ownerUid)) { openTelegramModal(); return; }
     setAddError('');
     setAddBusy(false);
     var url = $('#add-url'); if (url) url.value = '';
@@ -834,8 +838,11 @@
   }
   function applyTelegramConfig() {
     var user = tgBotUsername();
+    var botUrl = 'https://t.me/' + encodeURIComponent(user) + '?start=checklive';
     var open = $('#tg-open-bot');
-    if (open) open.href = 'https://t.me/' + encodeURIComponent(user) + '?start=checklive';
+    if (open) open.href = botUrl;
+    var gateOpen = $('#gate-open-bot');
+    if (gateOpen) gateOpen.href = botUrl;
     var hint = $('#tg-bot-hint');
     if (hint) hint.textContent = 'Bot: @' + user;
   }
@@ -944,6 +951,7 @@
       setTgSaved(savedUid, cleanName);
       tgEditing = false;
       syncTelegramModal();
+      setOwnerUid(savedUid);
       tgResultToast(res);
     });
   }
@@ -1010,6 +1018,14 @@
   /* ------------------------------------------------------------------ OneSignal push */
   function notifySupported() {
     return oneSignalConfigured() && ('Notification' in window) && !!window.isSecureContext;
+  }
+  function syncOneSignalUid() {
+    if (!oneSignal || typeof oneSignal.login !== 'function') return;
+    if (!validTelegramUid(state.ownerUid)) return;
+    try {
+      var p = oneSignal.login(String(state.ownerUid));
+      if (p && typeof p.catch === 'function') p.catch(function (err) { console.warn('push login error', err); });
+    } catch (e) { console.warn('push login exception', e); }
   }
   function notifyIosNeedsInstall() {
     return isIOS() && !isStandalone();
@@ -1136,6 +1152,7 @@
         });
         Promise.resolve(initPromise).then(function () {
           oneSignal = OneSignal;
+          syncOneSignalUid();
           try {
             if (OneSignal.Notifications && OneSignal.Notifications.addEventListener) OneSignal.Notifications.addEventListener('permissionChange', syncNotifyUi);
             if (OneSignal.User && OneSignal.User.PushSubscription && OneSignal.User.PushSubscription.addEventListener) OneSignal.User.PushSubscription.addEventListener('change', syncNotifyUi);
@@ -1198,6 +1215,7 @@
     }).then(function (res) {
       notifyBusy = false;
       if (res && res.granted) {
+        syncOneSignalUid();
         toast('live', '🔔', 'Đã bật thông báo trên ứng dụng', 'Bạn sẽ nhận thông báo khi nick đổi trạng thái, kèm link mở nhanh.');
       } else {
         var st3 = notifyState();
@@ -1373,6 +1391,7 @@
   function boot() {
     initTheme();
     applyConfigToDom();
+    state.ownerUid = getTgSaved().uid;
     bindEvents();
     registerSW();
     initOneSignal();
@@ -1386,12 +1405,14 @@
     if (!isConfigured()) {
       state.setup = true;
       setConn('connecting');
+      applyUidUi();
       scheduleRender();
       return;
     }
     if (!window.supabase || typeof window.supabase.createClient !== 'function') {
       state.libError = true;
       setConn('off');
+      applyUidUi();
       scheduleRender();
       return;
     }
@@ -1401,13 +1422,16 @@
       });
     } catch (err) {
       state.error = err;
+      state.libError = true;
       setConn('off');
+      applyUidUi();
       scheduleRender();
       return;
     }
+    applyUidUi();
     setConn('connecting');
-    fetchTargets();
-    startRealtime();
+    if (validTelegramUid(state.ownerUid)) fetchTargets();
+    else scheduleRender();
     startPolling();
   }
 

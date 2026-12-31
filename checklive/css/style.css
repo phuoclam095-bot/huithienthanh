@@ -708,6 +708,45 @@ h1 {
 .empty-card p { margin: 0 auto 14px; max-width: 460px; font-size: 13.5px; line-height: 1.6; }
 .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
+/* ---------------------------------------------------------------- UID gate */
+.uid-gate { margin: 8px 0 18px; }
+.gate-card {
+  text-align: center;
+  padding: 40px 22px 34px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.gate-icon { font-size: 42px; margin-bottom: 8px; }
+.gate-card h2 { margin: 0 0 8px; font-size: 20px; color: var(--text); }
+.gate-card > p { margin: 0 auto 18px; max-width: 560px; font-size: 13.5px; line-height: 1.65; color: var(--muted); }
+.gate-steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 auto 20px;
+  max-width: 680px;
+}
+.gate-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1 1 260px;
+  max-width: 320px;
+  padding: 11px 12px;
+  text-align: left;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.gate-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 14px; }
+.gate-card .form-hint { max-width: 480px; margin: 0 auto; }
+
 /* ---------------------------------------------------------------- footer */
 .footer {
   position: relative;
