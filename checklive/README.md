@@ -11,7 +11,7 @@ Trang tự làm mới mỗi 20 giây qua webhook. Có thể mở nhanh bộ lọ
 - 🔔 **Nhận cảnh báo qua Telegram**: sau khi đăng nhập Telegram, bấm **Nhận thông báo Telegram** → **Gửi thử lại** để nhận tin nhắn thử và bắt đầu nhận cảnh báo LIVE / DIE cho đúng UID đang đăng nhập; bấm **Đăng xuất** để đổi tài khoản.
 - ⏱️ **Thẻ nick giống Telegram**: trạng thái LIVE / DIE / Đang chờ / Tạm dừng, **ảnh đại diện Facebook** (lấy khi n8n tải trang hồ sơ và tự làm mới mỗi 6 giờ vì link ảnh Facebook có hạn; nếu chưa có ảnh thì thử lại sau 5 phút; chưa có ảnh thì lùi về chữ cái đầu), tên FB, UID FB, ghi chú, `🔄 LIVE → DIE / DIE → LIVE: <giờ>` (thời gian đổi trạng thái), `✅ Kiểm tra: <giờ>` (luôn hiện). `⚡ Thời gian xử lý: <dạng 0,42 giây>` **chỉ hiện trên thẻ khi nick đã chuyển đổi trạng thái LIVE ↔ DIE**, không hiện trên nick chưa từng đổi trạng thái; không dùng `ms`.
 - ⚙️ **Thao tác trên thẻ** (không cần mã PIN, chỉ áp dụng cho nick thuộc đúng UID của bạn): `⏸ Tạm dừng` / `▶️ Theo dõi tiếp`, `✏️ Sửa`, `📤 Gửi link`, `🗑 Xóa`.
-- 🔎 **Lọc / tìm kiếm / làm mới** tức thì, giao diện tiếng Việt không hiện thuật ngữ kỹ thuật.
+- 🔎 **Lọc / tìm kiếm / làm mới** tức thì: **lọc riêng theo nền tảng Facebook / Instagram / TikTok** (nút lọc có logo + đúng màu thương hiệu: Facebook xanh `#1877F2`, Instagram gradient hồng–tím–cam, TikTok đen với note cyan `#25F4EE` / hồng `#FE2C55`) kết hợp lọc trạng thái và tìm kiếm; thẻ nick cũng gắn logo nền tảng tương ứng. Hỗ trợ `?platform=facebook|instagram|tiktok` trên địa chỉ trang. Giao diện tiếng Việt không hiện thuật ngữ kỹ thuật.
 
 ## 1. Cấu trúc thư mục
 

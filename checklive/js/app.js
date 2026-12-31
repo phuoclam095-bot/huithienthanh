@@ -33,10 +33,16 @@
     unknown: { tone: 'wait', label: 'CHƯA RÕ' },
   };
   var KIND = { username: 'Username', profile: 'Hồ sơ', page: 'Trang' };
+  // Logo + màu thương hiệu thật của từng ứng dụng (SVG nội tuyến, không cần tải ảnh ngoài)
+  var BRAND_ICONS = {
+    facebook: '<span class="brand-badge brand-fb" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="#fff" d="M13.5 21v-7h2.3l.35-2.7H13.5V9.6c0-.78.22-1.3 1.33-1.3h1.42V5.88c-.25-.03-1.1-.1-2.08-.1-2.06 0-3.47 1.26-3.47 3.57v2H8.4V14h2.3v7h2.8z"/></svg></span>',
+    instagram: '<span class="brand-badge brand-ig" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9"><rect x="5" y="5" width="14" height="14" rx="4.2"/><circle cx="12" cy="12" r="3.4"/><circle cx="16.9" cy="7.1" r="1.05" fill="#fff" stroke="none"/></svg></span>',
+    tiktok: '<span class="brand-badge brand-tt" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="#25F4EE" d="M14.2 4.2h2.3c.25 1.9 1.5 3.4 3.5 3.8v2.4c-1.4-.05-2.6-.5-3.6-1.25v5.35a5.35 5.35 0 1 1-5.35-5.35c.32 0 .63.03.93.08v2.55a2.9 2.9 0 1 0 2.05 2.78V4.2z"/><path fill="#FE2C55" d="M13.6 4.6h2.3c.25 1.9 1.5 3.4 3.5 3.8v2.4c-1.4-.05-2.6-.5-3.6-1.25v5.35a5.35 5.35 0 1 1-5.35-5.35c.32 0 .63.03.93.08v2.55a2.9 2.9 0 1 0 2.05 2.78V4.6z"/><path fill="#fff" d="M13.9 4.4h2.3c.25 1.9 1.5 3.4 3.5 3.8v2.4c-1.4-.05-2.6-.5-3.6-1.25v5.35a5.35 5.35 0 1 1-5.35-5.35c.32 0 .63.03.93.08v2.55a2.9 2.9 0 1 0 2.05 2.78V4.4z"/></svg></span>',
+  };
   var PLATFORMS = {
-    facebook: { label: 'Facebook', icon: '📘' },
-    instagram: { label: 'Instagram', icon: '📸' },
-    tiktok: { label: 'TikTok', icon: '🎵' },
+    facebook: { label: 'Facebook' },
+    instagram: { label: 'Instagram' },
+    tiktok: { label: 'TikTok' },
   };
   var TABS = [
     { id: 'all', label: 'Tất cả', icon: '📋' },
@@ -58,6 +64,7 @@
     ownerUid: '',
     ownerName: '',
     token: '',
+    platformFilter: 'all',
     filter: 'all',
     search: '',
     setup: false,
@@ -80,6 +87,7 @@
   var deferredPrompt = null;
   var lastListSig = '';
   var lastTabsSig = '';
+  var lastPlatformSig = '';
   var editingUrl = null;
   var deletingUrl = null;
   var addingBusy = false;
@@ -265,6 +273,11 @@
     }
     return null;
   }
+  function matchesPlatform(t, f) {
+    var p = String(t.platform || 'facebook').trim().toLowerCase();
+    var want = f || state.platformFilter || 'all';
+    return want === 'all' || p === want;
+  }
   function matchesSearch(t) {
     if (!state.search) return true;
     var hay = [t.display_name, t.handle, t.fb_uid, t.note, t.url, t.status, viewOf(t).label, t.kind, t.platform]
@@ -346,6 +359,30 @@
         '<span class="tab-count">' + (countsBySearch[t.id] || 0) + '</span></button>';
     }).join('');
   }
+  function renderPlatformTabs(list) {
+    var host = $('#platform-tabs');
+    if (!host) return;
+    var counts = { all: list.length, facebook: 0, instagram: 0, tiktok: 0 };
+    list.forEach(function (t) {
+      var p = String(t.platform || 'facebook').toLowerCase();
+      if (counts[p] != null) counts[p] += 1;
+    });
+    var order = [
+      { id: 'all', label: 'Tất cả' },
+      { id: 'facebook', label: 'Facebook' },
+      { id: 'instagram', label: 'Instagram' },
+      { id: 'tiktok', label: 'TikTok' },
+    ];
+    var sig = state.platformFilter + '|' + order.map(function (p) { return p.id + ':' + (counts[p.id] || 0); }).join('|');
+    if (sig === lastPlatformSig) return;
+    lastPlatformSig = sig;
+    host.innerHTML = order.map(function (p) {
+      var active = state.platformFilter === p.id;
+      var ic = p.id === 'all' ? '<span class="brand-badge brand-all" aria-hidden="true">🌐</span>' : BRAND_ICONS[p.id];
+      return '<button class="ptab ptab-' + p.id + (active ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (active ? 'true' : 'false') + '" data-platform="' + p.id + '">' +
+        ic + '<span>' + esc(p.label) + '</span><span class="tab-count">' + (counts[p.id] || 0) + '</span></button>';
+    }).join('');
+  }
 
   /* ------------------------------------------------------------------ render: card */
   function cardHtml(t) {
@@ -354,10 +391,8 @@
     var uid = uidOf(t);
     var palette = paletteFor(t);
     var avatarUrl = safeAvatarUrl(t.avatar_url);
-    var platform = PLATFORMS[t.platform] || PLATFORMS.facebook;
-    var kindLabel = (t.platform && t.platform !== 'facebook')
-      ? (platform.icon + ' ' + platform.label)
-      : (KIND[t.kind] || (t.kind ? t.kind : 'Nick'));
+    var pfKey = (t.platform && PLATFORMS[t.platform]) ? t.platform : 'facebook';
+    var kindLabel = (BRAND_ICONS[pfKey] || BRAND_ICONS.facebook) + ' ' + PLATFORMS[pfKey].label + (pfKey === 'facebook' && KIND[t.kind] ? ' · ' + KIND[t.kind] : '');
     var handleText = (t.kind === 'username' && t.handle && (t.platform && t.platform !== 'facebook' || t.display_name)) ? '@' + t.handle : '';
     var classes = ['card', 'tone-' + v.tone];
     if (state.highlightUrl && state.highlightUrl === t.url) classes.push('is-highlight');
@@ -400,14 +435,14 @@
           '<h3 class="name"><span class="name-text" title="' + esc(name) + '">' + esc(name) + '</span>' +
             (uid ? '<span class="uid-chip" title="UID Facebook">🆔 ' + esc(uid) + '</span>' : '') +
           '</h3>' +
-          '<div class="sub"><span class="kind-chip">' + esc(kindLabel) + '</span>' +
+          '<div class="sub"><span class="kind-chip platform-chip platform-' + pfKey + '">' + kindLabel + '</span>' +
             (handleText ? '<span class="handle" title="' + esc(handleText) + '">' + esc(handleText) + '</span>' : '') +
           '</div>' +
         '</div>' +
         '<span class="pill" title="Trạng thái hiện tại"><span class="pill-dot" aria-hidden="true"></span>' + esc(v.label) + '</span>' +
       '</div>' +
       noteHtml +
-      '<a class="card-link" href="' + esc(safeUrl(t.url)) + '" target="_blank" rel="noopener noreferrer" title="Mở Facebook: ' + esc(t.url) + '">' +
+      '<a class="card-link" href="' + esc(safeUrl(t.url)) + '" target="_blank" rel="noopener noreferrer" title="Mở ' + esc(PLATFORMS[pfKey].label) + ': ' + esc(t.url) + '">' +
         '<span class="ico" aria-hidden="true">🔗</span><span class="link-text">' + esc(prettyUrl(t.url)) + '</span>' + ARROW_SVG +
       '</a>' +
       '<div class="meta">' + meta.join('') + '</div>' +
@@ -451,7 +486,7 @@
         '<div class="empty-actions"><button class="btn btn-primary" type="button" data-action="clear-filters">🧹 Xoá bộ lọc &amp; tìm kiếm</button></div></div>';
     }
     return '<div class="empty-card"><div class="empty-icon">📭</div><h3>Chưa có nick nào đang theo dõi</h3>' +
-      '<p>Bấm <b>Thêm link theo dõi</b> để thêm link Facebook và ghi chú, hoặc nhắn bot Telegram bằng <b>/add &lt;link&gt; &lt;ghi chú&gt;</b>. Danh sách và trạng thái sẽ tự cập nhật tại đây.</p>' +
+      '<p>Bấm <b>Thêm link theo dõi</b> để thêm link Facebook, Instagram hoặc TikTok kèm ghi chú, hoặc nhắn bot Telegram bằng <b>/add &lt;link&gt; &lt;ghi chú&gt;</b>. Danh sách và trạng thái sẽ tự cập nhật tại đây.</p>' +
       '<div class="empty-actions"><button class="btn btn-primary" type="button" data-action="open-add">➕ Thêm link theo dõi</button>' +
       '<button class="btn btn-tg" type="button" data-action="open-telegram">🔔 Nhận thông báo Telegram</button></div></div>';
   }
@@ -465,10 +500,12 @@
     renderNotice();
 
     var searched = all.filter(matchesSearch);
-    var countsBySearch = countTargets(searched);
+    renderPlatformTabs(searched);
+    var platformScoped = searched.filter(function (t) { return matchesPlatform(t); });
+    var countsBySearch = countTargets(platformScoped);
     renderTabs(countsBySearch);
 
-    var visible = searched.filter(function (t) { return matchesFilter(t, state.filter); });
+    var visible = platformScoped.filter(function (t) { return matchesFilter(t, state.filter); });
     if (cfg.SHOW_PAUSED === false) visible = visible.filter(function (t) { return !t.paused; });
 
     var listEl = $('#list');
@@ -1384,6 +1421,8 @@
     try { params = new URLSearchParams(location.search); } catch (e) { return; }
     var f = params.get('filter');
     if (f && ['all', 'live', 'die', 'wait', 'paused'].indexOf(f) !== -1 && state.filter !== f) state.filter = f;
+    var pf = String(params.get('platform') || '').toLowerCase();
+    if (PLATFORMS[pf] && state.platformFilter !== pf) state.platformFilter = pf;
     var nick = params.get('nick') || params.get('url');
     var uid = params.get('uid');
     if (!nick && !uid) return;
@@ -1415,6 +1454,15 @@
       var b = e.target.closest ? e.target.closest('.tab') : null;
       if (!b) return;
       state.filter = b.getAttribute('data-filter') || 'all';
+      scheduleRender();
+    });
+    var platformTabs = $('#platform-tabs');
+    if (platformTabs) platformTabs.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('.ptab') : null;
+      if (!b) return;
+      var p = b.getAttribute('data-platform') || 'all';
+      if (p !== 'all' && !PLATFORMS[p]) p = 'all';
+      state.platformFilter = p;
       scheduleRender();
     });
     var search = $('#search');
@@ -1490,7 +1538,7 @@
       else if (act === 'open-add') openAddModal();
       else if (act === 'open-telegram') openTelegramModal();
       else if (act === 'clear-filters') {
-        state.filter = 'all'; state.search = '';
+        state.filter = 'all'; state.search = ''; state.platformFilter = 'all';
         var s = $('#search'); if (s) s.value = '';
         scheduleRender();
       }
@@ -1536,8 +1584,11 @@
     initInstall();
 
     try {
-      var f = new URLSearchParams(location.search).get('filter');
+      var params = new URLSearchParams(location.search);
+      var f = params.get('filter');
       if (f && ['all', 'live', 'die', 'wait', 'paused'].indexOf(f) !== -1) state.filter = f;
+      var p = String(params.get('platform') || '').toLowerCase();
+      if (PLATFORMS[p]) state.platformFilter = p;
     } catch (e) { /* ignore */ }
 
     if (!isConfigured()) {
