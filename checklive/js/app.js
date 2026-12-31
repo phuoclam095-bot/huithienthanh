@@ -33,6 +33,11 @@
     unknown: { tone: 'wait', label: 'CHƯA RÕ' },
   };
   var KIND = { username: 'Username', profile: 'Hồ sơ', page: 'Trang' };
+  var PLATFORMS = {
+    facebook: { label: 'Facebook', icon: '📘' },
+    instagram: { label: 'Instagram', icon: '📸' },
+    tiktok: { label: 'TikTok', icon: '🎵' },
+  };
   var TABS = [
     { id: 'all', label: 'Tất cả', icon: '📋' },
     { id: 'live', label: 'LIVE', icon: '🟢' },
@@ -239,6 +244,7 @@
     out.url = String(r.url || '').trim();
     out.handle = String(r.handle || '').trim();
     out.kind = String(r.kind || '').trim().toLowerCase();
+    out.platform = String(r.platform || 'facebook').trim().toLowerCase();
     out.display_name = r.display_name == null ? null : String(r.display_name);
     out.fb_uid = r.fb_uid == null ? null : String(r.fb_uid);
     out.avatar_url = r.avatar_url == null ? null : String(r.avatar_url);
@@ -261,7 +267,7 @@
   }
   function matchesSearch(t) {
     if (!state.search) return true;
-    var hay = [t.display_name, t.handle, t.fb_uid, t.note, t.url, t.status, viewOf(t).label, t.kind]
+    var hay = [t.display_name, t.handle, t.fb_uid, t.note, t.url, t.status, viewOf(t).label, t.kind, t.platform]
       .filter(Boolean).join(' ').toLowerCase();
     return hay.indexOf(state.search) !== -1;
   }
@@ -348,8 +354,11 @@
     var uid = uidOf(t);
     var palette = paletteFor(t);
     var avatarUrl = safeAvatarUrl(t.avatar_url);
-    var kindLabel = KIND[t.kind] || (t.kind ? t.kind : 'Nick');
-    var handleText = (t.kind === 'username' && t.display_name && t.handle) ? '@' + t.handle : '';
+    var platform = PLATFORMS[t.platform] || PLATFORMS.facebook;
+    var kindLabel = (t.platform && t.platform !== 'facebook')
+      ? (platform.icon + ' ' + platform.label)
+      : (KIND[t.kind] || (t.kind ? t.kind : 'Nick'));
+    var handleText = (t.kind === 'username' && t.handle && (t.platform && t.platform !== 'facebook' || t.display_name)) ? '@' + t.handle : '';
     var classes = ['card', 'tone-' + v.tone];
     if (state.highlightUrl && state.highlightUrl === t.url) classes.push('is-highlight');
     if (state.flashUrl && state.flashUrl === t.url) classes.push('is-flash');

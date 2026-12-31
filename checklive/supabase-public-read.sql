@@ -40,7 +40,9 @@ create extension if not exists pgcrypto with schema extensions;
 alter table public.checklive_targets enable row level security;
 alter table public.checklive_targets add column if not exists owner_uid text;
 alter table public.checklive_targets add column if not exists avatar_url text;
+alter table public.checklive_targets add column if not exists platform text not null default 'facebook';
 create index if not exists checklive_targets_owner_uid_idx on public.checklive_targets (owner_uid);
+create index if not exists checklive_targets_platform_idx on public.checklive_targets (platform);
 
 -- Bỏ quyền đọc công khai của bản cũ (nếu trước đây đã chạy file này)
 drop policy if exists "checklive_public_read_targets" on public.checklive_targets;
@@ -272,6 +274,81 @@ $$;
 -- Hàm chuẩn hoá chỉ được gọi nội bộ từ checklive_web_action (không cấp cho client)
 revoke all on function public.checklive_normalize_target(text) from public, anon, authenticated;
 
+-- 4a-bis) Chuẩn hoá link Instagram / TikTok (web + bot dùng chung qua SQL web; bot tự parse riêng)
+--    Trả về {ok:true, platform:'instagram'|'tiktok', url, handle, kind}
+--    hoặc {ok:false, error:'not_social'} nếu không phải IG/TikTok (để fallback sang Facebook),
+--    hoặc {ok:false, error, message} nếu là link IG/TikTok không hợp lệ.
+create or replace function public.checklive_normalize_social(p_raw text)
+returns jsonb
+language plpgsql
+immutable
+set search_path = public, pg_temp
+as $$
+declare
+  v text := btrim(coalesce(p_raw, ''), E' \t\n\r<>"''');
+  v_low text;
+  v_rest text;
+  v_path text;
+  v_segs text[];
+  v_user text;
+  v_n int;
+begin
+  if v = '' then
+    return jsonb_build_object('ok', false, 'error', 'not_social');
+  end if;
+  v_low := lower(v);
+  if v_low !~ '^(https?://)?(www\.|m\.)?(instagram\.com|tiktok\.com)(/|$)' then
+    return jsonb_build_object('ok', false, 'error', 'not_social');
+  end if;
+  if v ~ '\s' then
+    return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Link không được chứa khoảng trắng.');
+  end if;
+  v_rest := regexp_replace(v, '^https?://', '', 'i');
+  v_path := regexp_replace(v_rest, '^[^/]+/?', '');
+  v_path := split_part(split_part(v_path, '?', 1), '#', 1);
+  v_segs := array_remove(regexp_split_to_array(v_path, '/'), '');
+  v_n := coalesce(array_length(v_segs, 1), 0);
+
+  if v_low ~ '^(https?://)?(www\.|m\.)?instagram\.com(/|$)' then
+    if v_n <> 1 then
+      return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Chỉ nhận link hồ sơ Instagram (instagram.com/ten.tai.khoan), không nhận link bài viết/reel/story.');
+    end if;
+    v_user := lower(v_segs[1]);
+    if v_user in ('p', 'reel', 'reels', 'tv', 'stories', 'explore', 'accounts', 'direct', 'about', 'developer', 'legal', 'privacy', 'terms')
+       or v_user !~ '^[a-z0-9._]{1,30}$'
+       or left(v_user, 1) = '.' or right(v_user, 1) = '.' or position('..' in v_user) > 0 then
+      return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Username Instagram không hợp lệ.');
+    end if;
+    return jsonb_build_object(
+      'ok', true, 'platform', 'instagram',
+      'url', 'https://www.instagram.com/' || v_user || '/',
+      'handle', v_user, 'kind', 'username'
+    );
+  end if;
+
+  if v_low ~ '^(https?://)?(www\.|m\.)?tiktok\.com(/|$)' then
+    if v_n < 1 or left(v_segs[1], 1) <> '@' then
+      return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Chỉ nhận link hồ sơ TikTok (tiktok.com/@ten.tai.khoan).');
+    end if;
+    if v_n > 1 and lower(v_segs[2]) <> 'video' then
+      return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Chỉ nhận link hồ sơ TikTok (tiktok.com/@ten.tai.khoan), không nhận link video/âm thanh.');
+    end if;
+    v_user := lower(substr(v_segs[1], 2));
+    if v_user !~ '^[a-z0-9._]{2,24}$' or left(v_user, 1) = '.' or right(v_user, 1) = '.' or position('..' in v_user) > 0 then
+      return jsonb_build_object('ok', false, 'error', 'url', 'message', 'Username TikTok không hợp lệ.');
+    end if;
+    return jsonb_build_object(
+      'ok', true, 'platform', 'tiktok',
+      'url', 'https://www.tiktok.com/@' || v_user,
+      'handle', v_user, 'kind', 'username'
+    );
+  end if;
+
+  return jsonb_build_object('ok', false, 'error', 'not_social');
+end;
+$$;
+revoke all on function public.checklive_normalize_social(text) from public, anon, authenticated;
+
 -- 4b) Đọc danh sách nick THEO ĐÚNG UID Telegram của người xem ------------------
 --     Trả về mảng JSON các dòng có owner_uid = p_uid; UID sai/không có → mảng rỗng.
 --     Chỉ workflow webhook n8n (node Postgres) gọi hàm này; anon không gọi được.
@@ -285,7 +362,7 @@ as $$
   select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at asc, x.url asc), '[]'::jsonb)
   from (
     select
-      url, original_url, handle, kind, display_name, fb_uid, avatar_url, note, status, paused,
+      url, original_url, handle, kind, display_name, fb_uid, avatar_url, note, status, paused, platform,
       last_checked_at, last_changed_at, last_latency_ms, last_outcome,
       live_count, die_count, check_count, created_at
     from public.checklive_targets
@@ -323,6 +400,7 @@ declare
   v_norm jsonb;
   v_nurl text;
   v_note text;
+  v_platform text;
 begin
   if v_owner !~ '^-?[0-9]{3,30}$' then
     return jsonb_build_object(
@@ -335,14 +413,19 @@ begin
   end if;
 
   if v_action = 'add' then
-    v_norm := public.checklive_normalize_target(p_url);
+    -- Nhận link Instagram / TikTok trước; còn lại chuẩn hoá theo Facebook
+    v_norm := public.checklive_normalize_social(p_url);
+    if coalesce(v_norm ->> 'error', '') = 'not_social' then
+      v_norm := public.checklive_normalize_target(p_url);
+    end if;
     if coalesce((v_norm ->> 'ok')::boolean, false) is not true then
       return jsonb_build_object(
         'ok', false,
         'error', coalesce(v_norm ->> 'error', 'url'),
-        'message', coalesce(v_norm ->> 'message', 'Link Facebook không hợp lệ.')
+        'message', coalesce(v_norm ->> 'message', 'Link không hợp lệ.')
       );
     end if;
+    v_platform := coalesce(nullif(v_norm ->> 'platform', ''), 'facebook');
     v_nurl := v_norm ->> 'url';
     if exists (select 1 from public.checklive_targets where url = v_nurl) then
       -- Không tiết lộ nick đang thuộc UID nào; chỉ báo đã có trong hệ thống.
@@ -354,7 +437,7 @@ begin
     end if;
     v_note := left(btrim(coalesce(p_note, '')), 300);
     insert into public.checklive_targets
-      (url, original_url, handle, kind, note, status, paused, created_at, fb_uid, owner_uid)
+      (url, original_url, handle, kind, note, status, paused, created_at, fb_uid, owner_uid, platform)
     values (
       v_nurl,
       btrim(p_url),
@@ -364,8 +447,9 @@ begin
       'pending',
       false,
       floor(extract(epoch from now()))::double precision,
-      case when (v_norm ->> 'kind') in ('profile', 'page') then v_norm ->> 'handle' else null end,
-      v_owner
+      case when v_platform = 'facebook' and (v_norm ->> 'kind') in ('profile', 'page') then v_norm ->> 'handle' else null end,
+      v_owner,
+      v_platform
     )
     on conflict (url) do nothing;
     if not found then
@@ -379,7 +463,8 @@ begin
       'ok', true,
       'url', v_nurl,
       'handle', v_norm ->> 'handle',
-      'kind', v_norm ->> 'kind'
+      'kind', v_norm ->> 'kind',
+      'platform', v_platform
     );
   end if;
 
