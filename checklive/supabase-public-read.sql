@@ -801,6 +801,11 @@ $$;
 revoke all on function public.checklive_admin_login(text) from public, anon, authenticated;
 grant execute on function public.checklive_admin_login(text) to service_role;
 
+-- Huỷ mọi phiên admin cũ (kể cả phiên từng tạo bằng khoá web) → admin đăng nhập lại bằng Telegram
+delete from public.checklive_web_sessions
+ where uid = btrim(coalesce((select value from public.checklive_settings where key = 'telegram_chat_id'), ''))
+   and uid <> '';
+
 -- 7b) Đăng nhập bằng link bot Telegram (không cần xác minh điện thoại trên trình duyệt) ---
 --    Web gọi checklive_login_start() → nhận mã code (hạn 10 phút) và mở
 --    https://t.me/Dvfb_live_bot?start=cl_<code>. Người dùng bấm Start trong Telegram;
