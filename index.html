@@ -2468,5 +2468,11 @@
       return String(str || "").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     }
   </script>
+  <script>
+  if (window.location.hostname.includes('checklive.online')) {
+    window.location.replace('/checklive/');
+  }
+</script>
+
 </body>
 </html>
